@@ -55,6 +55,8 @@ export function BookCover({
       className={className}
       src={sources[index]}
       alt=""
+      loading="lazy"
+      decoding="async"
       referrerPolicy={referrerPolicy}
       onError={() => setIndex(current => current + 1)}
     />

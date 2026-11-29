@@ -39,6 +39,7 @@ import { ErrorBoundary } from './ErrorBoundary'
 import { clearOfflineBook, flushOfflineProgress } from './offlineStorage'
 import { ClearCacheScope, stepsForScope } from './shelfClearCache'
 import { SHELF_MODAL_SHELF, shelfModalReducer } from './shelfModalStack'
+import { SHELF_PAGE_SIZE, shelfPageView, pageSlice, nextPageTarget, prevPageTarget, pageResetNeeded } from './shelfPaging'
 import { ButtonSpinner } from './ButtonSpinner'
 import { toast, ToastContainer } from './Toast'
 import './styles.css'
@@ -2506,6 +2507,8 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
   const [groups, setGroups] = useState<BookGroup[]>([])
   const [selectedGroup, setSelectedGroup] = useState<string>('all') // 'all' | '__ungrouped__' | custom group name
   const [statusFilter, setStatusFilter] = useState<'all' | 'reading' | 'completed'>('all')
+  const [page, setPage] = useState(1)
+  const [extraPages, setExtraPages] = useState(0)
   const [message, setMessage] = useState('')
   const [switchingItem, setSwitchingItem] = useState<BookshelfItem | null>(null)
   /**
@@ -2794,6 +2797,65 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
     return groupFilteredItems.filter(i => !i.completed)
   }, [groupFilteredItems, statusFilter])
 
+  /**
+   * 分页状态机的**算术**全部在 `src/shelfPaging.ts`（纯函数，Node 侧可真跑断言）。
+   * 这里只负责把 useState 喂进去、把结果拿出来渲染 —— 状态机本身不在 JSX 文件里，
+   * 否则「展开 N 页后下一页落在哪」只能靠 grep 源码，等于没测。
+   */
+  const paging = useMemo(
+    () => shelfPageView(visibleItems.length, page, extraPages),
+    [visibleItems.length, page, extraPages],
+  )
+  const { currentPage, windowEndPage, totalPages, hasPrevPage, hasNextPage, remainingCount } = paging
+
+  const pagedItems = useMemo(() => pageSlice(visibleItems, paging), [visibleItems, paging])
+
+  /**
+   * 数据缩水（切筛选 / 批量移出）后把页码**写回**合法值。
+   *
+   * 只夹取渲染而不写回 `page` 是有毒的：371 本筛到 62 本时 `page` 仍是 7，
+   * 用户清掉筛选后又突然跳回第 7 页 —— 表现为「页码自己乱跳」。
+   */
+  useEffect(() => {
+    const reset = pageResetNeeded(visibleItems.length, page)
+    if (reset !== null) {
+      setPage(reset)
+      setExtraPages(0)
+    }
+  }, [visibleItems.length, page])
+
+  const handleSelectGroup = (group: string) => {
+    setSelectedGroup(group)
+    setPage(1)
+    setExtraPages(0)
+  }
+
+  const handleSelectStatusFilter = (status: 'all' | 'reading' | 'completed') => {
+    setStatusFilter(status)
+    setPage(1)
+    setExtraPages(0)
+  }
+
+  const goToPage = (nextPage: number) => {
+    const target = Math.max(1, Math.min(totalPages, nextPage))
+    if (target === currentPage) return
+    setPage(target)
+    setExtraPages(0)
+    // 尊重系统「减弱动态效果」：smooth 滚动对前庭敏感用户是明确的伤害源。
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      const reduce = typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' })
+    }
+  }
+
+  const goToNextPage = () => goToPage(nextPageTarget(paging))
+  const goToPrevPage = () => goToPage(prevPageTarget(paging))
+
+  const handleLoadMore = () => {
+    setExtraPages(prev => prev + 1)
+  }
+
   const groupCounts = useMemo(() => {
     let ungrouped = 0
     let visibleTotal = 0
@@ -2825,6 +2887,33 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
     const keys = visibleItems.map(i => `${i.sourceId}\u0000${i.bookUrl}`)
     setSelectedKeys(new Set(keys))
   }
+
+  /**
+   * 「全选当前」按钮的状态判定必须按**当前筛选是否已全选**来算，而不是
+   * `selectedKeys.size === visibleItems.length`。
+   *
+   * 后者是错的：选中 371 本后切到只剩 48 本的筛选，两个数不相等 ⇒ 按钮显示「全选当前」；
+   * 可这 48 本其实**已经全选了**，点下去毫无反应 ⇒ 用户以为按钮坏了。
+   * 反过来 `size` 恰好等于 `length` 但集合内容完全不同时（换了筛选），会误显示「取消全选」。
+   * 只有逐个比对 key 才是真实语义。
+   */
+  const allVisibleSelected = visibleItems.length > 0
+    && visibleItems.every(i => selectedKeys.has(`${i.sourceId}\u0000${i.bookUrl}`))
+
+  /**
+   * 选中集合里**不在当前筛选内**的本数。
+   *
+   * 切换筛选不会清空选择（用户可能刻意跨分组挑书），但这一栏必须如实提示：
+   * 否则「筛出 48 本 → 点移出书架」会连带删掉 371 本，而屏幕上只看得见 48 本。
+   * 这是**静默的批量误删**，比任何视觉瑕疵都严重，必须显式披露。
+   */
+  const selectedOutsideFilter = useMemo(() => {
+    if (selectedKeys.size === 0) return 0
+    const visible = new Set(visibleItems.map(i => `${i.sourceId}\u0000${i.bookUrl}`))
+    let n = 0
+    selectedKeys.forEach(k => { if (!visible.has(k)) n++ })
+    return n
+  }, [selectedKeys, visibleItems])
 
   const deselectAll = () => {
     setSelectedKeys(new Set())
@@ -3011,14 +3100,14 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
         <button
           type="button"
           className={selectedGroup === 'all' ? 'active' : ''}
-          onClick={() => setSelectedGroup('all')}
+          onClick={() => handleSelectGroup('all')}
         >
           {t('common.all', '全部')}<small>{groupCounts.all}</small>
         </button>
         <button
           type="button"
           className={selectedGroup === '__ungrouped__' ? 'active' : ''}
-          onClick={() => setSelectedGroup('__ungrouped__')}
+          onClick={() => handleSelectGroup('__ungrouped__')}
         >
           {t('search.scopeUngrouped', '未分组')}<small>{groupCounts.ungrouped}</small>
         </button>
@@ -3027,7 +3116,7 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
             key={g.id}
             type="button"
             className={selectedGroup === g.name ? 'active' : ''}
-            onClick={() => setSelectedGroup(g.name)}
+            onClick={() => handleSelectGroup(g.name)}
           >
             {g.name}<small>{g.bookCount}</small>
           </button>
@@ -3051,7 +3140,7 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
               key={key}
               type="button"
               className={`shelf-pill-btn ${statusFilter === key ? 'active' : ''}`}
-              onClick={() => setStatusFilter(key)}
+              onClick={() => handleSelectStatusFilter(key)}
             >
               {label} ({statusCounts[key]})
             </button>
@@ -3083,8 +3172,9 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
           <h2>{t('shelf.emptyFilterTitle', '当前分组与筛选下没有书籍')}</h2>
         </section>
       ) : (
-        <section className="shelf-grid">
-          {visibleItems.map(item => {
+        <>
+          <section className="shelf-grid">
+            {pagedItems.map(item => {
             const badge = cacheBadge(item)
             const isCaching = item.cacheState === 'caching'
             const percent = Math.min(100, Math.round((item.cachedChapters / Math.max(1, item.totalChapters || 1)) * 100))
@@ -3169,7 +3259,74 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
               </article>
             )
           })}
-        </section>
+          </section>
+
+          {remainingCount > 0 && (
+            <div className="shelf-load-more-wrap">
+              <button
+                type="button"
+                className="shelf-load-more-btn"
+                onClick={handleLoadMore}
+              >
+                {t('shelf.loadMoreRemaining', { count: remainingCount, defaultValue: `加载更多（剩余 ${remainingCount} 本）` })}
+              </button>
+            </div>
+          )}
+
+          {totalPages > 1 && (
+            <nav className="shelf-pagination" aria-label={t('shelf.paginationNav', '书架分页')}>
+              <button
+                type="button"
+                className="shelf-page-btn"
+                disabled={!hasPrevPage}
+                onClick={goToPrevPage}
+              >
+                <Icon name="arrowLeft" />
+                <span>{t('shelf.prevPage', '上一页')}</span>
+              </button>
+              <span className="shelf-page-indicator" role="status" aria-live="polite">
+                {windowEndPage > currentPage
+                  ? t('shelf.pageRangeIndicator', { page: currentPage, end: windowEndPage, total: totalPages, defaultValue: `第 ${currentPage}–${windowEndPage} / ${totalPages} 页` })
+                  : t('shelf.pageIndicator', { page: currentPage, total: totalPages, defaultValue: `第 ${currentPage} / ${totalPages} 页` })}
+                <small> · {t('shelf.totalBooksCount', { count: visibleItems.length, defaultValue: `共 ${visibleItems.length} 本` })}</small>
+              </span>
+              <button
+                type="button"
+                className="shelf-page-btn"
+                disabled={!hasNextPage}
+                onClick={goToNextPage}
+              >
+                <span>{t('shelf.nextPage', '下一页')}</span>
+                <Icon name="arrowRight" />
+              </button>
+            </nav>
+          )}
+
+          {totalPages > 1 && (
+            <>
+              <button
+                type="button"
+                className="shelf-page-floating-nav prev"
+                disabled={!hasPrevPage}
+                onClick={goToPrevPage}
+                aria-label={t('shelf.prevPage', '上一页')}
+                title={t('shelf.prevPage', '上一页')}
+              >
+                <Icon name="arrowLeft" />
+              </button>
+              <button
+                type="button"
+                className="shelf-page-floating-nav next"
+                disabled={!hasNextPage}
+                onClick={goToNextPage}
+                aria-label={t('shelf.nextPage', '下一页')}
+                title={t('shelf.nextPage', '下一页')}
+              >
+                <Icon name="arrowRight" />
+              </button>
+            </>
+          )}
+        </>
       )}
 
       {/* Floating Batch Action Toolbar */}
@@ -3179,11 +3336,21 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
             <strong>{t('common.selectedBooks', '已选 {{count}} 本', { count: selectedKeys.size })}</strong>
             <button
               type="button"
-              className="subtle-button"
-              onClick={selectedKeys.size === visibleItems.length ? deselectAll : selectAllVisible}
+              className={`subtle-button batch-select-all${allVisibleSelected ? ' is-all' : ''}`}
+              onClick={allVisibleSelected ? deselectAll : selectAllVisible}
+              title={allVisibleSelected
+                ? t('shelf.deselectAllTitle', '取消当前筛选下的全部选中')
+                : t('shelf.selectAllVisibleHint', '将选中当前筛选下的全部 {{count}} 本（不只是已渲染的 {{rendered}} 本）', { count: visibleItems.length, rendered: pagedItems.length })}
             >
-              {selectedKeys.size === visibleItems.length && visibleItems.length > 0 ? t('shelf.deselectAll', '取消全选') : t('common.selectAllCurrent', '全选当前')}
+              {allVisibleSelected
+                ? t('shelf.deselectAll', '取消全选')
+                : t('shelf.selectAllCount', '全选当前 {{count}} 本', { count: visibleItems.length })}
             </button>
+            {selectedOutsideFilter > 0 && (
+              <small className="shelf-batch-outsider">
+                {t('shelf.selectedOutsideFilter', '其中 {{count}} 本不在当前筛选内', { count: selectedOutsideFilter })}
+              </small>
+            )}
           </div>
           <div className="shelf-batch-buttons">
             <button

@@ -913,13 +913,63 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .shelf-btn-manage { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; transition: all .15s ease; }
 .shelf-btn-manage:hover { color: var(--ink); border-color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
 
+/* 悬浮翻页钮的安全沟槽（Issue #103 复审实测修复）。
+ *
+ * 按钮是 `position: fixed`，宽度 42px（桌面）/ 26px（窄屏）并贴边 left/right: 8px / 0。
+ * 内容列的左内距若小于「按钮宽度 + 贴边」，按钮就会盖住卡片封面的左上角 ——
+ * 实测 375px 下点卡片左上角命中的是 `.shelf-page-floating-nav.prev`（点封面变成翻页），
+ * 而且 320–1180px 全区间都存在这个重叠（`.shelf-page` 内距 `clamp(18px,4vw,48px)` 一直小于 50px）。
+ *
+ * 因此内距下限必须 ≥ 按钮占位：
+ * - ≤1180px（内容列开始贴边，无居中余量）：≥ 8 + 42 = 50 ⇒ 取 54（留 4px 视觉间隙）
+ * - ≤720px（按钮收窄到 26px 且完全贴边）：≥ 26 ⇒ 取 30
+ * 1180px 以上 `.shelf-page` 居中后两侧天然有 >50px 余量，无需再改。
+ *
+ * 备选做法是把按钮做成半透明压在卡片上（原实现），但那会让「点封面开书」在左侧首列
+ * 变成「翻页」——静默的错误点击，比视觉遮挡更糟。
+ */
+@media (max-width: 1180px) {
+  .shelf-page { padding-left: 54px; padding-right: 54px; }
+}
+
+.shelf-load-more-wrap
+.shelf-load-more-wrap { display: flex; justify-content: center; margin-top: 4px; }
+.shelf-load-more-btn { height: 38px; padding: 0 22px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 550; cursor: pointer; transition: all .15s ease; }
+.shelf-load-more-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.shelf-pagination { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 6px 0 12px; flex-wrap: wrap; }
+.shelf-page-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 550; cursor: pointer; transition: all .15s ease; }
+.shelf-page-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.shelf-page-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+.shelf-page-btn svg { width: 14px; height: 14px; }
+.shelf-page-indicator { font-size: 13px; color: var(--ink); font-weight: 550; }
+.shelf-page-indicator small { color: var(--muted); font-weight: 400; }
+.shelf-page-floating-nav { position: fixed; top: 50%; transform: translateY(-50%); z-index: 40; width: 42px; height: 64px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(10px); color: var(--ink); box-shadow: 0 6px 20px rgba(0, 0, 0, .14); cursor: pointer; transition: all .15s ease; }
+.shelf-page-floating-nav.prev { left: 8px; }
+.shelf-page-floating-nav.next { right: 8px; }
+.shelf-page-floating-nav:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: var(--surface); }
+.shelf-page-floating-nav:disabled { opacity: 0.25; cursor: not-allowed; box-shadow: none; }
+.shelf-page-floating-nav svg { width: 18px; height: 18px; }
+
 /* Floating Batch Action Toolbar */
-.shelf-batch-bar { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 95; width: min(640px, calc(100vw - 32px)); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; background: color-mix(in srgb, var(--surface) 90%, transparent); backdrop-filter: blur(16px); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, .24); animation: slideUpBatch .2s cubic-bezier(0.25, 1, 0.5, 1); }
+.shelf-batch-bar { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 95; width: min(640px, calc(100vw - 32px)); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; row-gap: 8px; padding: 10px 16px; background: color-mix(in srgb, var(--surface) 90%, transparent); backdrop-filter: blur(16px); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, .24); animation: slideUpBatch .2s cubic-bezier(0.25, 1, 0.5, 1); }
 @keyframes slideUpBatch { from { transform: translate(-50%, 20px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
-.shelf-batch-info { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink); }
+.shelf-batch-info { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink); flex: 1 1 200px; min-width: 0; flex-wrap: wrap; row-gap: 2px; }
 .shelf-batch-info strong { font-weight: 650; }
+/* 「全选当前 N 本」按钮：已全选时给出明确的弱化态（配合 title 说明范围），
+   未全选时数字就是**筛选后的全量**（不是已渲染的 48 本），避免误以为只选了一屏。 */
+.shelf-batch-info .batch-select-all { white-space: nowrap; }
+.shelf-batch-info .batch-select-all.is-all { color: var(--muted); }
+.shelf-batch-outsider { color: var(--danger); font-size: 12px; font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
+/* 窄屏：单行放不下「已选 N 本 / 全选当前 N 本 / 其中 M 本不在当前筛选内」三块 + 7 个操作按钮
+ * （实测自然宽：zh-CN 296+533、en-US 410+736、ja-JP 348+623），必须允许换行并压一档内距，
+ * 否则 `overflow: visible` 会把「移出书架」直接推出视口 —— 用户在窄屏根本点不到它。 */
+@media (max-width: 600px) {
+  .shelf-batch-bar { padding: 8px 10px; }
+  .shelf-batch-action-btn { padding: 0 8px; }
+  .shelf-batch-outsider { flex-basis: 100%; }
+}
 .shelf-batch-info .subtle-button { font-size: 12px; padding: 2px 6px; }
-.shelf-batch-buttons { display: flex; align-items: center; gap: 8px; }
+.shelf-batch-buttons { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; }
 .shelf-batch-action-btn { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 550; cursor: pointer; transition: all .15s ease; white-space: nowrap; }
 .shelf-batch-action-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .shelf-batch-action-btn:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -1816,9 +1866,18 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   .book-detail-header-actions .primary-button.read-btn { width: 100%; justify-content: center; height: 40px; }
   .book-detail-header-actions .close-btn { position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: var(--surface-muted); }
   .book-detail-section { padding: 0 16px; }
-  .shelf-page { padding: 32px 16px; }
+  /* 左/右内距 30px = 悬浮翻页钮 26px + 4px 间隙，保证按钮只压在内距里、不盖卡片封面 */
+  .shelf-page { padding: 32px 30px; }
   .shelf-tabs { gap: 16px; margin-top: -10px; }
   .shelf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  /* 窄屏：悬浮翻页钮贴边收窄并半透明，只压住卡片外侧极窄边缘，不侵入封面/名称核心点击区 */
+  .shelf-page-floating-nav { top: 46%; width: 26px; height: 44px; border-radius: 8px; opacity: 0.55; }
+  .shelf-page-floating-nav:active:not(:disabled) { opacity: 1; }
+  .shelf-page-floating-nav.prev { left: 0; }
+  .shelf-page-floating-nav.next { right: 0; }
+  .shelf-page-floating-nav svg { width: 14px; height: 14px; }
+  .shelf-pagination { gap: 10px; }
+  .shelf-page-btn { padding: 0 10px; font-size: 12px; }
   .app-workspace { grid-template-columns: 1fr; }
   .source-sidebar { min-height: auto; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
   .source-sidebar > header { height: 60px; }

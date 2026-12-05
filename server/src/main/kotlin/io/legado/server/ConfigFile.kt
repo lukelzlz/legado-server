@@ -64,6 +64,14 @@ object ConfigFile {
           # 数据根目录（等价 LEGADO_DATA_DIR）。相对路径按「启动时的工作目录」解析
           dir: ${v("data.dir", "./data")}
 
+        # 抓取书源时使用的默认请求头。
+        # 书源 header / 规则 URL 尾部 headers 里若给了同名头（大小写不敏感），会自动覆盖这里的值；
+        # 书源没给的头才按这里的配置补全。每个头只会发送一次，不会出现两行同名头。
+        # 旧配置文件没有这一段时沿用内置默认值（下面的取值），线上部署行为不变。
+        headers:
+          User-Agent: "${v("headers.User-Agent", "LegadoServer/0.1")}"
+          Accept-Encoding: "${v("headers.Accept-Encoding", "gzip, deflate")}"
+
         database:
           # 数据库类型：sqlite（默认）/ postgres
           # postgres：启动时会**自动建库（若不存在）+ 自动建表**，库名留空则用 legado。

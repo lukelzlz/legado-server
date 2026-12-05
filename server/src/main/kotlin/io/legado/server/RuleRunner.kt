@@ -109,7 +109,12 @@ internal fun resolveBookKind(source: JsonObject, bookUrl: String, book: BookCont
  * A deliberately small, server-safe subset of Legado's declarative source protocol.
  * It keeps execution away from Android APIs and rejects private-network targets.
  */
-class RuleRunner(private val responseFetcher: ((String) -> String)? = null, internal var database: Database? = null) {
+class RuleRunner(
+    private val responseFetcher: ((String) -> String)? = null,
+    internal var database: Database? = null,
+    /** 默认请求头：由 `ServerConfig` 从 `config/config.yaml` 注入；缺省用内置值。 */
+    private val defaultHeaders: Map<String, String> = HeaderMerger.DEFAULT_HEADERS,
+) {
     constructor(database: Database) : this(null, database)
     constructor(responseFetcher: (String) -> String) : this(responseFetcher, null)
     private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NEVER).build()
@@ -1090,12 +1095,13 @@ class RuleRunner(private val responseFetcher: ((String) -> String)? = null, inte
 
     private fun mergeOptions(sourceHeaders: Map<String, String>, options: UrlOptions?): UrlOptions {
         if (sourceHeaders.isEmpty()) return options ?: UrlOptions()
-        val combined = sourceHeaders.toMutableMap()
-        options?.headers?.let { combined.putAll(it) }
-        return (options ?: UrlOptions()).copy(headers = combined)
+        // 书源头与 URL 尾部头也走同一套合并：URL 内的同名头（大小写变体）覆盖书源，且不产生重复键。
+        return (options ?: UrlOptions()).copy(
+            headers = HeaderMerger.resolve(emptyMap(), sourceHeaders, options?.headers.orEmpty()),
+        )
     }
 
-    private data class UrlOptions(
+    internal data class UrlOptions(
         val method: String = "GET",
         val body: String? = null,
         val headers: Map<String, String> = emptyMap(),
@@ -1173,22 +1179,19 @@ class RuleRunner(private val responseFetcher: ((String) -> String)? = null, inte
         throw RuleExecutionException("重定向次数超过限制")
     }
 
-    private fun buildRequest(initial: URI, options: UrlOptions?, keyword: String?): HttpRequest {
+    /** `internal` 仅为了让单测能直接断言 lib 层最终发出的头（无重复行）。 */
+    internal fun buildRequest(initial: URI, options: UrlOptions?, keyword: String?): HttpRequest {
         validateTarget(initial)
         val extraHeaders = options?.headers.orEmpty()
         val builder = HttpRequest.newBuilder(initial)
             .timeout(Duration.ofSeconds(20))
-        // 默认头只在书源没有同名头时补上：java.net.http 的 header() 是「追加」，
-        // 书源 header 里的 User-Agent 会与默认值一起发成两行同名头（httpbin 显示为逗号拼接），
+        // 三层来源（默认 < 书源 < URL 尾部）合并成一个无重复的头表，然后**逐个 setHeader**。
+        // 不能再用 header()：它是「追加」，书源里的 User-Agent 会与默认值拼成两行同名头，
         // IIS/HTTP.sys 对重复的 User-Agent 直接回 400 "Invalid Header"（*.sfacg.com 即此因）。
-        if (extraHeaders.keys.none { it.equals("User-Agent", ignoreCase = true) }) {
-            builder.header("User-Agent", "LegadoServer/0.1")
+        // 书源显式给了 Accept-Encoding 也在这里被尊重（覆盖默认值）。
+        HeaderMerger.resolve(defaultHeaders, emptyMap(), extraHeaders).forEach { (name, value) ->
+            builder.setHeader(name, value)
         }
-        if (extraHeaders.keys.none { it.equals("Accept-Encoding", ignoreCase = true) }) {
-            builder.header("Accept-Encoding", "gzip, deflate")
-        }
-        // setHeader 而非 header：书源同名头（含大小写变体）覆盖默认值，不再产生重复行。
-        extraHeaders.forEach { (name, value) -> builder.setHeader(name, value) }
         val method = options?.method?.uppercase() ?: "GET"
         val body = options?.body
         if (method != "GET" && body != null) {

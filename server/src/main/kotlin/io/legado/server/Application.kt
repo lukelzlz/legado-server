@@ -81,7 +81,7 @@ fun Application.legadoApplication(
     )
     val auth = AuthService(database, config.secureCookies)
     val subscriptions = SubscriptionService(database) { message -> log.info(message) }
-    val runner = RuleRunner(database = database)
+    val runner = RuleRunner(database = database, defaultHeaders = config.defaultHeaders)
     // 图片抓取的**唯一收口**（漫画与小说正文插图共用）：书源 header + 章节页 Referer + Cookie、
     // 全局限流、gzip 魔数解压、单图体积上限、SSRF 防护都在这里（见 MangaImageFetcher 的说明）。
     // ⚠️ 必须用具名参数：`log` 不是最后一个参数（后面还有测试注入接缝），

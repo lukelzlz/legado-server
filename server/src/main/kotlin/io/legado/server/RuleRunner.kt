@@ -1175,11 +1175,20 @@ class RuleRunner(private val responseFetcher: ((String) -> String)? = null, inte
 
     private fun buildRequest(initial: URI, options: UrlOptions?, keyword: String?): HttpRequest {
         validateTarget(initial)
+        val extraHeaders = options?.headers.orEmpty()
         val builder = HttpRequest.newBuilder(initial)
             .timeout(Duration.ofSeconds(20))
-            .header("User-Agent", "LegadoServer/0.1")
-            .header("Accept-Encoding", "gzip, deflate")
-        options?.headers?.forEach { (name, value) -> builder.header(name, value) }
+        // 默认头只在书源没有同名头时补上：java.net.http 的 header() 是「追加」，
+        // 书源 header 里的 User-Agent 会与默认值一起发成两行同名头（httpbin 显示为逗号拼接），
+        // IIS/HTTP.sys 对重复的 User-Agent 直接回 400 "Invalid Header"（*.sfacg.com 即此因）。
+        if (extraHeaders.keys.none { it.equals("User-Agent", ignoreCase = true) }) {
+            builder.header("User-Agent", "LegadoServer/0.1")
+        }
+        if (extraHeaders.keys.none { it.equals("Accept-Encoding", ignoreCase = true) }) {
+            builder.header("Accept-Encoding", "gzip, deflate")
+        }
+        // setHeader 而非 header：书源同名头（含大小写变体）覆盖默认值，不再产生重复行。
+        extraHeaders.forEach { (name, value) -> builder.setHeader(name, value) }
         val method = options?.method?.uppercase() ?: "GET"
         val body = options?.body
         if (method != "GET" && body != null) {

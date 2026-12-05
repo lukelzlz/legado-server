@@ -162,6 +162,8 @@
   },
   "explore": {
     "title": "見つける",
+    "myShelf": "マイ本棚",
+    "shelfProgress": "第 {{current}}/{{total}} 章",
     "selectSource": "ブックソースを選択",
     "searchSourcePlaceholder": "ソースを絞り込む...",
     "noExploreSources": "見つける機能に対応したソースがありません",

@@ -48,8 +48,14 @@ describe('ShelfCover - 打开阅读不得写书架', () => {
     const body = extractFunctionBody(source, 'const openShelfItem = async (')
     assert.ok(body, '找不到 openShelfItem 函数体')
     assert.ok(
-      body!.includes('item.coverUrl'),
-      'openShelfItem 的 fallbackCover 必须带上 item.coverUrl：没有本地副本的书只有外链可显示',
+      body!.includes('buildShelfOpenBook('),
+      'openShelfItem 必须复用 buildShelfOpenBook（发现页书架条走同一个入口）',
+    )
+    // 封面回退链已随 OpenBook 构造收进 shelfOpenBook.ts，契约仍在这里锁定
+    const openBookSource = readFileSync(new URL('../src/shelfOpenBook.ts', import.meta.url), 'utf8')
+    assert.ok(
+      openBookSource.includes('item.coverUrl'),
+      'buildShelfOpenBook 的 fallbackCover 必须带上 item.coverUrl：没有本地副本的书只有外链可显示',
     )
   })
 

@@ -162,6 +162,8 @@
   },
   "explore": {
     "title": "发现",
+    "myShelf": "我的书架",
+    "shelfProgress": "第 {{current}}/{{total}} 章",
     "selectSource": "选择书源",
     "searchSourcePlaceholder": "筛选书源...",
     "noExploreSources": "暂无支持发现页的书源",

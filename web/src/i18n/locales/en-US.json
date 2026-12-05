@@ -162,6 +162,8 @@
   },
   "explore": {
     "title": "Explore",
+    "myShelf": "My shelf",
+    "shelfProgress": "Ch. {{current}}/{{total}}",
     "selectSource": "Select Source",
     "searchSourcePlaceholder": "Filter sources...",
     "noExploreSources": "No sources with explore page available",

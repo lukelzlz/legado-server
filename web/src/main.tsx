@@ -17,6 +17,7 @@ import { SourceSwitchModal } from './SourceSwitchModal'
 import { GlobalSearchModal } from './GlobalSearchModal'
 import { useBackdropWheelForward } from './useBackdropWheel'
 import { matchBestChapter } from './sourceSwitchRemap'
+import { buildShelfOpenBook } from './shelfOpenBook'
 import { SourceLoginModal } from './SourceLoginModal'
 import { NetworkImportModal } from './NetworkImportModal'
 import { SubscriptionPage } from './SubscriptionPage'
@@ -3616,97 +3617,30 @@ function App() {
   }
 
   const openShelfItem = async (item: BookshelfItem, bookmark?: BookmarkJumpTarget) => {
-    // 阅读器里显示封面用的地址（不再回写书架）。三级回退：
-    // 本地副本 → 兄弟书源的封面 → **本条自己的 coverUrl**。
-    // 最后一级曾经漏掉：只靠外链、没有本地副本的书会传 undefined 上去，
-    // 而开书路径当时会写书架，于是把 cover_url 抹成 NULL（详见 openReader 的注释）。
-    const fallbackCover = item.coverKey
-      ? api.cover(item.coverKey)
-      : (item.alternateSources?.find(s => s.coverUrl?.trim())?.coverUrl?.trim() || item.coverUrl || undefined)
-    const safeDetails: BookDetails = {
-      sourceId: item.sourceId,
-      name: cleanTitle(item.name) || item.name,
-      author: cleanAuthor(item.author) || item.author,
-      coverUrl: fallbackCover,
-      intro: undefined,
-      tocUrl: item.tocUrl,
-      bookKind: item.bookKind,
-      alternateSources: item.alternateSources,
-    }
+    // 「书架条目 → OpenBook」的构造（详情 / 封面三级回退 / 目录 / 进度合并）统一收在
+    // `buildShelfOpenBook` 里；发现页「我的书架」条走同一个函数，两个入口必须落到同一章。
+    const { book, index: resumeIdx, offlineFallback } = await buildShelfOpenBook(item, t)
 
-    try {
-      const [chapters, progress] = await Promise.all([
-        api.chapters(safeDetails.sourceId, safeDetails.tocUrl),
-        api.progress(safeDetails.sourceId, item.bookUrl).catch(() => undefined),
-      ])
-
-      // 与手机端 bookProgress 文件夹合并：取「数据库」与「进度文件」中较新的一份。
-      // 失败（文件夹不存在/网络异常）时静默退回数据库进度，绝不影响开书。
-      let mergedProgress = progress
-      try {
-        const merged = await api.mergeProgress({
-          sourceId: safeDetails.sourceId,
-          bookUrl: item.bookUrl,
-          chapters,
-          bookKind: item.bookKind,
-        })
-        if (merged?.progress) mergedProgress = merged.progress
-      } catch {
-        // 忽略：进度文件同步是增强能力，不是开书的前置条件
-      }
-
-      const resumeIdx = mergedProgress?.chapterIndex ?? item.chapterIndex ?? 0
-      /*
-       * 从「书签」页点进来时，直接开到那条书签所在的章节。
-       *
-       * 章定位必须与阅读器内部跳转**同一套规则**（`matchBestChapter`：章名优先、下标兜底）：
-       * 书签存的是旧书源的 chapterIndex，换源后目录会变，只按下标会落到别的章（审查指出）。
-       * 落点偏移由 ReaderScreen 按 `chapter.index` 匹配后换算。
-       */
-      const jump = bookmark
-        ? (() => {
-            const matched = matchBestChapter(chapters, bookmark.chapterName ?? undefined, bookmark.chapterIndex).index
-            const index = Math.max(0, Math.min(matched, chapters.length - 1))
-            return { index, bookmark: { chapterIndex: chapters[index]?.index ?? index, chapterPos: bookmark.chapterPos } }
-          })()
-        : null
-      openReader({
-        details: safeDetails,
-        bookUrl: item.bookUrl,
-        chapters,
-        bookKind: item.bookKind,
-        progress: mergedProgress || (item.chapterIndex !== undefined ? {
-          sourceId: item.sourceId,
-          bookUrl: item.bookUrl,
-          chapterUrl: chapters[resumeIdx]?.url || '',
-          chapterIndex: resumeIdx,
-          scrollPosition: item.scrollPosition ?? 0,
-          updatedAt: item.lastReadAt,
-        } : undefined),
-      }, jump?.index ?? resumeIdx, 'shelf', jump?.bookmark)
-    } catch {
-      // Offline / network fallback: allow entering reader so user can read local cached chapters
-      const resumeIdx = item.chapterIndex ?? 0
-      const fallbackChapters: Chapter[] = [
-        { index: resumeIdx, title: t('shelf.chapterAt', '第 {{count}} 章', { count: resumeIdx + 1 }), url: item.tocUrl }
-      ]
-      openReader({
-        details: safeDetails,
-        bookUrl: item.bookUrl,
-        chapters: fallbackChapters,
-        progress: {
-          sourceId: item.sourceId,
-          bookUrl: item.bookUrl,
-          chapterUrl: item.tocUrl,
-          chapterIndex: resumeIdx,
-          scrollPosition: item.scrollPosition ?? 0,
-          updatedAt: item.lastReadAt,
-        },
-        bookKind: item.bookKind,
-      }, resumeIdx, 'shelf')
-      // 兜底目录只有当前这一章（index = resumeIdx），书签落点无处可落 ⇒ 不传 bookmark，
-      // 但必须把 resumeIdx 传回去：ReaderScreen 靠 `chapter.index === startIndex` 恢复进度，
-      // 传 0 会让 resumeIdx>0 的普通开书丢掉滚动位置（审查指出的回归）。
+    /*
+     * 从「书签」页点进来时，直接开到那条书签所在的章节。
+     *
+     * 章定位必须与阅读器内部跳转**同一套规则**（`matchBestChapter`：章名优先、下标兜底）：
+     * 书签存的是旧书源的 chapterIndex，换源后目录会变，只按下标会落到别的章（审查指出）。
+     * 落点偏移由 ReaderScreen 按 `chapter.index` 匹配后换算。
+     *
+     * 离线兜底目录只有当前这一章，书签无处可落 ⇒ 不传 bookmark，但 resumeIdx 必须原样传回：
+     * ReaderScreen 靠 `chapter.index === startIndex` 恢复进度，传 0 会让 resumeIdx>0 的
+     * 普通开书丢掉滚动位置（审查指出的回归）。
+     */
+    const jump = !offlineFallback && bookmark
+      ? (() => {
+          const matched = matchBestChapter(book.chapters, bookmark.chapterName ?? undefined, bookmark.chapterIndex).index
+          const index = Math.max(0, Math.min(matched, book.chapters.length - 1))
+          return { index, bookmark: { chapterIndex: book.chapters[index]?.index ?? index, chapterPos: bookmark.chapterPos } }
+        })()
+      : null
+    openReader(book, jump?.index ?? resumeIdx, 'shelf', jump?.bookmark)
+    if (offlineFallback) {
       toast.warning(t('reader.slowSourceOfflineFallback', '书源网络较慢，已为您进入离线阅读模式'))
     }
   }

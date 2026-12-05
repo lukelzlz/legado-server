@@ -4,6 +4,8 @@ import { api, type ExploreCategory, type ExploreSourceItem, type SearchResult, t
 import { Icon } from './icons'
 import { toast } from './Toast'
 import { loadSourceBook } from './searchStore'
+import { BookCover } from './BookCover'
+import { buildShelfOpenBook, pickRecentShelfBooks } from './shelfOpenBook'
 import type { OpenBook } from './ReaderScreen'
 
 interface ExplorePageProps {
@@ -35,6 +37,8 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
   // 书架比对
   const [shelfBooks, setShelfBooks] = useState<BookshelfItem[]>([])
   const [addingShelfMap, setAddingShelfMap] = useState<Record<string, boolean>>({})
+  /** 正在从「我的书架」条开书的条目（`sourceId::bookUrl`），用于防连点 */
+  const [openingShelfKey, setOpeningShelfKey] = useState<string | null>(null)
 
   // 初始化加载书源与书架列表
   useEffect(() => {
@@ -231,8 +235,86 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
     }
   }
 
+  // 最近在读的 10 本（lastReadAt 倒序），书架为空时整个区块不渲染
+  const recentShelfBooks = useMemo(() => pickRecentShelfBooks(shelfBooks), [shelfBooks])
+
+  /** 进度文案：目录已知时显示「第 x/y 章」，只知道当前章时显示「第 x 章」 */
+  const shelfProgressLabel = (item: BookshelfItem): string | null => {
+    if (item.chapterIndex === undefined) return null
+    if (item.totalChapters > 0) {
+      const current = Math.min(item.chapterIndex + 1, item.totalChapters)
+      return t('explore.shelfProgress', {
+        current,
+        total: item.totalChapters,
+        defaultValue: `第 ${current}/${item.totalChapters} 章`,
+      })
+    }
+    return t('shelf.chapterAt', { count: item.chapterIndex + 1, defaultValue: `第 ${item.chapterIndex + 1} 章` })
+  }
+
+  // 从「我的书架」条继续读：与书架页共用同一套 OpenBook 构造（目录 + 进度合并）
+  const handleOpenShelfBook = async (item: BookshelfItem) => {
+    const key = `${item.sourceId}::${item.bookUrl}`
+    if (openingShelfKey) return
+    setOpeningShelfKey(key)
+    try {
+      const { book, index, offlineFallback } = await buildShelfOpenBook(item, t)
+      if (offlineFallback) {
+        toast.warning(t('reader.slowSourceOfflineFallback', '书源网络较慢，已为您进入离线阅读模式'))
+      }
+      // index 来自合并后的进度（缺省回落到 item.chapterIndex / 0），保证接着上次的位置读
+      onOpen(book, index)
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err)
+      toast.error(msg)
+    } finally {
+      setOpeningShelfKey(null)
+    }
+  }
+
   return (
-    <main className="explore-page">
+    <main className={`explore-page ${recentShelfBooks.length > 0 ? 'explore-page-with-shelf' : ''}`}>
+      {/* 「我的书架」横向条：放在书源选择器之前，书架为空时整块不渲染 */}
+      {recentShelfBooks.length > 0 && (
+        <section className="explore-shelf-strip" aria-label={t('explore.myShelf', '我的书架')}>
+          <header className="explore-shelf-strip-header">
+            <h2>{t('explore.myShelf', '我的书架')}</h2>
+            <span className="explore-shelf-strip-count">{recentShelfBooks.length}</span>
+          </header>
+          <div className="explore-shelf-strip-track" role="list">
+            {recentShelfBooks.map(item => {
+              const key = `${item.sourceId}::${item.bookUrl}`
+              const opening = openingShelfKey === key
+              const progressLabel = shelfProgressLabel(item)
+              return (
+                <div role="listitem" key={key} className="explore-shelf-item">
+                  <button
+                    type="button"
+                    className={`explore-shelf-card ${opening ? 'is-opening' : ''}`}
+                    onClick={() => void handleOpenShelfBook(item)}
+                    disabled={opening || openingShelfKey !== null}
+                    aria-busy={opening || undefined}
+                    title={item.name}
+                  >
+                    <span className="explore-shelf-cover">
+                      <BookCover
+                        coverKey={item.coverKey}
+                        coverUrl={item.coverUrl}
+                        name={item.name}
+                        className="explore-shelf-cover-img"
+                        fallbackClassName="explore-shelf-cover-fallback"
+                      />
+                    </span>
+                    <span className="explore-shelf-name">{item.name}</span>
+                    {progressLabel && <span className="explore-shelf-progress">{progressLabel}</span>}
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
+
       {/* 左侧/顶部：书源切换与发现分类 */}
       <aside className="explore-sidebar">
         <div className="explore-sidebar-section">

@@ -310,11 +310,9 @@ class RuleRunner(
                 exploreUrl
             }
 
-            val pStr = page.coerceAtLeast(1).toString()
-            val renderedUrl = evaluatedUrl
-                .replace("{{page}}", pStr)
-                .replace("{{page+1}}", (page + 1).toString())
-                .replace("{{page-1}}", (page - 1).coerceAtLeast(1).toString())
+            // 与 search 共用同一套 URL 模板渲染，避免 `{{page-1}}` 在两处行为不一致：
+            // 0 基分页上游（如 api.sfacg.com）要求首页为 **0**，不能 clamp 回 1。
+            val renderedUrl = renderUrl(evaluatedUrl, "", sourceUrl, page)
 
             val (urlTemplate, options) = splitUrlOptions(renderedUrl)
             val mergedOptions = mergeOptions(parseSourceHeaders(source, sourceUrl), options)
@@ -1242,18 +1240,38 @@ class RuleRunner(
         }
     }
 
-    private fun renderUrl(template: String, keyword: String, sourceUrl: String): String = template
-        .replace("{{key}}", URLEncoder.encode(keyword, Charsets.UTF_8))
-        .replace("{{keyword}}", URLEncoder.encode(keyword, Charsets.UTF_8))
-        .replace("{{page}}", "1")
-        .replace("<key>", URLEncoder.encode(keyword, Charsets.UTF_8))
-        .replace("{{source.key}}", URLEncoder.encode(keyword, Charsets.UTF_8))
-        .replace("{{source.bookSourceUrl}}", sourceUrl)
-        .replace("{{cookie.removeCookie(source.key)}}", "")
+    private fun renderUrl(template: String, keyword: String, sourceUrl: String, page: Int = 1): String {
+        val encodedKey = URLEncoder.encode(keyword, Charsets.UTF_8)
+        // `{{page}}` / `{{page±N}}`（容忍空格）必须先于其它变量处理：Legado 里 page 从 1 起算，
+        // `{{page-1}}` 首页即 **0**（0 基分页上游，如 api.sfacg.com 的 searchUrl/exploreUrl）。
+        val pageExpr = Regex("\\{\\{\\s*page\\s*([+-]\\s*\\d+)?\\s*\\}\\}")
+        return template.replace(pageExpr) { match ->
+            val delta = match.groupValues[1].replace(" ", "").toIntOrNull() ?: 0
+            (page + delta).toString()
+        }
+            .replace("{{key}}", encodedKey)
+            .replace("{{keyword}}", encodedKey)
+            .replace("<key>", encodedKey)
+            .replace("{{source.key}}", encodedKey)
+            .replace("{{source.bookSourceUrl}}", sourceUrl)
+            .replace("{{cookie.removeCookie(source.key)}}", "")
+    }
 
-    private fun nodes(body: String, rule: String): List<NodeValue> = when {
-        rule.startsWith("$") -> (JsonPath.read<Any>(body, rule) as? List<*>)?.map { NodeValue.json(it) } ?: emptyList()
-        else -> Jsoup.parse(body).select(rule.css()).map(NodeValue::html)
+    private fun nodes(body: String, rule: String): List<NodeValue> {
+        val isJson = body.trimStart().startsWith("{") || body.trimStart().startsWith("[")
+        // JSON 响应的列表规则可以是 `$.data[*]`、前导点扫描 `.novels[*]`（跨层）或裸键。
+        // 旧实现只认 `$` 前缀，`.novels[*]` 会被丢给 Jsoup 当 CSS ⇒ 匹配 0 条（搜索 0 结果）。
+        val jsonPath = when {
+            rule.startsWith("$") -> rule
+            isJson && looksLikeJsonPath(rule) -> normalizeJsonPath(rule)
+            else -> null
+        }
+        if (jsonPath != null) {
+            return runCatching {
+                (JsonPath.read<Any>(body, jsonPath) as? List<*>)?.map { NodeValue.json(it) } ?: emptyList()
+            }.getOrDefault(emptyList())
+        }
+        return Jsoup.parse(body).select(rule.css()).map(NodeValue::html)
     }
 
     /**
@@ -1482,7 +1500,52 @@ private class JsSourceRunner(private val runner: RuleRunner, private val source:
     private fun JsonObject.string(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull
 }
 
-internal class NodeValue private constructor(private val html: Element?, private val json: Any?) {
+/**
+ * 把 Legado / JSONPath 的「相对路径」归一化：
+ * - `$...` 原样；
+ * - `..x` → `$..x`（递归下降）；
+ * - `.x` 原样（Jayway 的前导点即「全局扫描」，api.sfacg.com 的 `.novels[*]` 靠它跨层取值）；
+ * - 裸键 `x` / `a.b` → `$.x` / `$.a.b`。
+ *
+ * 旧实现只认 `$` 前缀，导致 `name: novelName`、`init: data` 这类裸键被当成字面量或直接忽略。
+ */
+internal fun normalizeJsonPath(raw: String): String {
+    val path = raw.trim()
+    return when {
+        path.startsWith("$") -> path
+        path.startsWith("..") -> "$" + path
+        path.startsWith(".") -> path
+        else -> "$." + path
+    }
+}
+
+/**
+ * 判断一段规则串是不是 JSONPath（而不是 HTML/CSS 选择器或含中文/换行的字面量模板）。
+ *
+ * 判据必须足够保守：JSON 文档里的 `novelName` / `data.novels` / `.intro` / `$.x` 判为路径；
+ * `🏷️ 标签：…\n…`、`VIP\n…` 这类被 `{{}}` 拼出来的字面量模板必须原样返回，绝不能丢给 JsonPath。
+ */
+internal fun looksLikeJsonPath(raw: String): Boolean {
+    val path = raw.trim()
+    if (path.isEmpty()) return false
+    if (path.startsWith("$")) return true
+    // 含空白或非 ASCII（中文、emoji、全角标点）的一定是字面量，不可能是路径。
+    if (path.any { it.isWhitespace() || it.code > 0x7F }) return false
+    if (path.startsWith("..")) return true
+    if (path.matches(Regex("\\[(\\*|\\d+)?\\]"))) return true
+    val key = "[A-Za-z_][A-Za-z0-9_\\-]*"
+    return path.matches(Regex("\\.{0,2}$key(\\.$key)*(\\[(\\*|\\d+)?\\])*"))
+}
+
+internal class NodeValue private constructor(
+    private val html: Element?,
+    private val json: Any?,
+    /**
+     * 根文档的原始文本。`@js:` 规则普遍写 `JSON.parse(result)`，需要的是**合法 JSON 字符串**，
+     * 而 `Map.toString()` 是 `{k=v}` 的 Java 形态（json-smart 下 LinkedHashMap 即如此），解析必然失败。
+     */
+    private val sourceText: String? = null,
+) {
     fun value(rule: String?, jsSandbox: JsSandbox? = null, rawBody: String? = null, baseUrl: String? = null): String? {
         if (rule.isNullOrBlank()) return null
         var trimmedRule = rule.trim()
@@ -1491,8 +1554,13 @@ internal class NodeValue private constructor(private val html: Element?, private
             trimmedRule = Regex("\\{\\{(.*?)}}").replace(trimmedRule) { match ->
                 val inner = match.groupValues[1].trim()
                 if (inner.isBlank()) return@replace ""
-                if (json != null && (inner.startsWith("$") || inner.startsWith(".."))) {
-                    runCatching { unwrapJsonValue(readJson(inner)) ?: "" }.getOrDefault("")
+                // `{{路径##正则##替换}}`：先按 `##` 之前的路径取值，再对结果做正则替换。
+                val pathPart = inner.substringBefore("##").trim()
+                if (json != null && looksLikeJsonPath(pathPart)) {
+                    runCatching {
+                        val value = unwrapJsonValue(readJson(pathPart)) ?: return@runCatching ""
+                        applyRegexReplace(value, inner)
+                    }.getOrDefault("")
                 } else if (html != null) {
                     runCatching { valuePlain(inner) ?: "" }.getOrDefault("")
                 } else {
@@ -1503,8 +1571,18 @@ internal class NodeValue private constructor(private val html: Element?, private
 
         if (trimmedRule.startsWith("@js:") || trimmedRule.startsWith("js:")) {
             val jsCode = trimmedRule.removePrefix("@js:").removePrefix("js:").trim()
-            val contextVal = html?.html() ?: json?.toString() ?: rawBody ?: ""
-            return jsSandbox?.eval(jsCode, mapOf("result" to contextVal, "src" to (rawBody ?: contextVal), "baseUrl" to (baseUrl ?: ""))) ?: contextVal
+            // 根 JSON 文档必须把**原始 JSON 文本**作为 result 交给书源脚本：`@js:` 规则普遍写
+            // `JSON.parse(result)`，而 Map.toString() 是 `{k=v}` 的 Java 形态，解析必然失败（实测 sfacg）。
+            // 列表条目（NodeValue.json，没有 sourceText）仍传对象，保证 `result.field` 可访问。
+            val contextVal: Any? = when {
+                html != null -> html.html()
+                json != null -> sourceText ?: json
+                else -> rawBody
+            }
+            return jsSandbox?.eval(
+                jsCode,
+                mapOf("result" to contextVal, "src" to (rawBody ?: contextVal), "baseUrl" to (baseUrl ?: "")),
+            ) ?: (contextVal as? String ?: contextVal?.toString() ?: "")
         }
 
         if (trimmedRule.contains("<js>") && trimmedRule.contains("</js>")) {
@@ -1663,8 +1741,13 @@ internal class NodeValue private constructor(private val html: Element?, private
     }.getOrDefault(emptyList())
 
     fun at(rule: String?): NodeValue {
-        if (json == null || rule.isNullOrBlank() || !rule.trimStart().startsWith("$")) return this
-        return runCatching { NodeValue.json(readJson(rule)) }.getOrDefault(this)
+        if (json == null || rule.isNullOrBlank()) return this
+        val trimmed = rule.trim()
+        // init 规则可为 `data` / `.data` / `$.data` 三种写法。旧实现只认 `$` 前缀，
+        // 于是 `init: data` 被**静默忽略**、根节点仍是整包响应，后续 `$.novelId` 取不到值
+        // ⇒ tocUrl 变成 `/novels//dirs`（实测 sfacg，issue #107）。
+        if (!looksLikeJsonPath(trimmed)) return this
+        return runCatching { NodeValue.json(readJson(trimmed)) }.getOrDefault(this)
     }
 
     private fun unwrapJsonValue(value: Any?): String? {
@@ -1706,10 +1789,14 @@ internal class NodeValue private constructor(private val html: Element?, private
         val pathPart = rule.substringBefore("##").trim()
         val template = Regex("\\{\\{(.*?)}}").replace(pathPart) { match ->
             val inner = match.groupValues[1].trim()
-            unwrapJsonValue(readJson(inner)) ?: ""
+            val innerPath = inner.substringBefore("##").trim()
+            unwrapJsonValue(readJson(innerPath))?.let { applyRegexReplace(it, inner) } ?: ""
         }
-        if (!template.startsWith("$")) return applyRegexReplace(template, rule).takeIf { it.isNotBlank() }
-        val raw = unwrapJsonValue(readJson(template)) ?: return null
+        // JSON 文档里，裸键（`novelName`）、前导点路径（`.intro`）与 `$.x` 都按 JSONPath 处理；
+        // 只有含空格/中文/标点的字面量模板才原样返回。旧实现把 `novelName` 当字面量，
+        // 书名直接变成 "novelName"（实测 sfacg，issue #107）。
+        if (!looksLikeJsonPath(template)) return applyRegexReplace(template, rule).takeIf { it.isNotBlank() }
+        val raw = unwrapJsonValue(readJson(normalizeJsonPath(template))) ?: return null
         return applyRegexReplace(raw, rule).takeIf { it.isNotBlank() }
     }
 
@@ -1731,17 +1818,15 @@ internal class NodeValue private constructor(private val html: Element?, private
     }
 
     private fun readJson(path: String): Any? = runCatching {
-        val clean = path.trim()
-        val normalized = if (clean.startsWith("$")) clean else if (clean.startsWith("..")) "$.$clean" else "$.$clean"
-        JsonPath.read<Any>(json, normalized)
+        JsonPath.read<Any>(json, normalizeJsonPath(path))
     }.getOrNull()
 
     companion object {
         fun html(element: Element) = NodeValue(element, null)
         fun document(body: String) = if (body.trimStart().startsWith("{") || body.trimStart().startsWith("[")) {
-            NodeValue(null, JsonPath.parse(body).json<Any>())
+            NodeValue(null, JsonPath.parse(body).json<Any>(), sourceText = body)
         } else {
-            NodeValue(Jsoup.parse(body), null)
+            NodeValue(Jsoup.parse(body), null, sourceText = body)
         }
         fun json(value: Any?) = NodeValue(null, value)
     }

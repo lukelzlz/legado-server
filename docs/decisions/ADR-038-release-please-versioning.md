@@ -23,8 +23,9 @@ merge 方式是硬前提：网页默认的 "Create a merge commit" 产生 `Merge
 2. `release-type: simple`，SemVer；`0.x` 阶段 feat 升 minor、fix 升 patch；以 `server/build.gradle` 的版本为唯一真源，用 `x-release-please-version` 行内注释让机器人改写。
 3. CHANGELOG 交给 release-please 从 conventional commit 自动生成，覆盖上游旧文。
 4. 删除 `build-jar.yml` 里重建 `latest` Release/tag 的那一步，并去掉 `release: published` 触发；产物文件名带版本。
-5. Docker 镜像的 `latest` tag 保留滚动——它是镜像通道，不是 GitHub Release，README 和计算巢依赖它；版本 tag 由 `v*` 触发另发。
-6. 阿里云容器镜像服务的既有 webhook（监听 push）保持不动，发版时的 push 自然触发它构建。
+5. Docker 镜像的 `latest` tag 保留，但改成只在 `v*` tag 时打，跟随最新 release，不再随 main push 滚动（用户 2026-12-06 拍板；README 和计算巢依赖它）；版本 tag 仍由 `v*` 触发另发。
+6. 旧 CHANGELOG 留档为 `CHANGELOG.legacy.md`；`web/package.json` 不联动版本，版本真源只认 `server/build.gradle`。
+7. 阿里云容器镜像服务的既有 webhook（hook 672151158，监听 push，响应 200）保持不动，发版时的 push 自然触发它构建；不新增 webhook。
 
 ## 3. 备选方案与否决理由 (Alternatives Considered & Why Rejected)
 

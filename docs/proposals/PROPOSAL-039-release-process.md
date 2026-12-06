@@ -69,8 +69,9 @@ date: 2026-12-06
 | `release-please-config.json` | 新增。`release-type: simple`、`bump-minor-pre-major: true`、`changelog-path: CHANGELOG.md`、`extra-files` 指向 build.gradle / web/package.json |
 | `.release-please-manifest.json` | 新增。`{".": "0.1.0"}` |
 | `.github/workflows/build-jar.yml` | 删掉 "Recreate latest release & tag" 整步；删掉 `release: published` 触发；产物改名 `legado-server-<version>.jar` 与 `-dist-<version>.zip`；tag 构建时用 `gh release upload` 只传文件、不覆盖 release-please 写的 notes |
-| `.github/workflows/docker.yml` | 保留 `tags: v*` 触发的版本镜像；main push 的 `latest` 镜像标签继续滚动（Docker 通道，不属于 GitHub Release，README 依赖它） |
-| `CHANGELOG.md` | 由 release-please 接管重写；旧的上游 2022 条目被替换（有意为之） |
+| `.github/workflows/docker.yml` | 去掉 `type=raw,value=latest,enable=...main...` 那条；改成 `latest` 只在 `v*` tag 时打，跟随最新 release；版本 tag（`{{version}}`、`{{major}}.{{minor}}`、sha）保留 |
+| `CHANGELOG.md` | 先改名留档为 `CHANGELOG.legacy.md`（用户拍板），再由 release-please 接管新建；旧的上游 2022 条目不进新 CHANGELOG |
+| `web/package.json` | **不动**（用户拍板"没必要跟着升"）；版本真源只认 `server/build.gradle`。`extra-files` 不再包含它 |
 
 ### 4.2.1 merge 方式（用户已拍板：改 squash）
 
@@ -116,10 +117,11 @@ release-please 会在 main 上维持一个持续的 Release PR：每次 feat/fix
 
 ## 8. 用户拍板
 
-- [x] merge 方式：**改 squash**，关掉 `Allow merge commits`（2026-12-06 拍板）
-- [ ] User Stories 是否符合预期？
-- [ ] Docker `:latest` 镜像保留滚动（提案假设），是否同意？
-- [ ] 旧 `CHANGELOG.md` 是否留档为 `CHANGELOG.legacy.md`？
-- [ ] `web/package.json` 是否联动版本号（建议联动）？
+- [x] merge 方式：**改 squash**，关掉 `Allow merge commits`（2026-12-06 拍板）；已实测 `allow_merge_commit=false`、`squash_merge_commit_title=PR_TITLE`、`squash_merge_commit_message=BLANK`
+- [x] Docker `:latest` 镜像保留，但改成**只在 `v*` tag 时打**，跟随最新 release（2026-12-06 拍板）
+- [x] 旧 `CHANGELOG.md` 留档为 `CHANGELOG.legacy.md`（2026-12-06 拍板）
+- [x] `web/package.json` 不联动版本号（2026-12-06 拍板）
+- [x] 阿里云 CR webhook 不新增：现有 hook 672151158 监听 push 且响应正常，发版时的 push 自然触发；其构建规则绑定分支还是 tag 待用户查控制台，不影响本方案
+- [ ] User Stories 是否符合预期？（最后一项，确认后本提案转 `accepted`）
 
 拍板后本节补写结论、状态改 `accepted`，再开始实施。

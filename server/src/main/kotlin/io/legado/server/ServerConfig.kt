@@ -95,6 +95,14 @@ data class ServerConfig(
     val databaseJdbcUrl: String? = null,
     val databaseUser: String? = null,
     val databasePassword: String? = null,
+    /**
+     * 请求书源时使用的**默认请求头**（`config/config.yaml` 的 `headers:` 段）。
+     *
+     * 已按「书源没给才补」的语义预合并了内置值 [HeaderMerger.DEFAULT_HEADERS]：
+     * 配置里只写想改/想加的项即可，例如只加 `Accept-Language`，`User-Agent` 仍用内置值。
+     * 旧配置文件没有 `headers:` 段时等价于内置默认值，线上部署行为不变。
+     */
+    val defaultHeaders: Map<String, String> = HeaderMerger.DEFAULT_HEADERS,
 ) {
     /** 是否为关系型以外的外部库（postgres）——用于选择连接方式与方言。 */
     val isExternalDatabase: Boolean get() = databaseType.lowercase() != "sqlite"
@@ -298,6 +306,11 @@ data class ServerConfig(
             val dataDir = Path.of(rawDataDir).toAbsolutePath()
             // 数据库类型只解析一次：`mysql` 已移除 ⇒ 这里**明确报错**（绝不静默回落 sqlite）
             val databaseType = databaseTypeOf(pick("LEGADO_DB_TYPE", "database.type"))
+            // 配置文件里的 headers.<头名> 覆盖内置默认头（键大小写保留；未配的项继续用内置值）。
+            val configuredHeaders = fileValues.entries
+                .filter { it.key.startsWith("headers.") }
+                .associate { it.key.removePrefix("headers.").trim() to it.value }
+                .filterKeys { it.isNotEmpty() }
             return ServerConfig(
                 host = pick("LEGADO_HOST", "server.host") ?: "0.0.0.0",
                 port = pick("LEGADO_PORT", "server.port")?.toIntOrNull() ?: 8080,
@@ -328,6 +341,7 @@ data class ServerConfig(
                 audioPrefetchEnabled = pickBoolean("LEGADO_AUDIO_PREFETCH", "cache.audio.prefetch", true),
                 audioGcEnabled = pickBoolean("LEGADO_AUDIO_GC", "cache.audio.gc", true),
                 coverSelfHealEnabled = pickBoolean("LEGADO_COVER_SELFHEAL", "cover.self_heal", true),
+                defaultHeaders = HeaderMerger.merge(HeaderMerger.DEFAULT_HEADERS, configuredHeaders),
                 databaseType = databaseType,
                 databaseJdbcUrl = externalJdbcUrl(databaseType, fileValues, env),
                 databaseUser = when (databaseType) {

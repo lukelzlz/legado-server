@@ -1,7 +1,7 @@
 ---
 id: ADR-038
 title: 用 release-please 做版本化发版，砍掉滚动 latest Release
-status: proposed # proposed | accepted | superseded | deprecated
+status: accepted # proposed | accepted | superseded | deprecated
 date: 2026-12-06
 ---
 

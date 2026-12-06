@@ -1,7 +1,7 @@
 ---
 id: PROPOSAL-039
 title: legado-server 版本化发版机制（release-please）
-status: draft # draft | review | accepted | implemented | rejected
+status: accepted # draft | review | accepted | implemented | rejected
 author: Agent & User
 date: 2026-12-06
 ---
@@ -122,6 +122,8 @@ release-please 会在 main 上维持一个持续的 Release PR：每次 feat/fix
 - [x] 旧 `CHANGELOG.md` 留档为 `CHANGELOG.legacy.md`（2026-12-06 拍板）
 - [x] `web/package.json` 不联动版本号（2026-12-06 拍板）
 - [x] 阿里云 CR webhook 不新增：现有 hook 672151158 监听 push 且响应正常，发版时的 push 自然触发；其构建规则绑定分支还是 tag 待用户查控制台，不影响本方案
-- [ ] User Stories 是否符合预期？（最后一项，确认后本提案转 `accepted`）
+- [x] User Stories 已审阅确认（2026-12-06），提案转 `accepted`
+
+User Stories 已由用户审阅并确认（2026-12-06），提案转 `accepted`，进入实施阶段。
 
 拍板后本节补写结论、状态改 `accepted`，再开始实施。

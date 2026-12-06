@@ -7,8 +7,17 @@ on:
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
-  release:
-    types: [ published ]
+    inputs:
+      tag_name:
+        description: 'Existing release tag to attach assets to (e.g. v0.2.0)'
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      tag_name:
+        description: 'Release tag created by release-please (e.g. v0.2.0)'
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -21,6 +30,38 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag_name || github.ref }}
+
+      - name: Resolve Version
+        id: version
+        env:
+          INPUT_TAG: ${{ inputs.tag_name }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          TAG=""
+          if [[ -n "$INPUT_TAG" ]]; then
+            TAG="$INPUT_TAG"
+          elif [[ "$REF" == refs/tags/v* ]]; then
+            TAG="$REF_NAME"
+          fi
+
+          if [[ -n "$TAG" ]]; then
+            VERSION="${TAG#v}"
+          else
+            # 版本真源：server/build.gradle 的 version = 'x.y.z'
+            VERSION=$(sed -n "s/^version = '\([^']*\)'.*/\1/p" server/build.gradle | head -n1)
+          fi
+
+          if [[ -z "$VERSION" ]]; then
+            echo "无法从 tag 或 server/build.gradle 解析版本号" >&2
+            exit 1
+          fi
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Resolved version: ${VERSION} (release tag: ${TAG:-none})"
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -53,83 +94,36 @@ jobs:
         run: |
           ./gradlew :server:fatJar :server:distZip --no-daemon
 
-      - name: Prepare Artifacts
+      - name: Prepare Versioned Artifacts
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir -p artifacts
-          cp server/build/libs/legado-server-*-all.jar artifacts/legado-server.jar
+          cp server/build/libs/legado-server-*-all.jar "artifacts/legado-server-${VERSION}.jar"
           if ls server/build/distributions/*.zip 1> /dev/null 2>&1; then
-            cp server/build/distributions/*.zip artifacts/legado-server-dist.zip
+            cp server/build/distributions/*.zip "artifacts/legado-server-dist-${VERSION}.zip"
           fi
           echo "=== Built Artifacts ==="
           ls -lh artifacts/
 
-      - name: Upload Artifacts
+      - name: Upload Workflow Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: legado-server-binaries
+          name: legado-server-${{ steps.version.outputs.version }}
           path: artifacts/*
           retention-days: 90
 
-      - name: Determine Release Tag & Name
-        id: release_meta
-        if: github.event_name != 'pull_request'
+      # 只往 release-please 建好的 Release 上追加附件，绝不改 title/body/notes，
+      # 也不创建 Release —— Release 的唯一创建者是 release-please。
+      - name: Attach Assets to GitHub Release
+        if: steps.version.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
-          BUILD_TIME=$(TZ='Asia/Shanghai' date '+%Y-%m-%d %H:%M:%S')
-          echo "build_time=${BUILD_TIME}" >> $GITHUB_OUTPUT
-          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            echo "tag_name=${{ github.ref_name }}" >> $GITHUB_OUTPUT
-            echo "release_name=Legado Server ${{ github.ref_name }}" >> $GITHUB_OUTPUT
-          else
-            echo "tag_name=latest" >> $GITHUB_OUTPUT
-            echo "release_name=Legado Server Continuous Build (latest)" >> $GITHUB_OUTPUT
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            echo "Release $TAG 不存在。本工作流只追加附件，不创建 Release；请确认 release-please 已成功发版。" >&2
+            exit 1
           fi
-
-      - name: Recreate latest release & tag
-        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/')
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          # 删除旧的 latest Release，确保新建时 GitHub 发布时间戳刷新为最新
-          gh release delete latest --yes || true
-          
-          # 更新并强制推送 latest Git Tag 指向当前 Commit
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -f latest ${{ github.sha }}
-          git push --force origin refs/tags/latest:refs/tags/latest
-
-      - name: Auto Publish / Update GitHub Release
-        if: github.event_name != 'pull_request'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.release_meta.outputs.tag_name }}
-          target_commitish: ${{ github.sha }}
-          name: ${{ steps.release_meta.outputs.release_name }}
-          body: |
-            ## 🚀 Legado Server 自动构建发布
-            
-            本 Release 由 GitHub Actions 自动化流水线随 Commit 自动编译打包生成：
-            - **Commit**: [${{ github.sha }}](https://github.com/${{ github.repository }}/commit/${{ github.sha }})
-            - **Branch / Ref**: `${{ github.ref_name }}`
-            - **Build Time**: `${{ steps.release_meta.outputs.build_time }} (UTC+8)`
-            
-            ### 📦 二进制产物下载
-            - **`legado-server.jar`**：开箱即用独立 Fat JAR（内嵌完整 Web 前端与后端服务，支持单文件运行）
-            - **`legado-server-dist.zip`**：标准分发包（含 `bin/` 启动脚本与依赖库）
-            
-            ### ☕ 快速启动
-            ```bash
-            # 极简启动 (Java 17+)
-            java -jar legado-server.jar
-            
-            # 自定义端口与数据目录
-            LEGADO_PORT=8080 LEGADO_DATA_DIR=./ls_data ADMIN_PASSWORD='your_password' java -jar legado-server.jar
-            ```
-          draft: false
-          prerelease: false
-          make_latest: true
-          files: |
-            artifacts/legado-server.jar
-            artifacts/legado-server-dist.zip
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          gh release upload "$TAG" artifacts/* --clobber
+          gh release view "$TAG" --json tagName,assets --jq '{tag: .tagName, assets: [.assets[].name]}'

@@ -1,0 +1,21 @@
+name: Lint PR Title
+
+# PR 标题就是 squash merge 后 main 上的 commit message，也是 release-please
+# 生成 CHANGELOG 与决定版本号升多少的唯一输入。不合规的标题会被静默漏掉，
+# 所以在这里卡住。用 pull_request 而非 pull_request_target：本仓库是 public，
+# 后者自 2026-12-02 起被 GitHub 默认拦截。
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  validate:
+    name: Validate PR title
+    runs-on: ubuntu-latest
+    steps:
+      - uses: amannn/action-semantic-pull-request@v5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

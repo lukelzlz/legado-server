@@ -1,0 +1,61 @@
+name: Release Please
+
+# 人合 release-please 维护的 Release PR 后，由本工作流打 vX.Y.Z tag、建带自动
+# CHANGELOG notes 的 Release，并在同一次运行里串起 jar 与 Docker 产物构建。
+#
+# 为什么用 workflow_call 串行而不是靠 tag push / release published 触发：
+# release-please 用 GITHUB_TOKEN 打 tag、建 Release，GitHub 不会为 GITHUB_TOKEN
+# 造成的事件再开新的 workflow run，`on: push: tags` / `on: release` 都不会触发。
+# 所以在这里显式把 build-jar.yml / docker.yml 作为可复用工作流调用。
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: release-please-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Maintain Release PR
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - name: Run release-please
+        id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  build-jar:
+    name: Build Release JAR
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/build-jar.yml
+    with:
+      tag_name: ${{ needs.release-please.outputs.tag_name }}
+
+  docker:
+    name: Push Versioned Docker Image
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker.yml
+    with:
+      tag_name: ${{ needs.release-please.outputs.tag_name }}

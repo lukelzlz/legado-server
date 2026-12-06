@@ -20,6 +20,7 @@ date: 2026-12-06
 - **产物名丢版本**：`build-jar.yml:59` 把 `legado-server-0.1.0-all.jar` 复制成 `legado-server.jar`，下载后看不出是哪个构建。
 - **CHANGELOG 是上游旧文**：`CHANGELOG.md` 停在 2022/10/02 的 Android 版条目，与本仓库无关且无人维护。
 - **分支保护形同虚设**：ruleset 要求走 PR，但不要求 review、不卡 status check，自审可合。
+- **merge 方式不兼容自动化**：网页 merge 默认 "Create a merge commit"，产生 `Merge pull request #N from ...` 标题（非 conventional，release-please 解析不了），正文里的 conventional 消息还会与分支上的原始 commit 重复计数（官方 issue #1064 / #2476，维护者明确建议 squash merge）。
 
 结果：想说"哪次修了 sfacg 400"只能翻 commit 历史，想给用户一个稳定版本没有办法，镜像 `latest` 与 jar 无版本对应关系。
 
@@ -71,6 +72,12 @@ date: 2026-12-06
 | `.github/workflows/docker.yml` | 保留 `tags: v*` 触发的版本镜像；main push 的 `latest` 镜像标签继续滚动（Docker 通道，不属于 GitHub Release，README 依赖它） |
 | `CHANGELOG.md` | 由 release-please 接管重写；旧的上游 2022 条目被替换（有意为之） |
 
+### 4.2.1 merge 方式（用户已拍板：改 squash）
+
+- GitHub 仓库设置：关掉 `Allow merge commits`，只留 squash / rebase；PR 标题保持 conventional（现状已 100% 合规）。
+- 顺带把 squash 提交消息设置成"只用 PR 标题"（`squash_merge_commit_title=PR_TITLE`、`squash_merge_commit_message=PR_BODY` 或 `BLANK`），避免 branch 上一堆 commit message 被拼进 squash 正文、再次引入非 conventional 文本。
+- 这是 release-please 官方唯一推荐的做法；否则 merge commit 会既解析失败又造成 CHANGELOG 重复条目。
+
 ### 4.3 关键顺序（避免空 Release 与 notes 被覆盖）
 
 1. 用户合掉 Release PR → release-please 写 CHANGELOG、打 tag `vX.Y.Z`、建 Release（notes 来自 CHANGELOG）。
@@ -107,8 +114,9 @@ release-please 会在 main 上维持一个持续的 Release PR：每次 feat/fix
 - `simple` strategy 不绑定 Java/Gradle 生态，靠行内注释改版本号——标记写错会导致版本号不更新，验收清单里显式检查。
 - 首次接入会把 `0.1.0` 当基线，之前的历史不再进 CHANGELOG；这是有意的取舍。
 
-## 8. 待用户拍板
+## 8. 用户拍板
 
+- [x] merge 方式：**改 squash**，关掉 `Allow merge commits`（2026-12-06 拍板）
 - [ ] User Stories 是否符合预期？
 - [ ] Docker `:latest` 镜像保留滚动（提案假设），是否同意？
 - [ ] 旧 `CHANGELOG.md` 是否留档为 `CHANGELOG.legacy.md`？

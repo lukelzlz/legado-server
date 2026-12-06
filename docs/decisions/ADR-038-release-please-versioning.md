@@ -13,7 +13,9 @@ date: 2026-12-06
 
 只读核查发现提交历史质量足以支撑自动化：近 120 条样本里，除 18 条 merge commit 外，**全部**是 conventional 格式（feat/fix/docs/style/test/build/refactor/revert/chore），且带 scope，描述是自然语言。
 
-用户拍板（2026-12-06）：正式版用 release-please 机器人管理版本与 CHANGELOG，人合它的 PR 才发版；滚动 `latest` Release 砍掉，只留版本化 Release；CHANGELOG 全自动生成。
+用户拍板（2026-12-06）：正式版用 release-please 机器人管理版本与 CHANGELOG，人合它的 PR 才发版；滚动 `latest` Release 砍掉，只留版本化 Release；CHANGELOG 全自动生成；merge 方式改 squash 并关掉 `Allow merge commits`。
+
+merge 方式是硬前提：网页默认的 "Create a merge commit" 产生 `Merge pull request #N from ...` 标题，不符合 Conventional Commits，release-please 解析不了（issue #1064）；正文里的 conventional 消息还会与分支上的原始 commit 重复计数（issue #2476）。维护者明确回复"建议 squash merge，没打算处理 merge commit"。PR 标题现状已 100% 合规，改造成本低。
 
 ## 2. 裁定方案 (Decision)
 

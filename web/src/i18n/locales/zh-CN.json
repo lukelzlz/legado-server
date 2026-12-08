@@ -639,7 +639,9 @@
     "jumpToBookmark": "跳转到书签",
     "editBookmark": "编辑书签",
     "deleteBookmarkTitle": "删除书签",
-    "deleteBookmarkMessage": "确认删除这条书签？"
+    "deleteBookmarkMessage": "确认删除这条书签？",
+    "emptyChapters": "目录为空",
+    "emptyChaptersHint": "没有拿到这本书的章节列表，通常是书源规则或目录缓存出了问题。返回书架重试一次，仍不行就换一个书源。"
   },
   "tts": {
     "title": "听书设置",

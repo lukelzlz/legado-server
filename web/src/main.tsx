@@ -3520,7 +3520,11 @@ function App() {
     bookmark?: { chapterIndex: number; chapterPos: number }
   } | null>(() => {
     try {
-      return JSON.parse(sessionStorage.getItem(readerStorageKey) ?? 'null')
+      const restored = JSON.parse(sessionStorage.getItem(readerStorageKey) ?? 'null')
+      // 开书快照必须带章节：空目录的快照（以前整屏报错时写进去的）不能再拿来恢复，
+      // 否则一进 #reader 就是空章节 ⇒ 阅读器兜底空态，读者还以为书坏了。
+      if (!restored || !Array.isArray(restored?.book?.chapters) || restored.book.chapters.length === 0) return null
+      return restored
     } catch {
       return null
     }
@@ -3639,6 +3643,17 @@ function App() {
         api.chapters(safeDetails.sourceId, safeDetails.tocUrl),
         api.progress(safeDetails.sourceId, item.bookUrl).catch(() => undefined),
       ])
+      /**
+       * 目录拿到 0 章就不要再开阅读器。
+       *
+       * 书源规则/目录缓存坏掉时 `/api/books/chapters` 会返回 `200 []`，以前照样进阅读器，
+       * 然后被空章节带崩成整屏「页面渲染遇到异常」（`chapter.url` on undefined）。
+       * 这里直接留在书架并给出提示，读者能立刻重试或换源。
+       */
+      if (chapters.length === 0) {
+        toast.error(t('reader.emptyChaptersHint', '没有拿到这本书的章节列表，通常是书源规则或目录缓存出了问题。返回书架重试一次，仍不行就换一个书源。'))
+        return
+      }
 
       // 与手机端 bookProgress 文件夹合并：取「数据库」与「进度文件」中较新的一份。
       // 失败（文件夹不存在/网络异常）时静默退回数据库进度，绝不影响开书。

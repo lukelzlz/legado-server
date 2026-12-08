@@ -639,7 +639,9 @@
     "jumpToBookmark": "跳轉到書籤",
     "editBookmark": "編輯書籤",
     "deleteBookmarkTitle": "刪除書籤",
-    "deleteBookmarkMessage": "確認刪除這條書籤？"
+    "deleteBookmarkMessage": "確認刪除這條書籤？",
+    "emptyChapters": "目錄為空",
+    "emptyChaptersHint": "沒有拿到這本書的章節列表，通常是書源規則或目錄快取出了問題。返回書架重試一次，仍不行就換一個書源。"
   },
   "tts": {
     "title": "聽書設定",

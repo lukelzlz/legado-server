@@ -639,7 +639,9 @@
     "jumpToBookmark": "Jump to bookmark",
     "editBookmark": "Edit bookmark",
     "deleteBookmarkTitle": "Delete bookmark",
-    "deleteBookmarkMessage": "Delete this bookmark?"
+    "deleteBookmarkMessage": "Delete this bookmark?",
+    "emptyChapters": "No chapters",
+    "emptyChaptersHint": "The chapter list for this book could not be loaded — usually a book-source rule or TOC cache problem. Go back to the shelf and retry, or switch to another source."
   },
   "tts": {
     "title": "Speech Settings",

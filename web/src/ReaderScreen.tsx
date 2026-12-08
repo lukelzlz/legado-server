@@ -33,6 +33,7 @@ import { TtsPlayerBar } from './TtsPlayerBar'
 import { ReplaceRulesModal } from './ReplaceRulesModal'
 import { OfflineCacheModal } from './OfflineCacheModal'
 import { ButtonSpinner } from './ButtonSpinner'
+import { READER_STORAGE_KEY } from './readerSnapshot'
 import {
   downloadChaptersToOffline,
   getOfflineChaptersSet,
@@ -1759,7 +1760,10 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     setCurrentBook(newOpenBook)
     setChapterIndex(chosen.targetChapterIndex)
     preloadedContentRef.current.clear()
-    sessionStorage.setItem('legado-open-book-v1', JSON.stringify({ book: newOpenBook, index: chosen.targetChapterIndex }))
+    // 0 章不写快照：恢复时会被 `isRestorableReaderSnapshot` 拒绝，但留着坏快照没有意义。
+    if (newOpenBook.chapters.length > 0) {
+      sessionStorage.setItem(READER_STORAGE_KEY, JSON.stringify({ book: newOpenBook, index: chosen.targetChapterIndex }))
+    }
   }
 
   // Load chapter content

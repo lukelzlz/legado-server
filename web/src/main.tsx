@@ -41,6 +41,7 @@ import { ClearCacheScope, stepsForScope } from './shelfClearCache'
 import { SHELF_MODAL_SHELF, shelfModalReducer } from './shelfModalStack'
 import { SHELF_PAGE_SIZE, shelfPageView, pageSlice, nextPageTarget, prevPageTarget, pageResetNeeded } from './shelfPaging'
 import { ButtonSpinner } from './ButtonSpinner'
+import { READER_STORAGE_KEY, readReaderSnapshot } from './readerSnapshot'
 import { toast, ToastContainer } from './Toast'
 import './styles.css'
 import './i18n'
@@ -73,7 +74,6 @@ function resolveShelfCover(item: { coverKey?: string; coverUrl?: string }): stri
 type Page = 'sources' | 'subscriptions' | 'library' | 'shelf' | 'reader' | 'rules' | 'webdav' | 'explore' | 'bookmarks'
 /** 从「书签」页跳进阅读器时要落到的位置（章序号 + 章内字符偏移；章名用于换源后重新定位）。 */
 type BookmarkJumpTarget = { chapterIndex: number; chapterPos: number; chapterName?: string | null }
-const readerStorageKey = 'legado-open-book-v1'
 const pageFromHash = (): Page => location.hash === '#sources' ? 'sources' : location.hash === '#subscriptions' ? 'subscriptions' : location.hash === '#rules' ? 'rules' : location.hash === '#webdav' ? 'webdav' : location.hash === '#shelf' ? 'shelf' : location.hash === '#reader' ? 'reader' : location.hash === '#explore' ? 'explore' : location.hash === '#bookmarks' ? 'bookmarks' : 'library'
 
 function SourceChoiceList({
@@ -3509,26 +3509,22 @@ function App() {
   const [ready, setReady] = useState(false)
   const [authenticated, setAuthenticated] = useState(false)
   const [settings, setSettings] = useState<ReaderSettings>(loadReaderSettings)
-  const [page, setPage] = useState<Page>(pageFromHash)
+  /**
+   * 开书快照只解析一次：`reader` 与初始 `page` 都要用它决定「能不能恢复到 #reader」。
+   *
+   * 不能恢复（0 章 / 缺 chapters / 坏 JSON）时必须当成没有快照处理，并且不能把
+   * `page` 留在 `'reader'` —— 那样 App 会掉进 render 的 else 分支渲染书库，
+   * 地址栏却还挂着 #reader，读者会以为书被吞了（审查 P2-1）。
+   */
+  const [restoredReader] = useState(() => readReaderSnapshot(sessionStorage.getItem(READER_STORAGE_KEY)))
+  const [page, setPage] = useState<Page>(() => {
+    const fromHash = pageFromHash()
+    return fromHash === 'reader' && !restoredReader ? 'shelf' : fromHash
+  })
   const [readerReturnPage, setReaderReturnPage] = useState<Page>('shelf')
   const [sources, setSources] = useState<SourceSummary[]>([])
   const [selected, setSelected] = useState<SourceSummary | null>(null)
-  const [reader, setReader] = useState<{
-    book: OpenBook
-    index: number
-    /** 从「书签」页点进来时，告诉阅读器开屏后跳到这条书签的位置。 */
-    bookmark?: { chapterIndex: number; chapterPos: number }
-  } | null>(() => {
-    try {
-      const restored = JSON.parse(sessionStorage.getItem(readerStorageKey) ?? 'null')
-      // 开书快照必须带章节：空目录的快照（以前整屏报错时写进去的）不能再拿来恢复，
-      // 否则一进 #reader 就是空章节 ⇒ 阅读器兜底空态，读者还以为书坏了。
-      if (!restored || !Array.isArray(restored?.book?.chapters) || restored.book.chapters.length === 0) return null
-      return restored
-    } catch {
-      return null
-    }
-  })
+  const [reader, setReader] = useState(restoredReader)
   const [showReplaceRules, setShowReplaceRules] = useState(false)
   const [showOfflineCache, setShowOfflineCache] = useState(false)
   const search = useSearchStore()
@@ -3595,6 +3591,24 @@ function App() {
     return () => removeEventListener('hashchange', sync)
   }, [])
 
+  /**
+   * 快照被拒后收尾（审查 P2-1）。
+   *
+   * `readReaderSnapshot` 返回 null 说明快照不可恢复（0 章 / 缺 chapters / 坏 JSON），
+   * 这里做两件事，缺一不可：
+   *   1. 清掉 sessionStorage 里的坏快照 —— 否则每次刷新都重新解析一遍，永远好不了；
+   *   2. 把 `#reader` 归一化到 `#shelf` —— 否则地址栏停在 #reader，页面却因为
+   *      `page === 'reader' && !reader` 不成立而静默掉进书库分支（审查指出的 P2-1）。
+   */
+  useEffect(() => {
+    if (reader) return
+    if (sessionStorage.getItem(READER_STORAGE_KEY) !== null) sessionStorage.removeItem(READER_STORAGE_KEY)
+    if (pageFromHash() === 'reader') {
+      history.replaceState(null, '', '#shelf')
+      setPage('shelf')
+    }
+  }, [page, reader])
+
   const navigate = (next: Page) => {
     if (next === 'reader' && !reader) return
     location.hash = `#${next}`
@@ -3602,6 +3616,25 @@ function App() {
   }
 
   const openReader = (book: OpenBook, index: number, origin: Page = 'library', bookmark?: BookmarkJumpTarget) => {
+    /**
+     * 0 章统一在入口挡掉（审查 P2-2）：书架、书库、发现、书签最后都走这里。
+     *
+     * 书源规则/目录缓存坏掉时 `/api/books/chapters` 会返回 `200 []`。以前书架那条路
+     * 单独判过 0 章，但别的入口没有 —— 照样进阅读器、照样写 `legado-open-book-v1`
+     * 快照，`chapter` 恒为 undefined，加载 effect 第一步读 `chapter.url` 抛 TypeError，
+     * 整屏被 ErrorBoundary 兜成「页面渲染遇到异常」（2026-12-08 事故）。
+     * 统一挡在这里：提示原因、不 setReader、不写快照。
+     */
+    if (!Array.isArray(book.chapters) || book.chapters.length === 0) {
+      toast.error(t('reader.emptyChaptersHint', '没有拿到这本书的章节列表，通常是书源规则或目录缓存出了问题。返回书架重试一次，仍不行就换一个书源。'))
+      // 如果当前地址正停在 #reader（比如从坏快照/深链接过来），归一到来源页，别留下无内容路由。
+      if (pageFromHash() === 'reader') {
+        const fallback: Page = origin === 'reader' ? 'shelf' : origin
+        history.replaceState(null, '', `#${fallback}`)
+        setPage(fallback)
+      }
+      return
+    }
     // 这里**刻意不再调 api.addToBookshelf**。
     //
     // 原实现每次开书都往书架写一行（借「加入书架」接口做 upsert），而它携带的封面地址
@@ -3614,7 +3647,7 @@ function App() {
     setReaderReturnPage(origin)
     // 书签落点**不持久化**：否则在阅读器里刷新会又跳回书签位置，而不是最新阅读进度（审查指出）。
     // 刷新时按 sessionStorage 里的 book+index 正常恢复。
-    sessionStorage.setItem(readerStorageKey, JSON.stringify({ book, index }))
+    sessionStorage.setItem(READER_STORAGE_KEY, JSON.stringify({ book, index }))
     location.hash = '#reader'
     setPage('reader')
   }
@@ -3643,17 +3676,8 @@ function App() {
         api.chapters(safeDetails.sourceId, safeDetails.tocUrl),
         api.progress(safeDetails.sourceId, item.bookUrl).catch(() => undefined),
       ])
-      /**
-       * 目录拿到 0 章就不要再开阅读器。
-       *
-       * 书源规则/目录缓存坏掉时 `/api/books/chapters` 会返回 `200 []`，以前照样进阅读器，
-       * 然后被空章节带崩成整屏「页面渲染遇到异常」（`chapter.url` on undefined）。
-       * 这里直接留在书架并给出提示，读者能立刻重试或换源。
-       */
-      if (chapters.length === 0) {
-        toast.error(t('reader.emptyChaptersHint', '没有拿到这本书的章节列表，通常是书源规则或目录缓存出了问题。返回书架重试一次，仍不行就换一个书源。'))
-        return
-      }
+      // 0 章的统一守卫在 `openReader` 入口（审查 P2-2），这里不再重复判定，
+      // 所有入口共用同一条规则，避免某一处漏判后又把坏快照写进 sessionStorage。
 
       // 与手机端 bookProgress 文件夹合并：取「数据库」与「进度文件」中较新的一份。
       // 失败（文件夹不存在/网络异常）时静默退回数据库进度，绝不影响开书。

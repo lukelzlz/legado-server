@@ -9,8 +9,8 @@ import { isRestorableReaderSnapshot, readReaderSnapshot } from '../src/readerSna
 // `chapter` 恒为 undefined，加载 effect 第一步读 `chapter.url` 直接抛 TypeError，
 // 整屏被 ErrorBoundary 兜成「页面渲染遇到异常」。
 //
-// 这个测试锁三态：正常（有章节）/ 缺 chapters 字段 / chapters 空数组。
-// 修复前（parse 成功即恢复）后两种会被误判为可恢复 ⇒ 测试红。
+// 这个测试锁四态：正常（有章节）/ 缺 chapters 字段 / chapters 空数组 /
+// 缺 details 字段。修复前（parse 成功即恢复）后三种会被误判为可恢复 ⇒ 测试红。
 
 const chapter = (index: number) => ({
   index,
@@ -38,6 +38,25 @@ test('reader snapshot - chapters 空数组不可恢复（本次事故的快照�
     isRestorableReaderSnapshot({ book: book([]), index: 0 }),
     false,
     '0 章快照恢复后 chapter 恒为 undefined，会再次把阅读器整屏兜成报错页',
+  )
+})
+
+test('reader snapshot - 缺 details 不可恢复（恢复后首行就解引用 details.name）', () => {
+  // 审查 P2-B：`ReaderScreen` 渲染第一行是 `currentBook.details.name`。快照带 1 章但
+  // 没有 details 时，旧判定放行 ⇒ 整屏 TypeError；而且 `reader` 非空会让「坏快照清理」
+  // 的 effect 直接 return，坏快照永远不会被删，每次刷新都是同一块报错页。
+  const snapshot = { book: { bookUrl: 'https://example.com/book', chapters: [chapter(0)] }, index: 0 }
+  assert.equal(isRestorableReaderSnapshot(snapshot), false, '缺 details 的快照恢复后整屏报错且永久锁死')
+  assert.equal(readReaderSnapshot(JSON.stringify(snapshot)), null)
+  assert.equal(
+    isRestorableReaderSnapshot({ book: { details: null, chapters: [chapter(0)] }, index: 0 }),
+    false,
+    'details 为 null 同样不可恢复',
+  )
+  assert.equal(
+    isRestorableReaderSnapshot({ book: { details: 'sfacg', chapters: [chapter(0)] }, index: 0 }),
+    false,
+    'details 是字符串不是对象，同样不可恢复',
   )
 })
 

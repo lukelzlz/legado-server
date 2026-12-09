@@ -3672,12 +3672,25 @@ function App() {
     }
 
     try {
-      const [chapters, progress] = await Promise.all([
+      const [initialChapters, progress] = await Promise.all([
         api.chapters(safeDetails.sourceId, safeDetails.tocUrl),
         api.progress(safeDetails.sourceId, item.bookUrl).catch(() => undefined),
       ])
-      // 0 章的统一守卫在 `openReader` 入口（审查 P2-2），这里不再重复判定，
-      // 所有入口共用同一条规则，避免某一处漏判后又把坏快照写进 sessionStorage。
+      /*
+       * 书架行的 `tocUrl` 可能是旧形态：事故里那本书的 `book_shelf.toc_url` 停在
+       * `https://m.sfacg.com/i/<id>//`，而书源 `ruleToc` 只认
+       * `api.sfacg.com/novels/<id>/dirs` ⇒ 服务端对旧 tocUrl 返回 `200 []`。
+       *
+       * `openReader` 的 0 章守卫会把读者挡在书架，但这本书其实能读：服务端
+       * `resolveBookChapters` 收到真 `bookUrl` 时会走 `details(bookUrl) → tocUrl` 回退，
+       * `ReaderScreen` 里 `chapters.length <= 1` 的自愈也是用真 `bookUrl` 重拉。
+       * 守卫挂在阅读器挂载之前，自愈永远轮不到执行 —— 所以先用 `bookUrl` 补拉一次，
+       * 仍为空才交给 `openReader` 统一提示（审查 P2-A：守卫只该挡崩溃，不该挡自愈）。
+       */
+      let chapters = initialChapters
+      if (chapters.length === 0 && item.bookUrl && item.bookUrl !== safeDetails.tocUrl) {
+        chapters = await api.chapters(safeDetails.sourceId, item.bookUrl).catch(() => chapters)
+      }
 
       // 与手机端 bookProgress 文件夹合并：取「数据库」与「进度文件」中较新的一份。
       // 失败（文件夹不存在/网络异常）时静默退回数据库进度，绝不影响开书。

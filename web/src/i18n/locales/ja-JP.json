@@ -639,7 +639,9 @@
     "jumpToBookmark": "しおりへ移動",
     "editBookmark": "しおりを編集",
     "deleteBookmarkTitle": "しおりを削除",
-    "deleteBookmarkMessage": "このしおりを削除しますか？"
+    "deleteBookmarkMessage": "このしおりを削除しますか？",
+    "emptyChapters": "目次が空です",
+    "emptyChaptersHint": "この本の章一覧を取得できませんでした。多くの場合、書源ルールまたは目次キャッシュの問題です。本棚に戻って再試行するか、別の書源に切り替えてください。"
   },
   "tts": {
     "title": "朗読設定",

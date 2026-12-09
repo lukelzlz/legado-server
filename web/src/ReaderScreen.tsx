@@ -33,6 +33,7 @@ import { TtsPlayerBar } from './TtsPlayerBar'
 import { ReplaceRulesModal } from './ReplaceRulesModal'
 import { OfflineCacheModal } from './OfflineCacheModal'
 import { ButtonSpinner } from './ButtonSpinner'
+import { READER_STORAGE_KEY } from './readerSnapshot'
 import {
   downloadChaptersToOffline,
   getOfflineChaptersSet,
@@ -1759,12 +1760,23 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     setCurrentBook(newOpenBook)
     setChapterIndex(chosen.targetChapterIndex)
     preloadedContentRef.current.clear()
-    sessionStorage.setItem('legado-open-book-v1', JSON.stringify({ book: newOpenBook, index: chosen.targetChapterIndex }))
+    // 0 章不写快照：恢复时会被 `isRestorableReaderSnapshot` 拒绝，但留着坏快照没有意义。
+    if (newOpenBook.chapters.length > 0) {
+      sessionStorage.setItem(READER_STORAGE_KEY, JSON.stringify({ book: newOpenBook, index: chosen.targetChapterIndex }))
+    }
   }
 
   // Load chapter content
   useEffect(() => {
     let cancelled = false
+    /**
+     * 目录为空时 `chapter` 是 undefined（书源返回 0 章、旧 tocUrl 解析失败、或开书快照里没有章节）。
+     *
+     * 事故（2026-12-08）：`chapter.url` 直接抛 `TypeError: Cannot read properties of undefined (reading 'url')`
+     * （WebKit 报 `undefined is not an object (evaluating '_e.url')`），整屏被 ErrorBoundary 兜成
+     *「页面渲染遇到异常」。所以这里必须先挡掉，空目录的提示由下方 render 的空态接管。
+     */
+    if (!chapter) return
     /**
      * 本次换章是否来自**连续流滚动**（而不是目录/滑块跳章）。
      *
@@ -2543,6 +2555,28 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   }
 
   const cachePercent = Math.min(100, Math.round((cacheStatus.cached / Math.max(1, cacheStatus.total || currentBook.chapters.length)) * 100))
+
+  // 目录为空时的兜底界面：绝不能让阅读器带着 undefined 的 chapter 往下渲染（见加载 effect 的说明）。
+  if (!chapter) {
+    return (
+      <main className={`reader-workspace theme-${settings.theme}`} style={readerStyle}>
+        <div style={{ padding: '56px 24px', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
+          <h2 style={{ fontSize: '18px', fontWeight: 600 }}>{t('reader.emptyChapters', '目录为空')}</h2>
+          <p style={{ color: 'var(--muted, #888)', fontSize: '14px', lineHeight: 1.6, maxWidth: '460px' }}>
+            {t('reader.emptyChaptersHint', '没有拿到这本书的章节列表，通常是书源规则或目录缓存出了问题。返回书架重试一次，仍不行就换一个书源。')}
+          </p>
+          <button
+            type="button"
+            className="primary-button"
+            style={{ padding: '8px 18px', cursor: 'pointer' }}
+            onClick={() => { stopTts(); onClose() }}
+          >
+            {t('reader.backToShelf', '返回书架')}
+          </button>
+        </div>
+      </main>
+    )
+  }
 
   return <main className={`reader-workspace theme-${settings.theme} ${toolbarsVisible ? 'toolbars-open' : 'toolbars-hidden'} ${settings.sidebarPinned ? 'sidebar-pinned' : ''}`} style={readerStyle}>
     {/* Floating Header */}

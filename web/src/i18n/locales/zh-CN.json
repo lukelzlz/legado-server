@@ -411,7 +411,14 @@
     "startedCacheNext50": "已开始缓存后续 50 章",
     "startedCacheNext100": "已开始缓存后续 100 章",
     "startedCacheRange": "已开始缓存第 {{start}} 至 {{end}} 章",
-    "newGroupButton": "新建分组"
+    "newGroupButton": "新建分组",
+    "groupSaved": "分组已更新",
+    "bookIntro": "书籍详情",
+    "bookIntroDesc": "查看书籍简介（已缓存到书架数据里）",
+    "bookIntroEmpty": "这本书没有简介",
+    "introRefresh": "刷新简介",
+    "introRefreshed": "简介已刷新",
+    "introRefreshFailed": "刷新简介失败"
   },
   "audiobook": {
     "back": "返回",

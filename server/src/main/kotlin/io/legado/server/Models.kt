@@ -785,6 +785,13 @@ data class CachedBookRequest(
     val cacheState: String = "idle",
     val cacheError: String? = null,
     val completed: Boolean = false,
+    /**
+     * 书籍简介（手机端 `Book.intro`）。
+     *
+     * 落库在 `book_shelf.details`，**只缓存「已加入书架」的书**的简介：
+     * 详情页/列表/管理弹窗读它即可，不必每次重新跑书源规则。
+     */
+    val intro: String? = null,
     val alternateSources: List<SearchResult> = emptyList(),
     val groupName: String? = null,
     val bookKind: String = "novel",

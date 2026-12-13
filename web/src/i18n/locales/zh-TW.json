@@ -411,7 +411,14 @@
     "startedCacheNext50": "已開始快取後續 50 章",
     "startedCacheNext100": "已開始快取後續 100 章",
     "startedCacheRange": "已開始快取第 {{start}} 至 {{end}} 章",
-    "newGroupButton": "新建分組"
+    "newGroupButton": "新建分組",
+    "groupSaved": "分組已更新",
+    "bookIntro": "書籍詳情",
+    "bookIntroDesc": "查看書籍簡介（已快取到書架資料）",
+    "bookIntroEmpty": "這本書沒有簡介",
+    "introRefresh": "重新整理簡介",
+    "introRefreshed": "簡介已更新",
+    "introRefreshFailed": "更新簡介失敗"
   },
   "audiobook": {
     "back": "返回",

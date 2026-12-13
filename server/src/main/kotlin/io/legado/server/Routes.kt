@@ -1031,7 +1031,15 @@ fun Route.apiRoutes(
                 call.respond(HttpStatusCode.NotFound, ApiError("not_found", "本地书籍不存在"))
                 return@post
             }
-            call.respondCatching { fetchBookDetails(database, runner, request.sourceId, request.bookUrl)!! }
+            // 简介缓存：详情返回的 intro 写进 `book_shelf.details`（只对书架里的书生效）。
+            // 失败静默——缓存不能影响详情请求本身。
+            call.respondCatching {
+                val details = fetchBookDetails(database, runner, request.sourceId, request.bookUrl)!!
+                details.intro?.trim()?.takeIf { it.isNotEmpty() }?.let { intro ->
+                    database.saveShelfDetails(request.sourceId, request.bookUrl, intro)
+                }
+                details
+            }
         }
         post("/books/chapters") {
             if (auth.requireSession(call, true) == null) return@post

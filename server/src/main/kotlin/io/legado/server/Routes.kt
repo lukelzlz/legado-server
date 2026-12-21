@@ -35,6 +35,7 @@ import io.ktor.http.content.streamProvider
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import java.util.UUID
 import java.net.URLEncoder
 import java.util.concurrent.atomic.AtomicInteger
@@ -104,6 +105,13 @@ fun Route.apiRoutes(
      * 定时那一侧在 `Application` 里独立接线。可为 null ⇒ run-now 路由回 503。
      */
     autoCacheScheduler: AutoCacheScheduler? = null,
+    /**
+     * 文件页「调试」批量缓存服务。
+     *
+     * `Application` 侧建一份并把它接进停机钩子，保证关服时能把在跑的抓取任务取消掉；
+     * 为 null 时（老测试自己构造路由）就地新建一份，功能照旧。
+     */
+    bulkShelfCacheService: BulkShelfCacheService? = null,
 ) {
     val webView = WebViewProxy(database)
 
@@ -111,7 +119,7 @@ fun Route.apiRoutes(
     val bookmarkCovers = BookmarkCoverService(database, coverCache, runner)
 
     /** 文件页「调试」批量缓存：逐本执行 + 可取消。 */
-    val bulkShelfCache = BulkShelfCacheService(
+    val bulkShelfCache = bulkShelfCacheService ?: BulkShelfCacheService(
         database = database,
         runner = runner,
         bookCache = bookCache,
@@ -119,6 +127,11 @@ fun Route.apiRoutes(
         audioPrefetch = audioPrefetch,
         scope = application,
     ) { message -> application.log.info(message) }
+    // 就地新建的那份没人替它接停机钩子：这里自己挂一份，否则关服时批量任务还在跑。
+    if (bulkShelfCacheService == null) {
+        application.environment.monitor.subscribe(ApplicationStopping) { bulkShelfCache.stop() }
+        application.environment.monitor.subscribe(ApplicationStopped) { bulkShelfCache.stop() }
+    }
 
     /** 网络书源导入：服务端代抓 + 内存票据两步式（见 [ADR-023]）。 */
     val networkImport = NetworkSourceImport(database, log = { message -> application.log.info(message) })
@@ -229,7 +242,7 @@ fun Route.apiRoutes(
                     return@put
                 }
                 database.setSetting("locale", normalized)
-                                call.application.log.info("server locale setting updated to: {}", normalized)
+                call.application.log.info("server locale setting updated to: {}", normalized)
                 call.respond(LocaleSettingResponse(locale = normalized))
             }
         }
@@ -263,7 +276,7 @@ fun Route.apiRoutes(
                     )
                     return@put
                 }
-                                call.respond(saved)
+                call.respond(saved)
             }
             post("/run-now") {
                 if (auth.requireSession(call, csrfRequired = true) == null) return@post
@@ -272,7 +285,7 @@ fun Route.apiRoutes(
                     call.respondApiError(HttpStatusCode.ServiceUnavailable, "auto_cache_disabled", "自动缓存调度未启用")
                     return@post
                 }
-                                call.respond(scheduler.runNow())
+                call.respond(scheduler.runNow())
             }
         }
         route("/explore") {
@@ -473,7 +486,7 @@ fun Route.apiRoutes(
             // （手机备份导入走 BackupImporter，那条路径按备份里的分组落库。）
             val response = database.importSources(call.receive<ImportRequest>().sources, applyGroups = false)
             call.application.log.info("source import completed: imported={}, updated={}, skipped={}", response.imported, response.updated, response.skipped)
-                        call.respond(response)
+            call.respond(response)
         }
         /**
          * 网络书源导入：**预览**。
@@ -519,7 +532,7 @@ fun Route.apiRoutes(
                 ?: return@post call.respondApiError(HttpStatusCode.BadRequest, "invalid_request", "请求格式无效")
             try {
                 val result = networkImport.commit(request.token, request.selected, request.group)
-                                call.respond(result)
+                call.respond(result)
             } catch (error: NetworkImportException) {
                 call.respondApiError(HttpStatusCode.BadRequest, error.code, error.message)
             } catch (error: IllegalArgumentException) {
@@ -537,9 +550,9 @@ fun Route.apiRoutes(
                 val request = call.receive<SourceWriteRequest>()
                 try {
                     val saved = database.saveSource(SourceCodec.parse(request.json), request.version)
-                                        call.respond(saved)
+                    call.respond(saved)
                     call.application.log.info("source updated: {}", call.parameters["id"])
-                }                catch (_: VersionConflict) { call.respond(HttpStatusCode.Conflict, ApiError("version_conflict", "书源已在其他页面更新，请刷新后重试")) }
+                } catch (_: VersionConflict) { call.respond(HttpStatusCode.Conflict, ApiError("version_conflict", "书源已在其他页面更新，请刷新后重试")) }
                 catch (error: IllegalArgumentException) { call.respond(HttpStatusCode.BadRequest, ApiError("invalid_source", error.message ?: "书源无效")) }
             }
             delete {
@@ -2041,7 +2054,7 @@ fun Route.apiRoutes(
                 )
             }
             val item = database.saveBookshelf(request.copy(bookKind = bookKind), immediateCover)
-                        // 漫画/有声书**不进文本章节缓存队列**：那是给文字阅读器用的（拉章节页→抽正文）。
+            // 漫画/有声书**不进文本章节缓存队列**：那是给文字阅读器用的（拉章节页→抽正文）。
             // 实测：一本漫画被误判成小说时会跑 10 章文本缓存、10 章全失败，白刷上游还污染缓存状态。
             val textBook = BookKind.from(bookKind) == BookKind.NOVEL
             if (textBook && request.sourceId != LocalBookParser.LOC_BOOK_SOURCE_ID && !request.bookUrl.startsWith("local://")) {
@@ -2208,7 +2221,7 @@ fun Route.apiRoutes(
                 audioPrefetch = audioPrefetch,
                 log = { message -> application.log.info(message) },
             )
-                        call.respond(HttpStatusCode.NoContent)
+            call.respond(HttpStatusCode.NoContent)
         }
         post("/bookshelf/cache") {
             if (auth.requireSession(call, true) == null) return@post
@@ -2575,20 +2588,35 @@ fun Route.apiRoutes(
             }
             val bookId = shelf.bookUrl.removePrefix("local://").substringBefore('/')
             val ext = if (filename.contains('.')) "." + filename.substringAfterLast('.') else ".txt"
+            // 先解析校验、再落盘：解析不出章节时本地文件一个字节都不动，避免把能读的书删成空壳。
+            val parsed = runCatching { LocalBookParser.parse(filename, bytes) }.getOrNull()
+            if (parsed == null || parsed.chapters.isEmpty()) {
+                call.respond(HttpStatusCode.Conflict, ApiError("sync_skipped", "重新解析后仍没有章节"))
+                return@post
+            }
             runCatching {
                 Files.createDirectories(localBooksDirectory)
-                if (Files.isDirectory(localBooksDirectory)) {
-                    Files.list(localBooksDirectory).use { stream ->
-                        stream.filter { it.fileName.toString().startsWith("$bookId.") }.forEach { Files.deleteIfExists(it) }
-                    }
+                val bookFile = localBooksDirectory.resolve("$bookId$ext")
+                // 同目录临时文件 + ATOMIC_MOVE 覆盖：中途失败不会留下半截正文。
+                val temp = Files.createTempFile(localBooksDirectory, "$bookId.", ".part")
+                try {
+                    Files.write(temp, bytes)
+                    Files.move(temp, bookFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                } catch (error: Throwable) {
+                    Files.deleteIfExists(temp)
+                    throw error
                 }
-                Files.write(localBooksDirectory.resolve("$bookId$ext"), bytes)
-                val parsed = LocalBookParser.parse(filename, bytes)
+                // 新旧扩展名不同（txt ↔ epub）时，旧的 $bookId.* 副本要一并清掉。
+                val stale = Files.list(localBooksDirectory).use { stream ->
+                    stream.filter { it.fileName.toString().startsWith("$bookId.") && it.fileName != bookFile.fileName }
+                        .map { it.fileName }
+                        .toList()
+                }
+                stale.forEach { Files.deleteIfExists(localBooksDirectory.resolve(it)) }
                 database.replaceLocalBookCache(bookId, parsed)
             }.fold(
                 onSuccess = { chapters ->
-                    if (chapters > 0) call.respond(RemoteBookSyncResponse(status = "synced", chapters = chapters))
-                    else call.respond(HttpStatusCode.Conflict, ApiError("sync_skipped", "重新解析后仍没有章节"))
+                    call.respond(RemoteBookSyncResponse(status = "synced", chapters = chapters))
                 },
                 onFailure = { error ->
                     call.respond(HttpStatusCode.InternalServerError, ApiError("sync_failed", error.message ?: "同步失败"))

@@ -442,6 +442,8 @@
     "pinCancelled": "已取消置頂",
     "pinFailed": "置頂操作失敗",
     "syncRemoteDone": "同步完成",
+    "syncRemoteDoneCount": "同步完成，共 {{count}} 章",
+    "syncRemoteEmpty": "重新解析後仍沒有章節",
     "syncRemoteFailed": "同步遠端書籍失敗",
     "sourceVariableSaved": "來源變數已儲存",
     "sourceVariableFailed": "儲存來源變數失敗",

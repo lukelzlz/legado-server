@@ -2251,8 +2251,9 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
           // 只有滚动方向与章节变化方向一致时才更新当前章：
           // - 初始对齐 / 图片加载造成的布局位移会触发滚动事件，此时视口可能短暂落在更早的章；
           // - 若把这个中间值写成进度，退出时就会保存成「上一章」，点第 100 章却记成第 98 章。
+          // - scrollDelta === 0（纯布局位移、无实际滚动）不算逆向变动，否则初始对齐永远落不了章。
           const movingBackward = atTop < current.chapter.index
-          const wrongDirection = (movingBackward && scrollDelta >= 0) || (!movingBackward && scrollDelta <= 0)
+          const wrongDirection = (movingBackward && scrollDelta > 0) || (!movingBackward && scrollDelta < 0)
           if (!wrongDirection) advanceStreamChapter(atTop)
         }
 

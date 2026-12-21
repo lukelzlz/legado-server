@@ -442,6 +442,8 @@
     "pinCancelled": "固定を解除しました",
     "pinFailed": "固定操作に失敗しました",
     "syncRemoteDone": "同期が完了しました",
+    "syncRemoteDoneCount": "同期が完了しました（全 {{count}} 章）",
+    "syncRemoteEmpty": "再解析しても章がありません",
     "syncRemoteFailed": "リモート書籍の同期に失敗しました",
     "sourceVariableSaved": "ソース変数を保存しました",
     "sourceVariableFailed": "ソース変数の保存に失敗しました",

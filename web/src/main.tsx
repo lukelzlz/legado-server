@@ -2314,9 +2314,14 @@ function BookManageModal({
   const syncRemoteBook = async () => {
     setMenuOpen(false)
     try {
-      await api.syncRemoteBook(item.sourceId, item.bookUrl)
-      onUpdateInfo(item)
-      toast.success(t('shelf.syncRemoteDone', '同步完成'))
+      const res = await api.syncRemoteBook(item.sourceId, item.bookUrl)
+      // 后端只在重新解析出章节时才返回 synced；没章节就把提示说清楚，不要假报成功。
+      if (res.status !== 'synced' || res.chapters <= 0) {
+        toast.warning(t('shelf.syncRemoteEmpty', '重新解析后仍没有章节'))
+        return
+      }
+      onUpdateInfo({ ...item, totalChapters: res.chapters })
+      toast.success(t('shelf.syncRemoteDoneCount', '同步完成，共 {{count}} 章', { count: res.chapters }))
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('shelf.syncRemoteFailed', '同步远程书籍失败'))
     }
@@ -2534,8 +2539,9 @@ function BookManageModal({
                 <button type="button" className="book-detail-menu-item" onClick={() => { setMenuOpen(false); setClearOpen(true) }}><span>{t('shelf.menuClearCache', '清理缓存')}</span></button>
                 <button type="button" className="book-detail-menu-item" onClick={() => { setMenuOpen(false); setLogOpen(true) }}><span>{t('shelf.menuLog', '日志')}</span></button>
               </nav>
-              <div className="book-detail-legacy-actions" hidden>
-                <div className="manage-sheet-actions">
+              {/* 旧书籍管理面板的操作行：离线缓存 / 重新清洗 / 重新解析 / 标已读完 / 清除缓存 / 移出书架，
+                  这些动作在新版详情页里没有另一条入口，所以继续渲染在菜单面板下方（曾误包一层 `hidden`）。 */}
+              <div className="manage-sheet-actions">
           {/* 书籍详情：单独开弹窗展示简介（不塞在管理面板里） */}
           <button className="manage-action-row" type="button" onClick={() => setIntroOpen(true)}>
             <div className="action-icon"><Icon name="book" /></div>
@@ -2767,7 +2773,6 @@ function BookManageModal({
             <Icon name="arrowRight" />
           </button>
 
-                </div>
               </div>
             </aside>
           </div>

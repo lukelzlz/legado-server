@@ -2,6 +2,7 @@ package io.legado.server
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -40,7 +41,7 @@ class BulkShelfCacheService(
 
     fun status(): BulkShelfCacheStatusResponse = BulkShelfCacheStatusResponse(
         running = states.values
-            .filter { jobs[it.action]?.isActive == true }
+            .filter { jobs[it.action]?.isCompleted == false }
             .map {
                 BulkShelfCacheRunning(it.action, it.total, it.processed.get(), it.current)
             },
@@ -64,12 +65,32 @@ class BulkShelfCacheService(
         if (action == "audio" && (audioPrefetch == null || !audioPrefetch.enabled)) {
             return BulkShelfCacheResponse(action, targets.size, 0, "prefetch_disabled")
         }
-        if (jobs[action]?.isActive == true) {
-            return BulkShelfCacheResponse(action, targets.size, 0, "already_running")
-        }
+        // 登记 + 判重必须是一个原子操作：`jobs[action]?.isActive` 与 `jobs[action] = job`
+        // 分开写时，两个并发请求会同时通过检查开两份任务；而且协程的 finally 可能
+        // 先于赋值执行，把新登记的任务误删。用 LAZY 建任务 → compute 原子登记 → 再 start。
         val state = State(action, targets.size)
+        var created: Job? = null
+        jobs.compute(action) { _, existing ->
+            if (existing?.isCompleted == false) {
+                existing
+            } else {
+                launchJob(action, targets, state).also { created = it }
+            }
+        }
+        val job = created ?: return BulkShelfCacheResponse(action, targets.size, 0, "already_running")
         states[action] = state
-        val job = scope.launch(Dispatchers.IO) {
+        job.start()
+        return BulkShelfCacheResponse(action, targets.size, targets.size, "started")
+    }
+
+    /**
+     * 建一份待启动的批量任务（[CoroutineStart.LAZY]）。
+     *
+     * 清理写在 [Job.invokeOnCompletion] 里，而不是协程体的 finally：完成回调里能拿到任务本体，
+     * 用 `remove(action, job)` 只删自己那一条，不会误删后来者。
+     */
+    private fun launchJob(action: String, targets: List<BookshelfItem>, state: State): Job =
+        scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             try {
                 log("[bulk-cache] 开始 $action：${targets.size} 本（逐本执行）")
                 run(action, targets, state)
@@ -77,20 +98,28 @@ class BulkShelfCacheService(
                 throw error
             } catch (error: Throwable) {
                 log("[bulk-cache] $action 异常：${error.message ?: error::class.simpleName}")
-            } finally {
-                jobs.remove(action)
-                states.remove(action)
+            }
+        }.also { job ->
+            job.invokeOnCompletion {
+                jobs.remove(action, job)
+                states.remove(action, state)
                 currentItems.remove(action)
             }
         }
-        jobs[action] = job
-        return BulkShelfCacheResponse(action, targets.size, targets.size, "started")
+
+    /** 停机时取消所有在跑的批量缓存任务（应用 shutdown 钩子调用）。 */
+    fun stop() {
+        jobs.values.toList().forEach { it.cancel() }
+        jobs.clear()
+        states.clear()
+        currentItems.clear()
+        log("[bulk-cache] 已停止全部批量缓存任务")
     }
 
     fun cancel(rawAction: String): BulkShelfCacheResponse {
         val action = rawAction.trim().lowercase()
         val job = jobs[action]
-        if (job == null || !job.isActive) {
+        if (job == null || job.isCompleted) {
             return BulkShelfCacheResponse(action, states[action]?.total ?: 0, 0, "idle")
         }
         val current = currentItems[action]

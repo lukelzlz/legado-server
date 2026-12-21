@@ -442,6 +442,8 @@
     "pinCancelled": "Unpinned",
     "pinFailed": "Failed to pin",
     "syncRemoteDone": "Sync complete",
+    "syncRemoteDoneCount": "Sync complete, {{count}} chapters",
+    "syncRemoteEmpty": "Still no chapters after re-parsing",
     "syncRemoteFailed": "Failed to sync remote book",
     "sourceVariableSaved": "Source variable saved",
     "sourceVariableFailed": "Failed to save source variable",

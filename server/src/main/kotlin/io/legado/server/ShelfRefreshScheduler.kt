@@ -17,6 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * 每天本地时间 00:00 自动刷新书架书籍的**简介 + 目录**。
  *
  * - 只处理非本地书（本地书的正文/目录来自导入文件，没有在线简介/TOC 可刷新）；
+ * - `allowUpdate == false` 的书（Legado 的 `canUpdate` 关闭）直接跳过，尊重用户手动锁定；
  * - 简介：取 `BookDetails.intro`，非空才写 `book_shelf.details`，不覆盖已有简介为空白；
  * - 目录：强制绕过 `book_toc_cache` 重新抓一次（[resolveBookChapters] 的 `ignoreCache=true`），
  *   成功后写回 `book_toc_cache` 与 `book_chapter_index`；失败保留旧缓存；
@@ -68,10 +69,16 @@ class ShelfRefreshScheduler(
     /** 执行一轮刷新；可被启动循环调用，也便于将来做手动入口/测试。 */
     suspend fun runOnce(): RefreshSummary {
         val shelf = database.listBookshelf()
-        val targets = shelf.filterNot { item ->
+        val localOnly = shelf.filter { item ->
             item.sourceId == LocalBookParser.LOC_BOOK_SOURCE_ID || item.bookUrl.startsWith("local://")
         }
-        val skippedLocal = shelf.size - targets.size
+        val targets = shelf.filterNot { item ->
+            item.sourceId == LocalBookParser.LOC_BOOK_SOURCE_ID || item.bookUrl.startsWith("local://")
+        }.filter { item ->
+            // 关掉「允许自动更新」的书（Legado 的 canUpdate）不参与每日刷新。
+            item.allowUpdate
+        }
+        val skippedLocal = localOnly.size
         if (targets.isEmpty()) {
             log("[shelf-refresh] 没有可刷新的在线书架书籍")
             return RefreshSummary(0, 0, 0, 0, skippedLocal)

@@ -28,6 +28,7 @@ import { WebDavSettingsPage } from './WebDavSettingsPage'
 import { ExplorePage } from './ExplorePage'
 import { OfflineCacheModal } from './OfflineCacheModal'
 import { SourceHealthModal } from './SourceHealthModal'
+import { bookInGroup, clearCachedIntro, cleanIntroText, readCachedIntro, splitBookGroups, writeCachedIntro } from './shelfBookText'
 import { SourceGroupManagerModal } from './SourceGroupManagerModal'
 import { SearchBox } from './SearchBox'
 import { removeGroupSourceOverrides, SearchScopeBar } from './SearchScopeBar'
@@ -1838,6 +1839,118 @@ function BookInfoEditModal({
   )
 }
 
+/**
+ * 书籍详情弹窗：只显示简介，独立于「书籍管理」面板挂载（两级弹窗互斥，避免嵌套 modal-backdrop）。
+ * 简介优先取书架缓存 `book_shelf.details`（`BookshelfItem.intro`），没有再请求书源并回写缓存。
+ */
+function BookIntroModal({ item, onClose, onIntroUpdated }: { item: BookshelfItem; onClose: () => void; onIntroUpdated?: (intro: string | null) => void }) {
+  const { t } = useTranslation()
+  // 空值统一成 null：否则「接口返回空简介」会把状态写成 ""，一旦 effect 依赖里含 intro
+  // 就会立刻再发一次完全相同的详情请求（review 指出的重复请求）。
+  const [intro, setIntro] = useState<string | null>(() =>
+    cleanIntroText(item.intro || readCachedIntro(item.sourceId, item.bookUrl) || '') || null)
+  const [loading, setLoading] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const introRef = useRef(intro)
+  introRef.current = intro
+
+  /** 手动刷新：绕过缓存重新跑一次书源详情（服务端会顺手把简介写回 book_shelf.details） */
+  const refreshIntro = async () => {
+    setRefreshing(true)
+    try {
+      const details = await api.details(item.sourceId, item.bookUrl)
+      const text = cleanIntroText(details?.intro || '')
+      if (text) {
+        setIntro(text)
+        writeCachedIntro(item.sourceId, item.bookUrl, text)
+        onIntroUpdated?.(text)
+        toast.success(t('shelf.introRefreshed', '简介已刷新'))
+      } else {
+        setIntro(null)
+        clearCachedIntro(item.sourceId, item.bookUrl)
+        onIntroUpdated?.(null)
+        toast.info(t('shelf.bookIntroEmpty', '这本书没有简介'))
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('shelf.introRefreshFailed', '刷新简介失败'))
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  // 只在「这本书变了」时兜底拉一次：intro 不进依赖数组，避免空结果反复重试。
+  useEffect(() => {
+    if (introRef.current) return
+    if (item.sourceId === 'loc_book' || item.bookUrl.startsWith('local://')) return
+    let active = true
+    setLoading(true)
+    void api.details(item.sourceId, item.bookUrl)
+      .then(details => {
+        if (!active) return
+        const text = cleanIntroText(details?.intro || '')
+        if (text) {
+          setIntro(text)
+          writeCachedIntro(item.sourceId, item.bookUrl, text)
+          onIntroUpdated?.(text)
+        } else {
+          setIntro(null)
+          clearCachedIntro(item.sourceId, item.bookUrl)
+          onIntroUpdated?.(null)
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [item.sourceId, item.bookUrl])
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [onClose])
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="book-intro-sheet"
+        onClick={event => event.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('shelf.bookIntro', '书籍详情')}
+      >
+        <header className="book-intro-header">
+          <div className="book-intro-title">
+            <h3>{item.name}</h3>
+            <p>{item.author || t('common.unknownAuthor', '未知作者')}</p>
+          </div>
+          <div className="book-intro-actions">
+            <button
+              type="button"
+              className="subtle-button"
+              onClick={() => void refreshIntro()}
+              disabled={refreshing}
+              title={t('shelf.introRefresh', '刷新简介')}
+              aria-label={t('shelf.introRefresh', '刷新简介')}
+            >
+              {refreshing ? <ButtonSpinner /> : <Icon name="refresh" />}
+            </button>
+            <button className="subtle-button close-btn" onClick={onClose} aria-label={t('common.close', '关闭')}>
+              <Icon name="close" />
+            </button>
+          </div>
+        </header>
+        <div className="book-intro-body">
+          {intro
+            ? <p>{intro}</p>
+            : <p className="book-intro-empty">{loading ? t('common.loading', '加载中…') : t('shelf.bookIntroEmpty', '这本书没有简介')}</p>}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function BookManageModal({
   item,
   groups,
@@ -1863,8 +1976,35 @@ function BookManageModal({
 }) {
   const { t } = useTranslation()
   const [editingInfo, setEditingInfo] = useState(false)
+  /** 书籍详情（简介）单独开一个弹窗，而不是塞在管理面板里 */
+  const [introOpen, setIntroOpen] = useState(false)
   const [recleaning, setRecleaning] = useState(false)
   const [reparsing, setReparsing] = useState(false)
+  /** 分组多选面板 */
+  const [groupPickerOpen, setGroupPickerOpen] = useState(false)
+  const [pickedGroups, setPickedGroups] = useState<string[]>(() => splitBookGroups(item.groupName))
+  const [savingGroups, setSavingGroups] = useState(false)
+
+  useEffect(() => {
+    const names = splitBookGroups(item.groupName)
+    setPickedGroups(names)
+  }, [item.groupName])
+
+  const saveGroups = async () => {
+    setSavingGroups(true)
+    try {
+      const updated = await api.updateBookGroup(item.sourceId, item.bookUrl, pickedGroups.length ? pickedGroups.join(',') : null)
+      onUpdateInfo(updated)
+      setGroupPickerOpen(false)
+      toast.success(pickedGroups.length
+        ? t('shelf.groupSaved', '分组已更新')
+        : t('shelf.movedToUngrouped', '已移入「未分组」'))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('shelf.updateGroupFailed', '更新分组失败'))
+    } finally {
+      setSavingGroups(false)
+    }
+  }
   const isCaching = item.cacheState === 'caching'
   const isReady = item.cacheState === 'ready'
   const isFailed = item.cacheState === 'failed'
@@ -1881,6 +2021,17 @@ function BookManageModal({
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [editingInfo, onClose])
+
+  // 两级弹窗互斥挂载（AGENTS.md：严禁在 modal-backdrop 里再嵌一层）
+  if (introOpen) {
+    return (
+      <BookIntroModal
+        item={item}
+        onClose={() => setIntroOpen(false)}
+        onIntroUpdated={intro => onUpdateInfo({ ...item, intro: intro ?? undefined })}
+      />
+    )
+  }
 
   if (editingInfo) {
     return (
@@ -1912,34 +2063,90 @@ function BookManageModal({
         </header>
 
         <div className="manage-sheet-actions">
-          {/* Quick Group Selector */}
+          {/* 书籍详情：单独开弹窗展示简介（不塞在管理面板里） */}
+          <button className="manage-action-row" type="button" onClick={() => setIntroOpen(true)}>
+            <div className="action-icon"><Icon name="book" /></div>
+            <div className="action-text">
+              <strong>{t('shelf.bookIntro', '书籍详情')}</strong>
+              <small>{t('shelf.bookIntroDesc', '查看书籍简介（已缓存到书架数据里）')}</small>
+            </div>
+            <Icon name="arrowRight" />
+          </button>
+
+          {/* Quick Group Selector（多选）：收起时右侧是编辑按钮；进入编辑后该按钮原位替换成「取消 / 确认」 */}
           <div className="manage-group-row">
             <div className="action-icon"><Icon name="bookmark" /></div>
             <div className="action-text">
               <strong>{t('shelf.group', '所属分组')}</strong>
-              <small>{t('shelf.currentGroup', '当前：{{group}}', { group: item.groupName || t('search.scopeUngrouped', '未分组') })}</small>
+              <small>
+                {t('shelf.currentGroup', '当前：{{group}}', {
+                  group: splitBookGroups(item.groupName).join('、') || t('search.scopeUngrouped', '未分组'),
+                })}
+              </small>
             </div>
-            <select
-              value={item.groupName || ''}
-              onChange={async (e) => {
-                const newGroup = e.target.value || null
-                try {
-                  const updated = await api.updateBookGroup(item.sourceId, item.bookUrl, newGroup)
-                  onUpdateInfo(updated)
-                  toast.success(newGroup ? t('shelf.movedToGroup', '已移入「{{group}}」分组', { group: newGroup }) : t('shelf.movedToUngrouped', '已移入「未分组」'))
-                } catch (err) {
-                  toast.error(err instanceof Error ? err.message : t('shelf.updateGroupFailed', '更新分组失败'))
-                }
-              }}
-              className="manage-group-select"
-              aria-label={t('shelf.modifyGroup', '修改所属分组')}
-            >
-              <option value="">{t('search.scopeUngrouped', '未分组')}</option>
-              {groups.map(g => (
-                <option key={g.id} value={g.name}>{g.name}</option>
-              ))}
-            </select>
+            {groupPickerOpen ? (
+              <div className="manage-group-inline-actions">
+                <button
+                  type="button"
+                  className="manage-group-inline-btn"
+                  onClick={() => {
+                    setPickedGroups(splitBookGroups(item.groupName))
+                    setGroupPickerOpen(false)
+                  }}
+                >
+                  {t('common.cancel', '取消')}
+                </button>
+                <button
+                  type="button"
+                  className="manage-group-inline-btn primary"
+                  disabled={savingGroups}
+                  onClick={() => void saveGroups()}
+                >
+                  {savingGroups ? t('common.saving', '保存中…') : t('common.confirm', '确认')}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="manage-group-edit"
+                aria-label={t('shelf.modifyGroup', '修改所属分组')}
+                title={t('shelf.modifyGroup', '修改所属分组')}
+                onClick={() => setGroupPickerOpen(true)}
+              >
+                <Icon name="edit" />
+              </button>
+            )}
           </div>
+
+          {groupPickerOpen && (
+            <div className="manage-group-picker">
+              <div className="manage-group-list">
+                <label className="manage-group-option">
+                  <input
+                    type="checkbox"
+                    checked={pickedGroups.length === 0}
+                    onChange={() => setPickedGroups([])}
+                  />
+                  <span>{t('search.scopeUngrouped', '未分组')}</span>
+                </label>
+                {groups.map(group => {
+                  const checked = pickedGroups.includes(group.name)
+                  return (
+                    <label key={group.id} className="manage-group-option">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => setPickedGroups(prev => checked
+                          ? prev.filter(name => name !== group.name)
+                          : [...prev, group.name])}
+                      />
+                      <span>{group.name}</span>
+                    </label>
+                  )
+                })}
+              </div>
+            </div>
+          )}
 
           <button className="manage-action-row" onClick={() => setEditingInfo(true)}>
             <div className="action-icon"><Icon name="edit" /></div>
@@ -2785,10 +2992,13 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
 
   const groupFilteredItems = useMemo(() => {
     if (selectedGroup === 'all') {
-      return items.filter(i => !i.groupName || !hiddenGroupNames.has(i.groupName.toLowerCase()))
+      return items.filter(i => {
+        const names = splitBookGroups(i.groupName)
+        return names.length === 0 || names.some(name => !hiddenGroupNames.has(name.toLowerCase()))
+      })
     }
-    if (selectedGroup === '__ungrouped__') return items.filter(i => !i.groupName)
-    return items.filter(i => i.groupName === selectedGroup)
+    if (selectedGroup === '__ungrouped__') return items.filter(i => splitBookGroups(i.groupName).length === 0)
+    return items.filter(i => bookInGroup(i, selectedGroup))
   }, [items, selectedGroup, hiddenGroupNames])
 
   const visibleItems = useMemo(() => {
@@ -2860,8 +3070,9 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
     let ungrouped = 0
     let visibleTotal = 0
     items.forEach(i => {
-      if (!i.groupName) ungrouped++
-      if (!i.groupName || !hiddenGroupNames.has(i.groupName.toLowerCase())) {
+      const names = splitBookGroups(i.groupName)
+      if (names.length === 0) ungrouped++
+      if (names.length === 0 || names.some(name => !hiddenGroupNames.has(name.toLowerCase()))) {
         visibleTotal++
       }
     })
@@ -3231,9 +3442,9 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
                     <span className={`shelf-meta-chapter ${item.completed ? 'completed' : ''}`}>
                       {item.completed ? t('shelf.completed', '已读完') : item.chapterIndex === undefined ? t('shelf.justAdded', '刚加入书架') : t('shelf.chapterAt', '第 {{count}} 章', { count: item.chapterIndex + 1 })}
                     </span>
-                    {item.groupName && (
-                      <span className="shelf-card-group-tag" title={item.groupName}>
-                        {item.groupName}
+                    {splitBookGroups(item.groupName).length > 0 && (
+                      <span className="shelf-card-group-tag" title={splitBookGroups(item.groupName).join('、')}>
+                        {splitBookGroups(item.groupName).join('·')}
                       </span>
                     )}
                   </div>

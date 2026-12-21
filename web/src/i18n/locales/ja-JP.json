@@ -411,7 +411,14 @@
     "startedCacheNext50": "次の50章のキャッシュを開始しました",
     "startedCacheNext100": "次の100章のキャッシュを開始しました",
     "startedCacheRange": "第 {{start}} 章から第 {{end}} 章のキャッシュを開始しました",
-    "newGroupButton": "グループを追加"
+    "newGroupButton": "グループを追加",
+    "groupSaved": "グループを更新しました",
+    "bookIntro": "書籍の詳細",
+    "bookIntroDesc": "あらすじを表示（書架データにキャッシュ済み）",
+    "bookIntroEmpty": "この本にはあらすじがありません",
+    "introRefresh": "あらすじを更新",
+    "introRefreshed": "あらすじを更新しました",
+    "introRefreshFailed": "あらすじの更新に失敗しました"
   },
   "audiobook": {
     "back": "戻る",

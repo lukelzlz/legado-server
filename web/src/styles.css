@@ -979,7 +979,6 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 
 /* Group Manage Row in Book Manage Sheet */
 .manage-group-row { width: 100%; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 8px; background: transparent; }
-.manage-group-select { height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 12px; outline: none; cursor: pointer; }
 .edit-select-input { width: 100%; height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 14px; outline: none; }
 
 /* Group Manage Modal */
@@ -6520,6 +6519,121 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 }
 .bookmark-jump-static.as-button:hover strong.bookmark-chapter { color: var(--accent); }
 
+
+/* ---------------------------------------------------------------------------
+   书籍管理弹窗（简介/分组多选）与书籍详情弹窗
+   ⚠️ 本块紧挨着下面的「漫画阅读器（方案 E）」注释块：改动时不要把注释拆开，
+   否则 CSS 注释不嵌套，后面的注释会裸露成非法样式。
+   --------------------------------------------------------------------------- */
+.manage-group-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.manage-group-option input { width: 15px; height: 15px; accent-color: var(--accent); }
+/* 分组：收起态为方形编辑按钮，展开后原位换成「取消 / 确认」 */
+.manage-group-edit {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+.manage-group-edit:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.manage-group-edit svg { width: 15px; height: 15px; }
+.manage-group-inline-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.manage-group-inline-btn {
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.manage-group-inline-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.manage-group-inline-btn.primary { background: var(--accent); border-color: transparent; color: var(--surface); }
+.manage-group-inline-btn.primary:hover:not(:disabled) { color: var(--surface); opacity: .92; }
+.manage-group-inline-btn:disabled { opacity: .6; cursor: wait; }
+.manage-group-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 6px 14px 12px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.manage-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+/* 书籍详情弹窗（简介）：独立于书籍管理面板 */
+.book-intro-sheet {
+  width: min(560px, 100%);
+  max-height: min(80vh, 640px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.book-intro-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.book-intro-title h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.book-intro-title p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+.book-intro-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.book-intro-actions .subtle-button {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.book-intro-actions .subtle-button:disabled { opacity: .5; cursor: wait; }
+.book-intro-body {
+  padding: 14px 16px 18px;
+  overflow-y: auto;
+}
+.book-intro-body p {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.8;
+  font-size: 13px;
+  color: var(--ink-soft, var(--ink));
+}
+.book-intro-empty { color: var(--muted); font-size: 13px; }
 
 /* ---------------------------------------------------------------------------
    漫画阅读器（方案 E）

@@ -411,7 +411,14 @@
     "startedCacheNext50": "Started caching next 50 chapters",
     "startedCacheNext100": "Started caching next 100 chapters",
     "startedCacheRange": "Started caching chapters {{start}} to {{end}}",
-    "newGroupButton": "New group"
+    "newGroupButton": "New group",
+    "groupSaved": "Groups updated",
+    "bookIntro": "Book details",
+    "bookIntroDesc": "View the book intro (cached in shelf data)",
+    "bookIntroEmpty": "No intro for this book",
+    "introRefresh": "Refresh intro",
+    "introRefreshed": "Intro refreshed",
+    "introRefreshFailed": "Failed to refresh intro"
   },
   "audiobook": {
     "back": "Back",

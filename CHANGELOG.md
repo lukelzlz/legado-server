@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/lukelzlz/legado-server/compare/v0.3.0...v0.4.0) (2026-12-21)
+
+
+### Features
+
+* **reader:** 重实现连续滚动引擎与全链路双轨进度同步 ([#118](https://github.com/lukelzlz/legado-server/issues/118)) ([180277e](https://github.com/lukelzlz/legado-server/commit/180277e160d14f08bb4e72c5a6a2ece9356f77f8))
+
 ## [0.3.0](https://github.com/lukelzlz/legado-server/compare/v0.2.1...v0.3.0) (2026-12-21)
 
 

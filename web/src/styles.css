@@ -979,7 +979,6 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 
 /* Group Manage Row in Book Manage Sheet */
 .manage-group-row { width: 100%; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 8px; background: transparent; }
-.manage-group-select { height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 12px; outline: none; cursor: pointer; }
 .edit-select-input { width: 100%; height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 14px; outline: none; }
 
 /* Group Manage Modal */
@@ -6522,35 +6521,10 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 
 
 /* ---------------------------------------------------------------------------
-   /* 书籍管理弹窗：简介块 + 分组多选面板 */
-.manage-intro {
-  margin: 10px 14px 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface-soft, var(--surface));
-  max-height: 132px;
-  overflow-y: auto;
-}
-.manage-intro p {
-  margin: 0;
-  white-space: pre-wrap;
-  line-height: 1.7;
-  font-size: 12.5px;
-  color: var(--ink-soft, var(--ink));
-}
-.manage-group-select { direction: ltr; }
-.manage-group-picker {
-  margin: 6px 14px 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
-  display: grid;
-  gap: 6px;
-  max-height: 220px;
-  overflow-y: auto;
-}
+   书籍管理弹窗（简介/分组多选）与书籍详情弹窗
+   ⚠️ 本块紧挨着下面的「漫画阅读器（方案 E）」注释块：改动时不要把注释拆开，
+   否则 CSS 注释不嵌套，后面的注释会裸露成非法样式。
+   --------------------------------------------------------------------------- */
 .manage-group-option {
   display: flex;
   align-items: center;
@@ -6560,11 +6534,58 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   cursor: pointer;
 }
 .manage-group-option input { width: 15px; height: 15px; accent-color: var(--accent); }
-.manage-group-picker-actions {
+/* 分组：收起态为方形编辑按钮，展开后原位换成「取消 / 确认」 */
+.manage-group-edit {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+.manage-group-edit:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.manage-group-edit svg { width: 15px; height: 15px; }
+.manage-group-inline-actions {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.manage-group-inline-btn {
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.manage-group-inline-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.manage-group-inline-btn.primary { background: var(--accent); border-color: transparent; color: var(--surface); }
+.manage-group-inline-btn.primary:hover:not(:disabled) { color: var(--surface); opacity: .92; }
+.manage-group-inline-btn:disabled { opacity: .6; cursor: wait; }
+.manage-group-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 6px 14px 12px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.manage-group-list {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
-  padding-top: 4px;
+  max-height: 200px;
+  overflow-y: auto;
 }
 /* 书籍详情弹窗（简介）：独立于书籍管理面板 */
 .book-intro-sheet {
@@ -6613,76 +6634,9 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   color: var(--ink-soft, var(--ink));
 }
 .book-intro-empty { color: var(--muted); font-size: 13px; }
-/* 分组：收起态右侧「分组名 + 编辑按钮」，展开态列表 + 等宽取消/保存 */
-/* 收起态：一枚方形编辑按钮；展开后原位换成「取消 / 确认」 */
-.manage-group-edit {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  flex: 0 0 auto;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--surface);
-  color: var(--muted);
-  cursor: pointer;
-}
-.manage-group-edit:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-.manage-group-edit svg { width: 15px; height: 15px; }
-.manage-group-inline-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 0 0 auto;
-}
-.manage-group-inline-btn {
-  padding: 7px 12px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 12.5px;
-  font-weight: 550;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.manage-group-inline-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
-.manage-group-inline-btn.primary { background: var(--accent); border-color: transparent; color: var(--surface); }
-.manage-group-inline-btn.primary:hover:not(:disabled) { color: var(--surface); opacity: .92; }
-.manage-group-inline-btn:disabled { opacity: .6; cursor: wait; }
-.manage-group-picker {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 6px 14px 12px;
-  padding: 10px 12px 12px;
-  max-height: none;
-  overflow: visible;
-}
-.manage-group-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 200px;
-  overflow-y: auto;
-}
-.manage-group-picker-actions { display: flex; gap: 10px; }
-.manage-group-btn {
-  flex: 1 1 0;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 550;
-  cursor: pointer;
-}
-.manage-group-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
-.manage-group-btn.primary { background: var(--accent); border-color: transparent; color: var(--surface); }
-.manage-group-btn.primary:hover:not(:disabled) { color: var(--surface); opacity: .92; }
-.manage-group-btn:disabled { opacity: .6; cursor: wait; }
-漫画阅读器（方案 E）
+
+/* ---------------------------------------------------------------------------
+   漫画阅读器（方案 E）
    纵向连续阅读；宽高由 manifest 给出 ⇒ 用 aspect-ratio 占位，首屏不跳动。
    ⚠️ 本块**只用主题变量**（--surface/--ink/--line/--muted/--accent/--canvas/--safe-*），
    因此 light / paper / dark 三套主题切换零额外适配 —— 写死颜色会让夜间模式变"透光 + 隐形黑字"。

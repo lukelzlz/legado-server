@@ -1032,11 +1032,18 @@ fun Route.apiRoutes(
                 return@post
             }
             // 简介缓存：详情返回的 intro 写进 `book_shelf.details`（只对书架里的书生效）。
-            // 失败静默——缓存不能影响详情请求本身。
+            // 缓存写失败（如 SQLITE_BUSY）只记日志，绝不能让详情请求变成 502。
             call.respondCatching {
                 val details = fetchBookDetails(database, runner, request.sourceId, request.bookUrl)!!
-                details.intro?.trim()?.takeIf { it.isNotEmpty() }?.let { intro ->
-                    database.saveShelfDetails(request.sourceId, request.bookUrl, intro)
+                runCatching {
+                    details.intro?.trim()?.takeIf { it.isNotEmpty() }?.let { intro ->
+                        database.saveShelfDetails(request.sourceId, request.bookUrl, intro)
+                    }
+                }.onFailure { error ->
+                    call.application.log.warn(
+                        "save shelf details failed for {} {}: {}",
+                        request.sourceId, request.bookUrl, error.message,
+                    )
                 }
                 details
             }
@@ -2512,6 +2519,11 @@ fun Route.apiRoutes(
                 call.respond(HttpStatusCode.BadRequest, ApiError("invalid_group", "分组名称不能为空"))
                 return@post
             }
+            // 书籍可属于多个分组，`group_name` 用英文逗号拼接 —— 分组名里再出现逗号会拆错分组
+            if (request.name.contains(',')) {
+                call.respond(HttpStatusCode.BadRequest, ApiError("invalid_group", "分组名称不能包含英文逗号"))
+                return@post
+            }
             try {
                 val group = database.createBookGroup(request.name, request.isPrivate)
                 call.respond(HttpStatusCode.Created, group)
@@ -2540,6 +2552,11 @@ fun Route.apiRoutes(
             val request = call.receive<BookGroupRenameRequest>()
             if (request.oldName.isBlank() || request.newName.isBlank()) {
                 call.respond(HttpStatusCode.BadRequest, ApiError("invalid_group", "分组名称不能为空"))
+                return@put
+            }
+            // 同上：新名字含英文逗号会破坏多分组编码
+            if (request.newName.contains(',')) {
+                call.respond(HttpStatusCode.BadRequest, ApiError("invalid_group", "分组名称不能包含英文逗号"))
                 return@put
             }
             try {

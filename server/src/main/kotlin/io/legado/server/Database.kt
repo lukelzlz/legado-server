@@ -1724,11 +1724,21 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
      */
     fun saveShelfDetails(sourceId: String, bookUrl: String, details: String): Boolean = write { db ->
         db.prepareStatement("update book_shelf set details=? where source_id=? and book_url=?").use { stmt ->
-            stmt.setString(1, details.take(8000))
+            stmt.setString(1, truncateByCodePoints(details, 8000))
             stmt.setString(2, sourceId)
             stmt.setString(3, bookUrl)
             stmt.executeUpdate() > 0
         }
+    }
+
+    /**
+     * 按**码点**截断：`String.take(n)` 按 UTF-16 Char 截，碰上 emoji 等代理对边界会留下半个字符。
+     */
+    private fun truncateByCodePoints(value: String, maxCodePoints: Int): String {
+        // 码点数 ≤ UTF-16 长度，所以长度不超限时必然无需截断（快速路径）
+        if (value.length <= maxCodePoints) return value
+        if (value.codePointCount(0, value.length) <= maxCodePoints) return value
+        return value.substring(0, value.offsetByCodePoints(0, maxCodePoints))
     }
 
     fun updateBookshelfInfo(request: BookshelfInfoUpdateRequest, cover: CachedCover?): BookshelfItem? = write { db ->

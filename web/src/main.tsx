@@ -28,69 +28,7 @@ import { WebDavSettingsPage } from './WebDavSettingsPage'
 import { ExplorePage } from './ExplorePage'
 import { OfflineCacheModal } from './OfflineCacheModal'
 import { SourceHealthModal } from './SourceHealthModal'
-/**
- * 书籍分组支持**多选**：ook_shelf.group_name 用英文逗号分隔多个分组名。
- * 历史单值数据天然兼容（split 后只有一个元素）；显示与筛选都必须走这两个函数，
- * 否则「A,B」会被当成一个叫「A,B」的分组。
- */
-const splitBookGroups = (name?: string | null): string[] =>
-  (name || '').split(',').map(value => value.trim()).filter(Boolean)
-
-const bookInGroup = (item: { groupName?: string | null }, group: string): boolean =>
-  splitBookGroups(item.groupName).includes(group)
-
-/**
- * 简介文本清洗：书源详情常把 `&lrm;` / `&nbsp;` 这类 HTML 实体与零宽方向符直接塞进正文，
- * 原样显示会变成一节一行 `&lrm;` 的噪声（实测截图可见），所以展示前统一解码/剔除。
- */
-function cleanIntroText(text: string): string {
-  return text
-    .replace(/&(?:lrm|rlm);/gi, '')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#(?:39|039);/g, "'")
-    .replace(/&amp;/gi, '&')
-    .replace(/[\u200e\u200f\u202a-\u202e]/g, '')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-}
-
-/** 书籍简介本地缓存（sourceId|bookUrl → intro），避免每次打开管理弹窗都请求书源。 */
-const INTRO_CACHE_KEY = 'legado-book-intro-cache-v1'
-const INTRO_CACHE_TTL = 7 * 24 * 60 * 60 * 1000
-type IntroCacheEntry = { intro: string; at: number }
-
-function readCachedIntro(sourceId: string, bookUrl: string): string | null {
-  try {
-    const raw = localStorage.getItem(INTRO_CACHE_KEY)
-    if (!raw) return null
-    const cache = JSON.parse(raw) as Record<string, IntroCacheEntry>
-    const entry = cache[`${sourceId}|${bookUrl}`]
-    if (!entry || !entry.intro) return null
-    if (Date.now() - entry.at > INTRO_CACHE_TTL) return null
-    return entry.intro
-  } catch {
-    return null
-  }
-}
-
-function writeCachedIntro(sourceId: string, bookUrl: string, intro: string): void {
-  try {
-    const raw = localStorage.getItem(INTRO_CACHE_KEY)
-    const cache = raw ? (JSON.parse(raw) as Record<string, IntroCacheEntry>) : {}
-    cache[`${sourceId}|${bookUrl}`] = { intro, at: Date.now() }
-    // 简单容量控制：超过 300 条时丢掉最旧的一半
-    const keys = Object.keys(cache)
-    if (keys.length > 300) {
-      keys.sort((a, b) => cache[a].at - cache[b].at).slice(0, keys.length - 150).forEach(key => delete cache[key])
-    }
-    localStorage.setItem(INTRO_CACHE_KEY, JSON.stringify(cache))
-  } catch {
-    // 隐私模式下 localStorage 可能不可写：缓存失败不影响功能
-  }
-}
+import { bookInGroup, clearCachedIntro, cleanIntroText, readCachedIntro, splitBookGroups, writeCachedIntro } from './shelfBookText'
 import { SourceGroupManagerModal } from './SourceGroupManagerModal'
 import { SearchBox } from './SearchBox'
 import { removeGroupSourceOverrides, SearchScopeBar } from './SearchScopeBar'
@@ -1907,9 +1845,14 @@ function BookInfoEditModal({
  */
 function BookIntroModal({ item, onClose }: { item: BookshelfItem; onClose: () => void }) {
   const { t } = useTranslation()
-  const [intro, setIntro] = useState<string | null>(() => cleanIntroText(item.intro || readCachedIntro(item.sourceId, item.bookUrl) || ''))
+  // 空值统一成 null：否则「接口返回空简介」会把状态写成 ""，一旦 effect 依赖里含 intro
+  // 就会立刻再发一次完全相同的详情请求（review 指出的重复请求）。
+  const [intro, setIntro] = useState<string | null>(() =>
+    cleanIntroText(item.intro || readCachedIntro(item.sourceId, item.bookUrl) || '') || null)
   const [loading, setLoading] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
+  const introRef = useRef(intro)
+  introRef.current = intro
 
   /** 手动刷新：绕过缓存重新跑一次书源详情（服务端会顺手把简介写回 book_shelf.details） */
   const refreshIntro = async () => {
@@ -1917,10 +1860,15 @@ function BookIntroModal({ item, onClose }: { item: BookshelfItem; onClose: () =>
     try {
       const details = await api.details(item.sourceId, item.bookUrl)
       const text = cleanIntroText(details?.intro || '')
-      setIntro(text || null)
-      if (text) writeCachedIntro(item.sourceId, item.bookUrl, text)
-      if (text) toast.success(t('shelf.introRefreshed', '简介已刷新'))
-      else toast.info(t('shelf.bookIntroEmpty', '这本书没有简介'))
+      if (text) {
+        setIntro(text)
+        writeCachedIntro(item.sourceId, item.bookUrl, text)
+        toast.success(t('shelf.introRefreshed', '简介已刷新'))
+      } else {
+        setIntro(null)
+        clearCachedIntro(item.sourceId, item.bookUrl)
+        toast.info(t('shelf.bookIntroEmpty', '这本书没有简介'))
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('shelf.introRefreshFailed', '刷新简介失败'))
     } finally {
@@ -1928,22 +1876,28 @@ function BookIntroModal({ item, onClose }: { item: BookshelfItem; onClose: () =>
     }
   }
 
+  // 只在「这本书变了」时兜底拉一次：intro 不进依赖数组，避免空结果反复重试。
   useEffect(() => {
-    if (intro) return
+    if (introRef.current) return
     if (item.sourceId === 'loc_book' || item.bookUrl.startsWith('local://')) return
     let active = true
     setLoading(true)
     void api.details(item.sourceId, item.bookUrl)
       .then(details => {
+        if (!active) return
         const text = cleanIntroText(details?.intro || '')
-        if (!active || !text) return
-        setIntro(text)
-        writeCachedIntro(item.sourceId, item.bookUrl, text)
+        if (text) {
+          setIntro(text)
+          writeCachedIntro(item.sourceId, item.bookUrl, text)
+        } else {
+          setIntro(null)
+          clearCachedIntro(item.sourceId, item.bookUrl)
+        }
       })
       .catch(() => undefined)
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [item.sourceId, item.bookUrl, intro])
+  }, [item.sourceId, item.bookUrl])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {

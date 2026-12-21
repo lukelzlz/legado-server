@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0](https://github.com/lukelzlz/legado-server/compare/v0.2.1...v0.3.0) (2026-12-21)
+
+
+### Features
+
+* **shelf:** 书籍简介缓存与分组多选 ([#114](https://github.com/lukelzlz/legado-server/issues/114)) ([96a56c0](https://github.com/lukelzlz/legado-server/commit/96a56c0fdee810017f3037736e2945ca8a9ce456))
+* 书籍详情页、阅读器进度与缓存工具 ([#115](https://github.com/lukelzlz/legado-server/issues/115)) ([5d713f6](https://github.com/lukelzlz/legado-server/commit/5d713f67a36f152000e46752900e65ec977f397d))
+
 ## [0.2.1](https://github.com/lukelzlz/legado-server/compare/v0.2.0...v0.2.1) (2026-12-09)
 
 

@@ -1843,7 +1843,7 @@ function BookInfoEditModal({
  * 书籍详情弹窗：只显示简介，独立于「书籍管理」面板挂载（两级弹窗互斥，避免嵌套 modal-backdrop）。
  * 简介优先取书架缓存 `book_shelf.details`（`BookshelfItem.intro`），没有再请求书源并回写缓存。
  */
-function BookIntroModal({ item, onClose }: { item: BookshelfItem; onClose: () => void }) {
+function BookIntroModal({ item, onClose, onIntroUpdated }: { item: BookshelfItem; onClose: () => void; onIntroUpdated?: (intro: string | null) => void }) {
   const { t } = useTranslation()
   // 空值统一成 null：否则「接口返回空简介」会把状态写成 ""，一旦 effect 依赖里含 intro
   // 就会立刻再发一次完全相同的详情请求（review 指出的重复请求）。
@@ -1863,10 +1863,12 @@ function BookIntroModal({ item, onClose }: { item: BookshelfItem; onClose: () =>
       if (text) {
         setIntro(text)
         writeCachedIntro(item.sourceId, item.bookUrl, text)
+        onIntroUpdated?.(text)
         toast.success(t('shelf.introRefreshed', '简介已刷新'))
       } else {
         setIntro(null)
         clearCachedIntro(item.sourceId, item.bookUrl)
+        onIntroUpdated?.(null)
         toast.info(t('shelf.bookIntroEmpty', '这本书没有简介'))
       }
     } catch (err) {
@@ -1889,9 +1891,11 @@ function BookIntroModal({ item, onClose }: { item: BookshelfItem; onClose: () =>
         if (text) {
           setIntro(text)
           writeCachedIntro(item.sourceId, item.bookUrl, text)
+          onIntroUpdated?.(text)
         } else {
           setIntro(null)
           clearCachedIntro(item.sourceId, item.bookUrl)
+          onIntroUpdated?.(null)
         }
       })
       .catch(() => undefined)
@@ -2020,7 +2024,13 @@ function BookManageModal({
 
   // 两级弹窗互斥挂载（AGENTS.md：严禁在 modal-backdrop 里再嵌一层）
   if (introOpen) {
-    return <BookIntroModal item={item} onClose={() => setIntroOpen(false)} />
+    return (
+      <BookIntroModal
+        item={item}
+        onClose={() => setIntroOpen(false)}
+        onIntroUpdated={intro => onUpdateInfo({ ...item, intro: intro ?? undefined })}
+      />
+    )
   }
 
   if (editingInfo) {

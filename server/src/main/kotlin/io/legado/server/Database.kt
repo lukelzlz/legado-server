@@ -1959,13 +1959,9 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
     }
 
     fun listBookGroups(): List<BookGroup> = connect { db ->
-        db.prepareStatement("""
-            select g.id, g.name, g.sort_order, count(s.book_url) as book_count, g.is_private
-            from book_group g
-            left join book_shelf s on s.group_name = g.name collate nocase
-            group by g.id, g.name, g.sort_order, g.is_private
-            order by g.sort_order asc, g.id asc
-        """).use { stmt ->
+        val groups = db.prepareStatement(
+            "select id, name, sort_order, is_private from book_group order by sort_order asc, id asc"
+        ).use { stmt ->
             stmt.executeQuery().use { rs ->
                 buildList {
                     while (rs.next()) {
@@ -1974,38 +1970,62 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
                                 id = rs.getLong(1),
                                 name = rs.getString(2),
                                 sortOrder = rs.getInt(3),
-                                bookCount = rs.getInt(4),
-                                isPrivate = rs.getInt(5) == 1,
+                                isPrivate = rs.getInt(4) == 1,
                             )
                         )
                     }
                 }
             }
         }
+        val counts = countBooksByGroup(db)
+        groups.map { it.copy(bookCount = counts[it.name.lowercase()] ?: 0) }
     }
 
     fun getBookGroup(name: String): BookGroup? = connect { db ->
-        db.prepareStatement("""
-            select g.id, g.name, g.sort_order, count(s.book_url) as book_count, g.is_private
-            from book_group g
-            left join book_shelf s on s.group_name = g.name collate nocase
-            where g.name = ? collate nocase
-            group by g.id, g.name, g.sort_order, g.is_private
-        """).use { stmt ->
-            stmt.setString(1, name.trim())
+        val trimmed = name.trim()
+        val group = db.prepareStatement(
+            "select id, name, sort_order, is_private from book_group where name = ? collate nocase"
+        ).use { stmt ->
+            stmt.setString(1, trimmed)
             stmt.executeQuery().use { rs ->
                 if (rs.next()) {
                     BookGroup(
                         id = rs.getLong(1),
                         name = rs.getString(2),
                         sortOrder = rs.getInt(3),
-                        bookCount = rs.getInt(4),
-                        isPrivate = rs.getInt(5) == 1,
+                        isPrivate = rs.getInt(4) == 1,
                     )
                 } else null
             }
-        }
+        } ?: return@connect null
+        group.copy(bookCount = countBooksByGroup(db)[group.name.lowercase()] ?: 0)
     }
+
+    /**
+     * `book_shelf.group_name` 存的是英文逗号拼接的多分组名（历史单值也兼容）。
+     * 这里把每本书的列表拆开、按小写去重后统计，避免 `= g.name` 只算到单分组书。
+     */
+    private fun countBooksByGroup(db: java.sql.Connection): Map<String, Int> {
+        val counts = mutableMapOf<String, Int>()
+        db.prepareStatement("select group_name from book_shelf where group_name is not null and group_name != ''").use { stmt ->
+            stmt.executeQuery().use { rs ->
+                while (rs.next()) {
+                    splitGroupNameList(rs.getString(1)).forEach { name ->
+                        val key = name.lowercase()
+                        counts[key] = (counts[key] ?: 0) + 1
+                    }
+                }
+            }
+        }
+        return counts
+    }
+
+    private fun splitGroupNameList(raw: String?): List<String> =
+        raw.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+
+    private fun joinGroupNameList(names: List<String>): String? =
+        names.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+            .joinToString(",").takeIf { it.isNotEmpty() }
 
     fun createBookGroup(name: String, isPrivate: Boolean = false): BookGroup = write { db ->
         val trimmed = name.trim()
@@ -2077,11 +2097,7 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
                 val count = stmt.executeUpdate()
                 if (count == 0) throw NoSuchElementException("原分组不存在")
             }
-            db.prepareStatement("update book_shelf set group_name=? where group_name=? collate nocase").use { stmt ->
-                stmt.setString(1, newTrimmed)
-                stmt.setString(2, oldTrimmed)
-                stmt.executeUpdate()
-            }
+            replaceGroupInShelf(db, oldTrimmed, newTrimmed)
             db.commit()
             getBookGroup(newTrimmed) ?: throw IllegalStateException("更新分组失败")
         } catch (e: Exception) {
@@ -2097,10 +2113,7 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
         if (trimmed.isBlank()) return@write false
         db.autoCommit = false
         try {
-            db.prepareStatement("update book_shelf set group_name=null where group_name=? collate nocase").use { stmt ->
-                stmt.setString(1, trimmed)
-                stmt.executeUpdate()
-            }
+            removeGroupFromShelf(db, trimmed)
             val deleted = db.prepareStatement("delete from book_group where name=? collate nocase").use { stmt ->
                 stmt.setString(1, trimmed)
                 stmt.executeUpdate() > 0
@@ -2112,6 +2125,59 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             throw e
         } finally {
             db.autoCommit = true
+        }
+    }
+
+    /** 重命名时把逗号分隔的 `group_name` 里对应项替换掉，并去重（新名已存在则只保留一份）。 */
+    private fun replaceGroupInShelf(db: java.sql.Connection, oldName: String, newName: String) {
+        val rows = mutableListOf<Pair<Pair<String, String>, String>>()
+        db.prepareStatement("select source_id, book_url, group_name from book_shelf where group_name is not null and group_name != ''").use { stmt ->
+            stmt.executeQuery().use { rs ->
+                while (rs.next()) {
+                    val raw = rs.getString(3) ?: continue
+                    val names = splitGroupNameList(raw)
+                    if (names.none { it.equals(oldName, ignoreCase = true) }) continue
+                    val replaced = names.map { if (it.equals(oldName, ignoreCase = true)) newName else it }
+                    val joined = joinGroupNameList(replaced)
+                    if (joined != raw) rows.add((rs.getString(1) to rs.getString(2)) to joined!!)
+                }
+            }
+        }
+        if (rows.isEmpty()) return
+        db.prepareStatement("update book_shelf set group_name=? where source_id=? and book_url=?").use { stmt ->
+            for ((key, groupName) in rows) {
+                stmt.setString(1, groupName)
+                stmt.setString(2, key.first)
+                stmt.setString(3, key.second)
+                stmt.addBatch()
+            }
+            stmt.executeBatch()
+        }
+    }
+
+    /** 删除分组时把逗号分隔的 `group_name` 里对应项剔除；剔除后为空则置 null。 */
+    private fun removeGroupFromShelf(db: java.sql.Connection, name: String) {
+        val rows = mutableListOf<Pair<Pair<String, String>, String?>>()
+        db.prepareStatement("select source_id, book_url, group_name from book_shelf where group_name is not null and group_name != ''").use { stmt ->
+            stmt.executeQuery().use { rs ->
+                while (rs.next()) {
+                    val raw = rs.getString(3) ?: continue
+                    val names = splitGroupNameList(raw)
+                    if (names.none { it.equals(name, ignoreCase = true) }) continue
+                    val remaining = joinGroupNameList(names.filterNot { it.equals(name, ignoreCase = true) })
+                    if (remaining != raw) rows.add((rs.getString(1) to rs.getString(2)) to remaining)
+                }
+            }
+        }
+        if (rows.isEmpty()) return
+        db.prepareStatement("update book_shelf set group_name=? where source_id=? and book_url=?").use { stmt ->
+            for ((key, groupName) in rows) {
+                stmt.setString(1, groupName)
+                stmt.setString(2, key.first)
+                stmt.setString(3, key.second)
+                stmt.addBatch()
+            }
+            stmt.executeBatch()
         }
     }
 

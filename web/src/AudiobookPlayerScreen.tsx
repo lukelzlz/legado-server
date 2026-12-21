@@ -410,6 +410,7 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
         tocUrl: details.tocUrl,
         coverUrl: fallbackCover || undefined,
         alternateSources: details.alternateSources,
+        intro: details.intro,
       })
       setInShelf(true)
       toast.success(t('reader.addedToShelfToast', { name: details.name, defaultValue: `《${details.name}》已加入书架` }))

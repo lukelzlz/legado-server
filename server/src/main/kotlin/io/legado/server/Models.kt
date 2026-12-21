@@ -59,8 +59,10 @@ data class SourceLoginUiResponse(
     val sourceVariable: String? = null,
 )
 
-@Serializable
-data class SourceLoginInfoUpdateRequest(
+@Serializable data class SourceVariableResponse(val variable: String? = null)
+@Serializable data class SourceVariableUpdateRequest(val variable: String? = null)
+
+@Serializable data class SourceLoginInfoUpdateRequest(
     val loginInfo: Map<String, String> = emptyMap(),
     val loginHeader: String? = null,
     val sourceVariable: String? = null,
@@ -415,8 +417,22 @@ data class SourceLoginStateRecord(
     /** `novel` / `comic` / `audio`；前端从搜索页直接开书时用于选择阅读器。 */
     val bookKind: String? = null,
 )
-@Serializable data class Chapter(val index: Int, val title: String, val url: String)
-@Serializable data class ContentRequest(val sourceId: String, val chapterUrl: String = "", val bookUrl: String? = null)
+@Serializable data class Chapter(
+    val index: Int,
+    val title: String,
+    val url: String,
+    /** 书源 ruleToc.updateTime / isVolume 合成出的附加信息（如：第四卷：xx | 2025-07-15 19:00）。源没配规则时为 null。 */
+    val tag: String? = null,
+    /** 书源 ruleToc.wordCount 的字数展示（如：1.1万字）。源没配规则时为 null。 */
+    val wordCount: String? = null,
+)
+@Serializable data class ContentRequest(
+    val sourceId: String,
+    val chapterUrl: String = "",
+    val bookUrl: String? = null,
+    /** 用户点「刷新当前章节」时置 true：跳过正文缓存，强制重新请求书源并覆盖缓存。 */
+    val refresh: Boolean = false,
+)
 @Serializable data class ChapterContent(
     val title: String? = null,
     val content: String,
@@ -708,6 +724,8 @@ data class AutoCacheMediaRequest(
     val alternateSources: List<SearchResult>? = null,
     val groupName: String? = null,
     val bookKind: String? = null,
+    /** 加入书架时一并带来的简介；缺省时服务端会在后台补抓一次（仅在线书）。 */
+    val intro: String? = null,
 )
 @Serializable data class BookshelfSourceSwitchRequest(
     val oldSourceId: String,
@@ -716,6 +734,15 @@ data class AutoCacheMediaRequest(
     val alternateSources: List<SearchResult>? = null,
 )
 @Serializable data class BookshelfStatusRequest(val sourceId: String, val bookUrl: String, val completed: Boolean)
+@Serializable data class BookshelfFlagsUpdateRequest(
+    val sourceId: String,
+    val bookUrl: String,
+    val allowUpdate: Boolean? = null,
+    val deleteAlert: Boolean? = null,
+)
+@Serializable data class BookshelfTopRequest(val sourceId: String, val bookUrl: String)
+@Serializable data class RemoteBookSyncRequest(val sourceId: String, val bookUrl: String)
+@Serializable data class RemoteBookSyncResponse(val status: String, val chapters: Int = 0)
 @Serializable data class BookshelfInfoUpdateRequest(
     val sourceId: String,
     val bookUrl: String,
@@ -749,6 +776,8 @@ data class CachedBookRequest(
     val startIndex: Int? = null,
     val endIndex: Int? = null,
     val count: Int? = null,
+    /** 单本书内部并行缓存的章节数；0 = 用服务默认值。调试「缓存所有小说」传 10。 */
+    val chapterConcurrency: Int = 0,
 )
 @Serializable data class BookCacheRangeRequest(
     val sourceId: String,
@@ -757,6 +786,22 @@ data class CachedBookRequest(
     val endIndex: Int? = null,
     val count: Int? = null,
 )
+/** 文件页「调试」区域触发的整架批量缓存动作。 */
+@Serializable data class BulkShelfCacheRequest(val action: String)
+@Serializable data class BulkShelfCacheResponse(
+    val action: String,
+    val total: Int,
+    val queued: Int,
+    /** started / nothing_to_do / already_running / prefetch_disabled / cancelled / idle */
+    val status: String,
+)
+@Serializable data class BulkShelfCacheRunning(
+    val action: String,
+    val total: Int,
+    val processed: Int,
+    val current: String? = null,
+)
+@Serializable data class BulkShelfCacheStatusResponse(val running: List<BulkShelfCacheRunning> = emptyList())
 @Serializable data class CachedChaptersResponse(
     val sourceId: String,
     val bookUrl: String,
@@ -812,6 +857,10 @@ data class CachedBookRequest(
      * 前端编辑弹窗只编辑它，但底层存的始终是**整张表**的 JSON。
      */
     val variable: String? = null,
+    /** 是否允许自动更新（对应 Legado `Book.canUpdate`）。 */
+    val allowUpdate: Boolean = true,
+    /** 是否开启删除提醒（对应手机端按书保存的提醒开关）。 */
+    val deleteAlert: Boolean = true,
 )
 
 @Serializable

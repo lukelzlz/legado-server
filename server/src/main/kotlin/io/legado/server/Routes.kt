@@ -22,6 +22,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -108,6 +109,16 @@ fun Route.apiRoutes(
 
     /** 书签页的封面链路（按书名+作者抓取 / 挂载上传的封面 / 回收孤儿封面）。 */
     val bookmarkCovers = BookmarkCoverService(database, coverCache, runner)
+
+    /** 文件页「调试」批量缓存：逐本执行 + 可取消。 */
+    val bulkShelfCache = BulkShelfCacheService(
+        database = database,
+        runner = runner,
+        bookCache = bookCache,
+        mangaPrefetch = mangaPrefetch,
+        audioPrefetch = audioPrefetch,
+        scope = application,
+    ) { message -> application.log.info(message) }
 
     /** 网络书源导入：服务端代抓 + 内存票据两步式（见 [ADR-023]）。 */
     val networkImport = NetworkSourceImport(database, log = { message -> application.log.info(message) })
@@ -218,7 +229,7 @@ fun Route.apiRoutes(
                     return@put
                 }
                 database.setSetting("locale", normalized)
-                call.application.log.info("server locale setting updated to: {}", normalized)
+                                call.application.log.info("server locale setting updated to: {}", normalized)
                 call.respond(LocaleSettingResponse(locale = normalized))
             }
         }
@@ -252,7 +263,7 @@ fun Route.apiRoutes(
                     )
                     return@put
                 }
-                call.respond(saved)
+                                call.respond(saved)
             }
             post("/run-now") {
                 if (auth.requireSession(call, csrfRequired = true) == null) return@post
@@ -261,7 +272,7 @@ fun Route.apiRoutes(
                     call.respondApiError(HttpStatusCode.ServiceUnavailable, "auto_cache_disabled", "自动缓存调度未启用")
                     return@post
                 }
-                call.respond(scheduler.runNow())
+                                call.respond(scheduler.runNow())
             }
         }
         route("/explore") {
@@ -462,7 +473,7 @@ fun Route.apiRoutes(
             // （手机备份导入走 BackupImporter，那条路径按备份里的分组落库。）
             val response = database.importSources(call.receive<ImportRequest>().sources, applyGroups = false)
             call.application.log.info("source import completed: imported={}, updated={}, skipped={}", response.imported, response.updated, response.skipped)
-            call.respond(response)
+                        call.respond(response)
         }
         /**
          * 网络书源导入：**预览**。
@@ -507,7 +518,8 @@ fun Route.apiRoutes(
             val request = runCatching { call.receive<NetworkImportCommitRequest>() }.getOrNull()
                 ?: return@post call.respondApiError(HttpStatusCode.BadRequest, "invalid_request", "请求格式无效")
             try {
-                call.respond(networkImport.commit(request.token, request.selected, request.group))
+                val result = networkImport.commit(request.token, request.selected, request.group)
+                                call.respond(result)
             } catch (error: NetworkImportException) {
                 call.respondApiError(HttpStatusCode.BadRequest, error.code, error.message)
             } catch (error: IllegalArgumentException) {
@@ -523,8 +535,11 @@ fun Route.apiRoutes(
             put {
                 if (auth.requireSession(call, true) == null) return@put
                 val request = call.receive<SourceWriteRequest>()
-                try { call.respond(database.saveSource(SourceCodec.parse(request.json), request.version)); call.application.log.info("source updated: {}", call.parameters["id"]) }
-                catch (_: VersionConflict) { call.respond(HttpStatusCode.Conflict, ApiError("version_conflict", "书源已在其他页面更新，请刷新后重试")) }
+                try {
+                    val saved = database.saveSource(SourceCodec.parse(request.json), request.version)
+                                        call.respond(saved)
+                    call.application.log.info("source updated: {}", call.parameters["id"])
+                }                catch (_: VersionConflict) { call.respond(HttpStatusCode.Conflict, ApiError("version_conflict", "书源已在其他页面更新，请刷新后重试")) }
                 catch (error: IllegalArgumentException) { call.respond(HttpStatusCode.BadRequest, ApiError("invalid_source", error.message ?: "书源无效")) }
             }
             delete {
@@ -573,6 +588,26 @@ fun Route.apiRoutes(
                         sourceVariable = state?.sourceVariable,
                     )
                 )
+            }
+            get("/variable") {
+                if (auth.requireSession(call) == null) return@get
+                val sourceId = call.parameters["id"]!!
+                if (database.getSource(sourceId) == null) {
+                    call.respond(HttpStatusCode.NotFound, ApiError("not_found", "书源不存在"))
+                    return@get
+                }
+                call.respond(SourceVariableResponse(database.getSourceVariable(sourceId)))
+            }
+            put("/variable") {
+                if (auth.requireSession(call, true) == null) return@put
+                val sourceId = call.parameters["id"]!!
+                if (database.getSource(sourceId) == null) {
+                    call.respond(HttpStatusCode.NotFound, ApiError("not_found", "书源不存在"))
+                    return@put
+                }
+                val req = call.receive<SourceVariableUpdateRequest>()
+                database.saveSourceVariable(sourceId, req.variable)
+                call.respond(SourceVariableResponse(req.variable))
             }
             post("/login-info") {
                 if (auth.requireSession(call, true) == null) return@post
@@ -1053,7 +1088,13 @@ fun Route.apiRoutes(
             val request = call.receive<BookRequest>()
             val cachedToc = database.getTocCache(request.sourceId, request.bookUrl)
                 ?: database.getTocCache(request.sourceId, request.bookUrl.removeSuffix("/toc") + "/toc")
-            if (cachedToc != null && cachedToc.isNotEmpty()) {
+            // meta_version<2：旧缓存（0=没有 tag/wordCount；1=未过滤「第一卷：默认」占位卷名）重抓一次；
+            // 抓取失败时在 catch 里回退旧缓存。
+            val cachedTocVersion = maxOf(
+                database.getTocCacheMetaVersion(request.sourceId, request.bookUrl),
+                database.getTocCacheMetaVersion(request.sourceId, request.bookUrl.removeSuffix("/toc") + "/toc"),
+            )
+            if (cachedToc != null && cachedToc.isNotEmpty() && cachedTocVersion >= 2) {
                 call.respond(cachedToc)
                 return@post
             }
@@ -1078,6 +1119,7 @@ fun Route.apiRoutes(
                         // 与后台缓存**共用同一个**取目录实现（含 details 回退），杜绝"能读不能缓存"。
                         val chapters = resolveBookChapters(
                             database, runner, request.sourceId, request.bookUrl, source.json, book,
+                            ignoreCache = cachedTocVersion < 2,
                         )
                         database.persistBookVariables(book)
                         chapters
@@ -1085,6 +1127,8 @@ fun Route.apiRoutes(
                 } catch (error: Throwable) {
                     if (fallbackFromContent.isNotEmpty()) {
                         fallbackFromContent
+                    } else if (cachedToc != null && cachedToc.isNotEmpty()) {
+                        cachedToc
                     } else {
                         throw (error as? RuleExecutionException ?: RuleExecutionException(error.message ?: "获取章节列表失败"))
                     }
@@ -1276,7 +1320,7 @@ fun Route.apiRoutes(
                     }
                 }
             }
-            if (cached != null && cached.content.isNotBlank()) {
+            if (cached != null && cached.content.isNotBlank() && !request.refresh) {
                 rememberIllustrations(cached)
                 call.respond(cached)
             } else call.respondCatching {
@@ -1291,7 +1335,7 @@ fun Route.apiRoutes(
                         book?.let { database.persistBookVariables(it) }
                     }
                 } catch (error: Throwable) {
-                    if (cached != null && cached.content.isNotBlank()) cached
+                    if (!request.refresh && cached != null && cached.content.isNotBlank()) cached
                     else throw error
                 }
             }
@@ -1997,13 +2041,30 @@ fun Route.apiRoutes(
                 )
             }
             val item = database.saveBookshelf(request.copy(bookKind = bookKind), immediateCover)
-            // 漫画/有声书**不进文本章节缓存队列**：那是给文字阅读器用的（拉章节页→抽正文）。
+                        // 漫画/有声书**不进文本章节缓存队列**：那是给文字阅读器用的（拉章节页→抽正文）。
             // 实测：一本漫画被误判成小说时会跑 10 章文本缓存、10 章全失败，白刷上游还污染缓存状态。
             val textBook = BookKind.from(bookKind) == BookKind.NOVEL
             if (textBook && request.sourceId != LocalBookParser.LOC_BOOK_SOURCE_ID && !request.bookUrl.startsWith("local://")) {
                 bookCache.enqueue(CachedBookRequest(request.sourceId, request.bookUrl, request.tocUrl))
             } else {
                 database.ensureLocalBookStatusReady(request.sourceId, request.bookUrl)
+            }
+            // 加入书架时就把简介落库：前端带了 intro 立即写；没带（如阅读器内添加）后台补抓一次。
+            // 失败静默，绝不影响加入书架本身。
+            val intro = request.intro?.trim()?.takeIf { it.isNotEmpty() }
+            if (intro != null) {
+                runCatching { database.saveShelfDetails(request.sourceId, request.bookUrl, intro) }
+            } else if (!BookKind.isLocalRef(request.sourceId, request.bookUrl) && database.getSource(request.sourceId) != null) {
+                application.launch(Dispatchers.IO) {
+                    runCatching {
+                        val details = withTimeoutOrNull(15_000) {
+                            fetchBookDetails(database, runner, request.sourceId, request.bookUrl)
+                        }
+                        details?.intro?.trim()?.takeIf { it.isNotEmpty() }?.let { text ->
+                            database.saveShelfDetails(request.sourceId, request.bookUrl, text)
+                        }
+                    }
+                }
             }
             // 只在「这本书现在还没有本地副本」时才去补抓一次。
             //
@@ -2102,6 +2163,9 @@ fun Route.apiRoutes(
             // `LocalBookParser` 用 `filename.substringBeforeLast('.')` 当书名兜底，
             // 若传 `books/凡人修仙传.txt`，书名会被写成 `books/凡人修仙传`。
             val item = importOneLocalBook(filename, bytes, localBooksDirectory, coverCache, database)
+            if (item.success && !item.bookUrl.isNullOrBlank()) {
+                database.setShelfRemotePath(LocalBookParser.LOC_BOOK_SOURCE_ID, item.bookUrl!!, request.path)
+            }
             call.respond(
                 LocalBookImportResponse(
                     total = 1,
@@ -2144,7 +2208,7 @@ fun Route.apiRoutes(
                 audioPrefetch = audioPrefetch,
                 log = { message -> application.log.info(message) },
             )
-            call.respond(HttpStatusCode.NoContent)
+                        call.respond(HttpStatusCode.NoContent)
         }
         post("/bookshelf/cache") {
             if (auth.requireSession(call, true) == null) return@post
@@ -2210,6 +2274,22 @@ fun Route.apiRoutes(
                     call.respond(HttpStatusCode.Accepted, mapOf("status" to "ready"))
                 }
             }
+        }
+        post("/bookshelf/debug-cache") {
+            if (auth.requireSession(call, true) == null) return@post
+            val request = call.receive<BulkShelfCacheRequest>()
+            val response = bulkShelfCache.start(request.action)
+            val status = if (response.status == "invalid_action") HttpStatusCode.BadRequest else HttpStatusCode.Accepted
+            call.respond(status, response)
+        }
+        post("/bookshelf/debug-cache/cancel") {
+            if (auth.requireSession(call, true) == null) return@post
+            val request = call.receive<BulkShelfCacheRequest>()
+            call.respond(HttpStatusCode.Accepted, bulkShelfCache.cancel(request.action))
+        }
+        get("/bookshelf/debug-cache/status") {
+            if (auth.requireSession(call) == null) return@get
+            call.respond(bulkShelfCache.status())
         }
         get("/bookshelf/cached-chapters") {
             if (auth.requireSession(call, false) == null) return@get
@@ -2449,11 +2529,97 @@ fun Route.apiRoutes(
                 )
             )
         }
+        post("/bookshelf/sync-remote") {
+            if (auth.requireSession(call, true) == null) return@post
+            val req = runCatching { call.receive<RemoteBookSyncRequest>() }.getOrNull()
+                ?: run {
+                    call.respond(HttpStatusCode.BadRequest, ApiError("invalid_book", "缺少书籍标识"))
+                    return@post
+                }
+            val shelf = database.getShelfBookByUrl(req.bookUrl)
+            if (shelf == null || shelf.sourceId != req.sourceId) {
+                call.respond(HttpStatusCode.NotFound, ApiError("not_found", "书籍不在书架中"))
+                return@post
+            }
+            if (shelf.sourceId != LocalBookParser.LOC_BOOK_SOURCE_ID || !shelf.bookUrl.startsWith("local://")) {
+                call.respond(HttpStatusCode.BadRequest, ApiError("not_local", "仅本地书籍支持重新同步远程书籍"))
+                return@post
+            }
+            val remotePath = database.getShelfRemotePath(req.sourceId, req.bookUrl)
+            if (remotePath.isNullOrBlank()) {
+                call.respond(HttpStatusCode.BadRequest, ApiError("not_remote", "这本书不是从 WebDAV 导入的，没有远程副本"))
+                return@post
+            }
+            val target = webDavStorage.resolve(remotePath.trim('/'))
+                ?: run {
+                    call.respond(HttpStatusCode.Forbidden, ApiError("invalid_path", "文件路径不合法"))
+                    return@post
+                }
+            if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
+                call.respond(HttpStatusCode.NotFound, ApiError("not_found", "远程文件不存在"))
+                return@post
+            }
+            val filename = target.fileName.toString()
+            if (!LocalBookParser.isSupported(filename)) {
+                call.respond(HttpStatusCode.BadRequest, ApiError("unsupported_format", "不支持的格式：$filename"))
+                return@post
+            }
+            val size = runCatching { Files.size(target) }.getOrDefault(0L)
+            if (size > MAX_LOCAL_BOOK_BYTES) {
+                call.respond(HttpStatusCode.BadRequest, ApiError("too_large", "文件超过 ${MAX_LOCAL_BOOK_BYTES / 1024 / 1024} MiB 上限"))
+                return@post
+            }
+            val bytes = runCatching { Files.readAllBytes(target) }.getOrElse { error ->
+                call.respond(HttpStatusCode.InternalServerError, ApiError("read_failed", error.message ?: "读取文件失败"))
+                return@post
+            }
+            val bookId = shelf.bookUrl.removePrefix("local://").substringBefore('/')
+            val ext = if (filename.contains('.')) "." + filename.substringAfterLast('.') else ".txt"
+            runCatching {
+                Files.createDirectories(localBooksDirectory)
+                if (Files.isDirectory(localBooksDirectory)) {
+                    Files.list(localBooksDirectory).use { stream ->
+                        stream.filter { it.fileName.toString().startsWith("$bookId.") }.forEach { Files.deleteIfExists(it) }
+                    }
+                }
+                Files.write(localBooksDirectory.resolve("$bookId$ext"), bytes)
+                val parsed = LocalBookParser.parse(filename, bytes)
+                database.replaceLocalBookCache(bookId, parsed)
+            }.fold(
+                onSuccess = { chapters ->
+                    if (chapters > 0) call.respond(RemoteBookSyncResponse(status = "synced", chapters = chapters))
+                    else call.respond(HttpStatusCode.Conflict, ApiError("sync_skipped", "重新解析后仍没有章节"))
+                },
+                onFailure = { error ->
+                    call.respond(HttpStatusCode.InternalServerError, ApiError("sync_failed", error.message ?: "同步失败"))
+                },
+            )
+        }
         put("/bookshelf/status") {
             if (auth.requireSession(call, true) == null) return@put
             val request = call.receive<BookshelfStatusRequest>()
             if (request.sourceId.isBlank() || request.bookUrl.isBlank()) return@put call.respond(HttpStatusCode.BadRequest, ApiError("invalid_bookshelf", "缺少书籍标识"))
             database.setBookshelfCompleted(request.sourceId, request.bookUrl, request.completed)?.let { call.respond(it) }
+                ?: call.respond(HttpStatusCode.NotFound, ApiError("not_found", "书籍不在书架中"))
+        }
+        put("/bookshelf/flags") {
+            if (auth.requireSession(call, true) == null) return@put
+            val request = call.receive<BookshelfFlagsUpdateRequest>()
+            if (request.sourceId.isBlank() || request.bookUrl.isBlank()) {
+                call.respond(HttpStatusCode.BadRequest, ApiError("invalid_bookshelf", "缺少书籍标识"))
+                return@put
+            }
+            database.setBookshelfFlags(request.sourceId, request.bookUrl, request.allowUpdate, request.deleteAlert)?.let { call.respond(it) }
+                ?: call.respond(HttpStatusCode.NotFound, ApiError("not_found", "书籍不在书架中"))
+        }
+        post("/bookshelf/top") {
+            if (auth.requireSession(call, true) == null) return@post
+            val request = call.receive<BookshelfTopRequest>()
+            if (request.sourceId.isBlank() || request.bookUrl.isBlank()) {
+                call.respond(HttpStatusCode.BadRequest, ApiError("invalid_bookshelf", "缺少书籍标识"))
+                return@post
+            }
+            database.topBookshelf(request.sourceId, request.bookUrl)?.let { call.respond(it) }
                 ?: call.respond(HttpStatusCode.NotFound, ApiError("not_found", "书籍不在书架中"))
         }
         put("/bookshelf/info") {
@@ -3330,6 +3496,7 @@ internal fun tryCacheCover(coverCache: CoverCache, primaryUrl: String?, alternat
  * 顺序：TOC 缓存 → [tocUrlHint]（书架里存的） → [bookUrl] → details(bookUrl).tocUrl。
  * 命中后统一把目录写进 TOC 缓存，并返回章列表（空列表表示真的取不到）。
  */
+/** 调试命令参数解析：短横线/双横线都接受，`-key=value` 与 `-key value` 都接受，顺序任意。 */
 internal suspend fun resolveBookChapters(
     database: Database,
     runner: RuleRunner,
@@ -3338,15 +3505,19 @@ internal suspend fun resolveBookChapters(
     sourceJson: String,
     bookContext: BookContext,
     tocUrlHint: String? = null,
+    /** 旧目录缓存缺元数据时置 true：跳过缓存，强制走书源重抓（调用方失败时会回退旧缓存）。 */
+    ignoreCache: Boolean = false,
 ): List<Chapter> {
     val cacheKeys = listOfNotNull(
         bookUrl,
         tocUrlHint?.takeIf { it.isNotBlank() && it != bookUrl },
         bookUrl.removeSuffix("/toc") + "/toc",
     ).distinct()
-    for (key in cacheKeys) {
-        val cached = database.getTocCache(sourceId, key)
-        if (!cached.isNullOrEmpty()) return cached
+    if (!ignoreCache) {
+        for (key in cacheKeys) {
+            val cached = database.getTocCache(sourceId, key)
+            if (!cached.isNullOrEmpty()) return cached
+        }
     }
 
     val candidates = listOfNotNull(

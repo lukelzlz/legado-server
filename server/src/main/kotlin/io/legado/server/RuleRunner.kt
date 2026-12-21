@@ -477,10 +477,45 @@ class RuleRunner(
                 val baseDoc = NodeValue.document(body)
                 chapterNodes = if (isJsRule(listRule)) jsListNodes(baseDoc, listRule, body, tocUrl) else nodes(body, listRule)
             }
-            chapterNodes.mapIndexedNotNull { index, node ->
-                val chUrl = node.value(rule.string("chapterUrl"), jsSandbox, body, tocUrl)?.absolute(tocUrl) ?: return@mapIndexedNotNull null
-                Chapter(index, node.value(rule.string("chapterName"), jsSandbox, body, tocUrl) ?: "第 ${index + 1} 章", chUrl)
+            val chapterList = mutableListOf<Chapter>()
+            var currentVolume: String? = null
+            val updateTimeRule = rule.string("updateTime")
+            val isVolumeRule = rule.string("isVolume")
+            val wordCountRule = rule.string("wordCount")
+            chapterNodes.forEachIndexed { position, node ->
+                val title = node.value(rule.string("chapterName"), jsSandbox, body, tocUrl)?.takeIf { it.isNotBlank() }
+                    ?: "第 ${position + 1} 章"
+                val isVolume = isVolumeRule?.takeIf { it.isNotBlank() }?.let { volumeRule ->
+                    val raw = node.value(volumeRule, jsSandbox, body, tocUrl)?.trim()?.lowercase()
+                    raw == "true" || raw == "1" || raw == "是" || raw == "yes"
+                } ?: false
+                if (isVolume) {
+                    // 分卷条目本身不是可阅读章节：记下它，作为后续章节 tag 的前缀。
+                    currentVolume = title
+                    return@forEachIndexed
+                }
+                val chUrl = node.value(rule.string("chapterUrl"), jsSandbox, body, tocUrl)?.absolute(tocUrl) ?: return@forEachIndexed
+                val updateTime = updateTimeRule?.takeIf { it.isNotBlank() }?.let { timeRule ->
+                    node.value(timeRule, jsSandbox, body, tocUrl)?.trim()?.takeIf { it.isNotEmpty() }
+                }
+                val wordCount = wordCountRule?.takeIf { it.isNotBlank() }?.let { countRule ->
+                    node.value(countRule, jsSandbox, body, tocUrl)?.trim()?.takeIf { it.isNotEmpty() }
+                }
+                // 书源没配 updateTime / isVolume 时不生成 tag ⇒ 前端不显示第二行。
+                // 某些书的源数据会给无分卷书一个占位卷名「第一卷：默认」：过滤掉，只保留真正的更新时间。
+                val rawTag = listOfNotNull(currentVolume, updateTime).joinToString(" | ").takeIf { it.isNotEmpty() }
+                val tag = rawTag?.let(::normalizeChapterTag)
+                chapterList.add(
+                    Chapter(
+                        index = chapterList.size,
+                        title = title,
+                        url = chUrl,
+                        tag = tag,
+                        wordCount = wordCount,
+                    )
+                )
             }
+            chapterList
         }
     }
 
@@ -1133,6 +1168,17 @@ class RuleRunner(
         }
     }
 
+    /** 过滤书源给无分卷书塞的占位卷名（如「第一卷：默认」），避免前端显示无意义的卷名。 */
+    private fun normalizeChapterTag(raw: String?): String? {
+        val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val parts = value.split("|").map { it.trim() }.filter { it.isNotEmpty() }
+        val kept = parts.filterNot { part ->
+            val label = part.trim()
+            label == "默认" || label == "正文" || (label.contains("卷") && label.endsWith("默认"))
+        }
+        return kept.joinToString(" | ").takeIf { it.isNotEmpty() }
+    }
+
     private fun fetchUrl(
         url: String,
         options: UrlOptions?,
@@ -1370,8 +1416,14 @@ class RuleRunner(
             .replace(Regex("<[^>]+>"), "")
             .let { org.jsoup.parser.Parser.unescapeEntities(it, false) }
             .lines().map { it.trim() }.filter { it.isNotBlank() }.joinToString("\n\n")
-        // 结构性删除把内容吃光了 ⇒ 说明正文被外层 div 包着，改走「只剥标签」
-        if (structural.isNotBlank()) return structural.restoreIllustrations()
+        // 结构性删除把正文吃光了 ⇒ 说明正文被外层 div 包着，改走「只剥标签」。
+        // ⚠️ 判据必须忽略插图占位行：正文如果被 div 包着、而 <img> 在 div 外面，
+        // 删 div 后只剩占位标记 ⇒ `isNotBlank()` 为真、fallback 不触发 ⇒
+        // 整章只剩一张图、正文全部丢失（用户实测「本章只有插图没有正文」）。
+        val structuralHasText = structural.lines().any { line ->
+            line.isNotBlank() && IllustrationMarkup.slotIndex(line) == null
+        }
+        if (structuralHasText) return structural.restoreIllustrations()
         val fallback = masked
             .replace(Regex("(?i)<script[\\s\\S]*?</script>"), "")
             .replace(Regex("(?i)<style[\\s\\S]*?</style>"), "")

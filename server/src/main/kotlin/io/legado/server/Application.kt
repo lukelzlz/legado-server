@@ -228,8 +228,17 @@ fun Application.legadoApplication(
             log = { message -> log.info(message) },
         )
         autoCacheScheduler.start()
+        // 每天 00:00 自动刷新书架书籍的简介 + 目录；请求失败时保留旧简介/旧目录缓存。
+        val shelfRefreshScheduler = ShelfRefreshScheduler(
+            database = database,
+            runner = runner,
+            scope = this@legadoApplication,
+            log = { message -> log.info(message) },
+        )
+        shelfRefreshScheduler.start()
         // 启动顺序：所有后台服务都建好之后才注册停机钩子（照抄 backupExportScheduler 的接法）
         val stopServices = {
+            shelfRefreshScheduler.stop()
             autoCacheScheduler.stop()
             subscriptions.stop(); bookCache.stop(); backupExportScheduler.stop()
             ttsSessions.close(); database.close()

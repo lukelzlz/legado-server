@@ -35,7 +35,7 @@ export type LocalSearchResponse = { items: LocalSearchHit[]; total: number; trun
 export type ExploreSourceItem = { id: string; name: string; group?: string | null; enabled: boolean }
 export type ExploreCategory = { title: string; url?: string | null; subCategories: ExploreCategory[] }
 export type BookDetails = { sourceId: string; name: string; author?: string; intro?: string; coverUrl?: string; tocUrl: string; bookKind?: string; alternateSources?: SearchResult[]; variables?: Record<string, string> }
-export type Chapter = { index: number; title: string; url: string }
+export type Chapter = { index: number; title: string; url: string; tag?: string | null; wordCount?: string | null }
 export type ReadingProgress = { sourceId: string; bookUrl: string; chapterUrl: string; chapterIndex: number; scrollPosition: number; updatedAt: number; positionMs?: number | null; bookKind?: string }
 /**
  * 一条书签（与备份包 `bookmark.json` 同构）。
@@ -191,9 +191,25 @@ export type AutoCacheRunResult = {
   comicQueued: number
   audioQueued: number
 }
+
+/** 文件页「调试」区域：整架批量缓存动作。 */
+export type BulkShelfCacheAction = 'intros' | 'tocs' | 'novel' | 'comic' | 'audio'
+export type BulkShelfCacheResponse = {
+  action: string
+  total: number
+  queued: number
+  status: 'started' | 'nothing_to_do' | 'already_running' | 'prefetch_disabled' | 'cancelled' | 'idle' | string
+}
+export type BulkShelfCacheRunning = {
+  action: string
+  total: number
+  processed: number
+  current?: string | null
+}
+export type BulkShelfCacheStatus = { running: BulkShelfCacheRunning[] }
 export type ProgressMergeResponse = { source: 'file' | 'database'; progress?: ReadingProgress; fileFound: boolean; alignedIndex?: number }
-export type BookshelfItem = { sourceId: string; bookUrl: string; name: string; author?: string; tocUrl: string; coverKey?: string; coverUrl?: string; chapterIndex?: number; scrollPosition?: number; lastReadAt: number; cachedChapters: number; totalChapters: number; cacheState: 'idle' | 'caching' | 'ready' | 'failed'; cacheError?: string; completed: boolean; intro?: string; alternateSources?: SearchResult[]; groupName?: string; bookKind?: string; variable?: string }
-export type BookshelfWrite = { sourceId: string; bookUrl: string; name: string; author?: string; tocUrl: string; coverUrl?: string; alternateSources?: SearchResult[]; groupName?: string }
+export type BookshelfItem = { sourceId: string; bookUrl: string; name: string; author?: string; tocUrl: string; coverKey?: string; coverUrl?: string; chapterIndex?: number; scrollPosition?: number; lastReadAt: number; cachedChapters: number; totalChapters: number; cacheState: 'idle' | 'caching' | 'ready' | 'failed'; cacheError?: string; completed: boolean; intro?: string; alternateSources?: SearchResult[]; groupName?: string; bookKind?: string; variable?: string; allowUpdate?: boolean; deleteAlert?: boolean }
+export type BookshelfWrite = { sourceId: string; bookUrl: string; name: string; author?: string; tocUrl: string; coverUrl?: string; alternateSources?: SearchResult[]; groupName?: string; bookKind?: string; intro?: string }
 
 /** 漫画清单项（P1）：**只有服务端 key**，上游地址留在服务端（防前端绕过缓存直连）。 */
 export type MangaImageStatus = 'pending' | 'ready' | 'failed'
@@ -723,6 +739,8 @@ export const api = {
   clearSourceLoginHeader: (sourceId: string) => request<{ ok: boolean }>(`/api/sources/${encodeURIComponent(sourceId)}/login-header`, { method: 'DELETE' }),
   executeSourceLoginAction: (sourceId: string, action: string, loginData: Record<string, string>, isLongClick = false) => request<SourceLoginActionResult>(`/api/sources/${encodeURIComponent(sourceId)}/login-action`, { method: 'POST', body: JSON.stringify({ action, loginData, isLongClick }) }),
   checkSourceLogin: (sourceId: string) => request<SourceLoginCheckResult>(`/api/sources/${encodeURIComponent(sourceId)}/login-check`),
+  getSourceVariable: (sourceId: string) => request<{ variable?: string | null }>(`/api/sources/${encodeURIComponent(sourceId)}/variable`),
+  saveSourceVariable: (sourceId: string, variable: string | null) => request<{ variable?: string | null }>(`/api/sources/${encodeURIComponent(sourceId)}/variable`, { method: 'PUT', body: JSON.stringify({ variable }) }),
   createSourceBrowserSession: (sourceId: string, url?: string) => request<SourceBrowserSession>(`/api/sources/${encodeURIComponent(sourceId)}/browser/session`, { method: 'POST', body: JSON.stringify({ url }) }),
   closeSourceBrowserSession: (sourceId: string, token: string) => request<void>(`/api/sources/${encodeURIComponent(sourceId)}/browser/session?t=${encodeURIComponent(token)}`, { method: 'DELETE' }),
   sourceBrowserCookies: (sourceId: string) => request<SourceBrowserCookies>(`/api/sources/${encodeURIComponent(sourceId)}/browser/cookies`),
@@ -861,9 +879,9 @@ export const api = {
         : '/api/books/images/cache?all=true',
       { method: 'DELETE' },
     ),
-  content: async (sourceId: string, chapterUrl: string, bookUrl?: string, signal?: AbortSignal) => {
+  content: async (sourceId: string, chapterUrl: string, bookUrl?: string, signal?: AbortSignal, refresh = false) => {
     try {
-      const res = await request<{ title?: string; content: string }>('/api/books/content', { method: 'POST', body: JSON.stringify({ sourceId, chapterUrl, bookUrl }), signal })
+      const res = await request<{ title?: string; content: string }>('/api/books/content', { method: 'POST', body: JSON.stringify({ sourceId, chapterUrl, bookUrl, refresh }), signal })
       if (res?.content && bookUrl) {
         void putOfflineChapter(sourceId, bookUrl, chapterUrl, res.title || null, res.content)
       }
@@ -982,6 +1000,9 @@ export const api = {
   // customVariable：书籍变量里的 `custom` 键（Legado 的 `putCustomVariable`）。
   // 省略 = 不动已有变量；传字符串 = 写入。有声书用它切换朗读者/音色。
   updateBookshelfInfo: (data: { sourceId: string; bookUrl: string; name: string; author?: string; coverUrl?: string; coverKey?: string; groupName?: string; alternateSources?: SearchResult[]; customVariable?: string }) => request<BookshelfItem>('/api/bookshelf/info', { method: 'PUT', body: JSON.stringify(data) }),
+  updateBookshelfFlags: (data: { sourceId: string; bookUrl: string; allowUpdate?: boolean; deleteAlert?: boolean }) => request<BookshelfItem>('/api/bookshelf/flags', { method: 'PUT', body: JSON.stringify(data) }),
+  topBookshelfBook: (sourceId: string, bookUrl: string) => request<BookshelfItem>('/api/bookshelf/top', { method: 'POST', body: JSON.stringify({ sourceId, bookUrl }) }),
+  syncRemoteBook: (sourceId: string, bookUrl: string) => request<{ status: string; chapters: number }>('/api/bookshelf/sync-remote', { method: 'POST', body: JSON.stringify({ sourceId, bookUrl }) }),
   switchBookshelfSource: (value: BookshelfSourceSwitch) => request<BookshelfItem>('/api/bookshelf/switch-source', { method: 'POST', body: JSON.stringify(value) }),
   importLocalBooks: async (files: File[]): Promise<LocalBookImportResponse> => {
     const formData = new FormData()
@@ -1062,6 +1083,12 @@ export const api = {
     request<AutoCacheSettings>('/api/auto-cache/settings', { method: 'PUT', body: JSON.stringify(patch) }),
   /** 手动跑一轮自动缓存（间隔忽略，但仍尊重各组的启用开关）。 */
   runAutoCacheNow: () => request<AutoCacheRunResult>('/api/auto-cache/run-now', { method: 'POST' }),
+  /** 文件页「调试」：整架批量缓存简介/目录/小说/漫画/有声。 */
+  bulkShelfCache: (action: BulkShelfCacheAction) =>
+    request<BulkShelfCacheResponse>('/api/bookshelf/debug-cache', { method: 'POST', body: JSON.stringify({ action }) }),
+  bulkShelfCacheStatus: () => request<BulkShelfCacheStatus>('/api/bookshelf/debug-cache/status'),
+  cancelBulkShelfCache: (action: BulkShelfCacheAction) =>
+    request<BulkShelfCacheResponse>('/api/bookshelf/debug-cache/cancel', { method: 'POST', body: JSON.stringify({ action }) }),
   /**
    * 自动导出：关闭网页 / 关闭书籍时由前端上报，服务端按开关决定是否真的写盘。
    *

@@ -127,6 +127,7 @@ internal object DatabaseSchema {
                 );
                 create table if not exists book_toc_cache (
                   source_id text not null, toc_url text not null, chapters_json text not null, updated_at integer not null,
+                  meta_version integer not null default 0,
                   primary key (source_id, toc_url)
                 );
                 -- ------------------------------------------------------------------

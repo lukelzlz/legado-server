@@ -122,6 +122,7 @@ object ConfigFile {
         cover:
           # 封面自愈巡检（等价 LEGADO_COVER_SELFHEAL）：定时给缺封面的书架书补抓
           self_heal: ${v("cover.self_heal", "true")}
+
         """.trimIndent() + "\n"
     }
 

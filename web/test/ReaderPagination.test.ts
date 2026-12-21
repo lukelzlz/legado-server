@@ -482,13 +482,8 @@ test('ReaderScroll - 等高占位：上方最多留 3 章、滚回来要能换�
   assert.deepEqual(plan.toPlaceholder, [1, 2], '超出「上方 3 章」上限的才收起')
   assert.deepEqual(planPlaceholders(modes, 6, measured, 0).toPlaceholder, [1, 2, 3, 4, 5])
   assert.deepEqual(planPlaceholders(modes, 6, measured, 5).toPlaceholder, [])
-  /*
-   * ⚠️ 没量到高度的章节也**必须收**（踩坑改过来的规则）：原先要求「只有量到实测高度的才准收」，
-   * 于是没量到的章节以「一屏高骨架」留在文档里；等它被量到真实高度（约 8500px，骨架只有约 900px）
-   * 文档会一次性变长几千像素 ⇒ 视口内容整体位移 = 用户报障的「向上划时跳动」。
-   */
-  assert.deepEqual(planPlaceholders(modes, 6, new Set()).toPlaceholder, [1, 2],
-    '没量到高度也要收起，但保留区仍按上限放行')
+  assert.deepEqual(planPlaceholders(modes, 6, new Set()).toPlaceholder, [],
+    '未实测高度的章节绝不收成占位（流起点锚定模型下上方本身不存在未测骨架）')
 
   const backModes: ScrollStreamSlot[] = [
     { index: 1, mode: 'placeholder', height: 3000 },
@@ -496,7 +491,7 @@ test('ReaderScroll - 等高占位：上方最多留 3 章、滚回来要能换�
     { index: 3, mode: 'text', height: 3000 },
   ]
   const backPlan = planPlaceholders(backModes, 1, measured)
-  assert.ok(backPlan.toText.includes(2), '滚回来时占位要换回正文')
+  assert.ok(backPlan.toText.includes(1) && backPlan.toText.includes(2), '滚回来时占位要换回正文')
   assert.deepEqual(backPlan.toPlaceholder, [], '保留区内的章节不该被收起')
 
   const heights = new Map<number, number>([[10, 8000], [20, 9000]])
@@ -529,7 +524,8 @@ test('ReaderScroll - 连续流的渲染契约与引擎滚动锚定', () => {
     '没量到高度的章节必须走正常区块（骨架），不能收成占位块')
   assert.doesNotMatch(code, /height:[\s\S]{0,200}?estimateChapterHeight/, '渲染高度不能来自估算')
   assert.match(code, /entry\.isCurrent\s*\?\s*liveScrollParagraphs\.map/)
-  assert.match(code, /minHeight: `\$\{scrollStreamMinHeight\}px`/, '文档高度只增不减')
+  assert.doesNotMatch(code, /scrollStreamMinHeight/, '不得锁死历史最大高度导致缩字号后底部留白')
+  assert.doesNotMatch(code, /MIN_GUARD_FRAMES/, '不得运行 120 帧 rAF scrollTo 循环抢夺原生惯性')
   assert.doesNotMatch(code, /data-scroll-strategy/)
   assert.doesNotMatch(code, /shiftScrollWindow/)
   assert.match(css, /\.reading-scroll-window\s*\{[^}]*overflow-anchor:\s*none/s)

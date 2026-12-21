@@ -4453,7 +4453,18 @@ function App() {
   useEffect(() => {
     const handleOnline = () => {
       void flushOfflineProgress(async (item) => {
-        await api.saveProgress(item.sourceId, item.bookUrl, item.chapterUrl, item.chapterIndex, item.scrollPosition)
+        await api.saveProgress(
+          item.sourceId,
+          item.bookUrl,
+          item.chapterUrl,
+          item.chapterIndex,
+          item.scrollPosition,
+          item.chapterTitle,
+          item.positionMs,
+          item.bookKind,
+          item.chapterPos,
+          item.updatedAt,
+        )
       })
     }
     window.addEventListener('online', handleOnline)
@@ -4628,6 +4639,7 @@ function App() {
           chapterUrl: chapters[resumeIdx]?.url || '',
           chapterIndex: resumeIdx,
           scrollPosition: item.scrollPosition ?? 0,
+          chapterPos: item.chapterPos ?? null,
           updatedAt: item.lastReadAt,
         } : undefined),
       }, jump?.index ?? resumeIdx, readerOrigin, jump?.bookmark)
@@ -4647,6 +4659,7 @@ function App() {
           chapterUrl: item.tocUrl,
           chapterIndex: resumeIdx,
           scrollPosition: item.scrollPosition ?? 0,
+          chapterPos: item.chapterPos ?? null,
           updatedAt: item.lastReadAt,
         },
         bookKind: item.bookKind,

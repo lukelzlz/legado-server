@@ -1,51 +1,80 @@
 /**
- * 连续滚动的引擎（纯函数）—— 整个项目只有这一套滚动模型。
+ * 连续滚动流引擎（纯函数状态机，零 DOM 耦合，见 PROPOSAL-040 / ADR-039）。
  *
- * ## 模型
+ * ## 核心不变量
  *
- * 一整条连续文档，**坐标以已经渲染出来的内容为准**：
+ * 1. **流起点干净锚定（Anchor-First）**：
+ *    开书或任何显式跳章（目录、底栏滑块、上下章按钮、书签、正文搜索）均把流区间重置为
+ *    `{ head: target, tail: target }` —— 目标章上方**零未加载骨架、零异步高度变化**，
+ *    首屏正文就绪后单次同步定位即可到位，彻底废除 120 帧 `rAF scrollTo` 抢锁循环。
  *
- * - 已读章节的正文就在文档里，向上滚动永远不需要重建 ⇒ 不会出现「跳回上一章开头」。
- * - 向下读到接近底部时按批追加后面的章节（只追加，不改动上方结构）。
- * - 视口上方**最多保留 [SCROLL_KEEP_ABOVE] 章正文**，出现第 4 章时把最上面那一章
- *   收成**等高占位**（高度取收起前实测值）⇒ 文档高度不变、**不需要任何滚动补偿**。
- * - 向上滚回已读章节时，占位块再**换回正文**（这就是「重新装载」）。
+ * 2. **向下无感追加（Downward Seamless Append）**：
+ *    内存中提前预取 `active + 1 .. active + 2`（以及 `head - 1` 供顶部显式前插即刻响应）；
+ *    视口接近 `tail` 底边时只向流尾追加下一章，上方几何与 `scrollY` 零变动。
  *
- * 这正是当前实现与其他方案反复出问题的地方：凡是**移除视口上方的章节**，文档高度就会变小，
- * 浏览器随即钳制滚动位置，于是出现 `segs 3→2`、`scrollHeight` 一帧坍缩几千像素、
- * 以及一次大位移的补偿。等高占位把这些都不存在化：结构变化只发生在视口之外，且高度是精确值。
+ * 3. **已读远端章节精确等高折叠（Exact-Height Placeholder）**：
+ *    **仅**对已真实渲染并实测过高度（`measured.has(index)` 且 `height > 0`）、且滚出视口上方
+ *    保留区（`keepRenderedDistance` + `SCROLL_KEEP_ABOVE`）的已读章节收为等高占位；
+ *    向下惯性滑动与向上滑回本次已读章节（`head .. active`）全程文档总高不变、零 `scrollTo`。
+ *
+ * 4. **流起点上方显式触发前插（Explicit Top Prepend）**：
+ *    向上滑到 `head` 顶部（`head > 0`）时不自动静默前插；仅当用户点击顶部「加载上一章」条、
+ *    键盘激活、或在顶部 `scrollY <= 4` 继续下拉释放（此时无活跃惯性滚动）时，才将预取好的
+ *    `head - 1` 同步挂入上方并做一次精确锚点偏移，彻底杜绝打断 iOS/macOS/Android 原生惯性。
  */
+
+export type ScrollStreamRange = {
+  head: number
+  tail: number
+}
 
 export type ScrollStreamSlot = {
   index: number
-  /** `text` = 已渲染正文；`placeholder` = 等高占位（收起了正文）。 */
+  /** `text` = 已渲染正文；`placeholder` = 精确等高占位（收起了已读正文）。 */
   mode: 'text' | 'placeholder'
-  /** 收起正文时的实测高度（px）；`text` 模式下无意义。 */
+  /** 收起正文前实测的精确像素高度（px）；未测章节为 0。 */
   height: number
 }
 
 export type ScrollVirtualizePlan = {
-  /** 需要收成占位的章节下标（都在视口上方足够远处）。 */
+  /** 需要收成等高占位的已读章节下标（均在视口上方保留区之外，且已有精确测量高度）。 */
   toPlaceholder: number[]
-  /** 需要把占位换回正文的章节下标（向上滚回来时命中，即「重新装载」）。 */
+  /** 需要从占位还原回正文的章节下标（读者向上滑回本次已读章节时命中）。 */
   toText: number[]
 }
 
+/** 视口上方保留区之外最多额外保留多少章已渲染正文。 */
+export const SCROLL_KEEP_ABOVE = 3
+
+/** 当前章向下预取正文的领先章数。 */
+export const SCROLL_NEIGHBOUR_BUFFER = 2
+
+/** 每次向下扩展流尾的步长（单章或小批推进，绝不铺设大段空骨架）。 */
+export const SCROLL_APPEND_BATCH = 1
+
+/** 触屏在流顶部继续下拉触发「加载上一章」的最小垂直位移（px）。 */
+export const TOP_PULL_PREPEND_THRESHOLD_PX = 56
+
 /**
- * 视口上方「必须始终保持渲染」的像素距离。
- *
- * 取「两屏」而不是「一屏」：WebKit 的惯性滑动一帧可以位移几百像素，
- * 用一屏的话可能刚好在手指还在滑的时候跨过边界，于是视口里出现占位。
+ * 开书或显式跳章时的初始流区间：严格锚定在目标章节单章起点。
+ */
+export function initAnchorStream(targetIndex: number, totalChapters: number): ScrollStreamRange {
+  if (!Number.isFinite(totalChapters) || totalChapters <= 0) {
+    return { head: 0, tail: -1 }
+  }
+  const clamped = Math.max(0, Math.min(totalChapters - 1, Math.floor(Number.isFinite(targetIndex) ? targetIndex : 0)))
+  return { head: clamped, tail: clamped }
+}
+
+/**
+ * 视口上方必须始终保持正文渲染的安全像素距离（取两屏高度且不少于 1200px，覆盖高速惯性单帧位移）。
  */
 export function keepRenderedDistance(viewportHeight: number): number {
   return Math.max(1200, viewportHeight * 2)
 }
 
 /**
- * 计算「视口上方第一个必须保持渲染的章节下标」。
- *
- * 这是收占位的**硬下界**：所有 `index >= 该值` 的章节都不许收起。
- * 向上滚动时这个值单调不增，因此已读区间不会被重新收掉。
+ * 计算视口上方第一个必须保持正文渲染的章节下标（收占位的硬下界）。
  */
 export function computeFirstRenderedIndex(
   slots: Array<{ index: number; top: number; height: number }>,
@@ -54,7 +83,6 @@ export function computeFirstRenderedIndex(
   let first = Number.POSITIVE_INFINITY
   for (const slot of slots) {
     if (!Number.isFinite(slot.top) || !Number.isFinite(slot.height)) continue
-    // slot.top 是相对视口的坐标：`top + height` 是这一段的底边
     const bottom = slot.top + slot.height
     if (bottom >= -keepDistance) first = Math.min(first, slot.index)
   }
@@ -62,19 +90,7 @@ export function computeFirstRenderedIndex(
 }
 
 /**
- * 当前章之上最多保留多少章**渲染着的正文**（用户定调：三章；出现第 4 章就卸掉最上面那章）。
- */
-export const SCROLL_KEEP_ABOVE = 3
-
-/**
- * 未测章节的高度估算：用**最近的已测邻居**的高度，而不是「一屏高」。
- *
- * ⚠️ 这条是本项目最贵的一个坑（用户报障：「向上划看上面的章节时总会跳动，本该在上一章末尾，
- * 直接跳到上一章开头」）。原先未测章节在 DOM 里只撑「100vh」，而真实章节约 8500px：
- * 滚动过程中它们被量到真实高度后，文档一次性变长数千像素/章 ⇒ 视口内容整体位移，
- * 观感就是「跳回上一章开头」。
- * 同一本书的章节长度通常接近，用邻居实测值估算可以把误差压到很小，
- * 再配合「先估算、量到真实值后**同帧**补差」的收尾，位移就看不出来了。
+ * 邻居估算高度辅助（仅用于诊断或测试兼容，渲染层严禁将未测章节折叠为估算高度占位）。
  */
 export function estimateChapterHeight(
   index: number,
@@ -90,18 +106,10 @@ export function estimateChapterHeight(
 }
 
 /**
- * 计算本帧要收起 / 换回正文的章节。
+ * 计算本帧需要折叠为等高占位 / 还原回正文的章节。
  *
- * 规则（用户定调）：**当前章之上最多保留 [SCROLL_KEEP_ABOVE] 章正文**；
- * 再往上就把最上面那一章收成**精确等高占位**；向上滚回来时占位再换回正文。
- *
- * 为什么收起也不会跳：占位块的高度就是收起前实测的像素高度 ⇒ 文档高度**一点没变**、
- * 被收章节的空间仍然被占住 ⇒ 不需要任何滚动补偿。
- *
- * `measured` 是**已经量到实测高度**的章节集合。
- * 量到高度的章节按**真实高度**收起（精确）；量不到的（例如向上补齐、从未渲染过的那几章）
- * 用 [estimateChapterHeight] 估算，避免它们以「一屏高」的骨架形态撑在文档里 ——
- * 那会让滚动几何随着测量推进而持续变化（就是「向上划时跳动」的根因）。
+ * 关键守卫：**只有 `measured.has(slot.index)` 且 `slot.height > 0` 的已测章节才允许折叠为占位**。
+ * 未量过真实高度的章节绝不收成占位，确保文档总高度在折叠/还原瞬间 100% 恒定（0px 误差）。
  */
 export function planPlaceholders(
   slots: ScrollStreamSlot[],
@@ -111,48 +119,38 @@ export function planPlaceholders(
 ): ScrollVirtualizePlan {
   const toPlaceholder: number[] = []
   const toText: number[] = []
-  // 按章节顺序走一遍：视口上方**只放行最近 keepAbove 章**，更上面的全部收成占位。
+
   const above = slots
     .filter(slot => Number.isFinite(slot.index) && slot.index < firstRenderedIndex)
     .sort((a, b) => a.index - b.index)
-  // ⚠️ 不能写成 `above.slice(-keepAbove)`：keepAbove=0 时 `slice(-0)` 等价于 `slice(0)` = **保留全部**，
-  // 语义正好反过来（实测：上限 0 时一个都没收起）。
+
   const allowed = new Set(
     keepAbove <= 0 ? [] : above.slice(Math.max(0, above.length - keepAbove)).map(slot => slot.index),
   )
+
   for (const slot of slots) {
     if (!Number.isFinite(slot.index)) continue
-    if (slot.index >= firstRenderedIndex) {
-      // 进入保留区 ⇒ 占位换回正文（重新装载）
-      if (slot.mode === 'placeholder') toText.push(slot.index)
+    if (slot.index >= firstRenderedIndex || allowed.has(slot.index)) {
+      if (slot.mode === 'placeholder') {
+        toText.push(slot.index)
+      }
       continue
     }
-    if (allowed.has(slot.index)) {
-      if (slot.mode === 'placeholder' && measured.has(slot.index)) toText.push(slot.index)
-      continue
+    if (slot.mode === 'text' && measured.has(slot.index) && slot.height > 0) {
+      toPlaceholder.push(slot.index)
     }
-    // 超出保留上限 ⇒ 收成等高占位（量到过高度用真实值；没有真实值也必须收，
-    // 否则它以一屏高的骨架留在文档里、后续测量会持续改变滚动几何）
-    if (slot.mode === 'text') toPlaceholder.push(slot.index)
   }
   return { toPlaceholder, toText }
 }
 
-/** 向下追加一批章节的下标区间（闭区间）。 */
-export const SCROLL_APPEND_BATCH = 12
-
 /**
- * 当前章前后各预载多少章（用户定调：**上下各 2 章**）。
- *
- * 目的：正文章节**跨越章界之前就已经在手里**，而不是「读到章界那一刻才开始加载」——
- * 后者的表现就是跨章时出现空白/骨架帧，紧接着内容到位、文档位移，观感即是「跳」。
+ * 以 `live` 为中心的前后预取区间（保留既有纯函数契约供缓冲计算使用）。
  */
-export const SCROLL_NEIGHBOUR_BUFFER = 2
-
-/**
- * 缓冲区间：以 `live` 为中心，上下各 [SCROLL_NEIGHBOUR_BUFFER] 章（越界自动钳制）。
- */
-export function bufferLoadRange(live: number, totalChapters: number, buffer = SCROLL_NEIGHBOUR_BUFFER): { from: number; to: number } | null {
+export function bufferLoadRange(
+  live: number,
+  totalChapters: number,
+  buffer = SCROLL_NEIGHBOUR_BUFFER,
+): { from: number; to: number } | null {
   if (totalChapters <= 0) return null
   const center = Math.max(0, Math.min(totalChapters - 1, live))
   return {
@@ -161,76 +159,180 @@ export function bufferLoadRange(live: number, totalChapters: number, buffer = SC
   }
 }
 
-export function nextAppendRange(loadedTail: number, totalChapters: number, batch = SCROLL_APPEND_BATCH): { from: number; to: number } | null {
-  if (totalChapters <= 0) return null
+/**
+ * 按优先级生成后台内存预取队列：
+ *   1. 当前可视章 `activeIndex`
+ *   2. 下方紧邻章节 `activeIndex + 1 .. activeIndex + ahead`（保障向下无缝连滚）
+ *   3. 流尾下一章 `tail + 1`（当读者已接近流尾时提前备妥）
+ *   4. 流首上一章 `head - 1`（保障读者滑回顶部点「加载上一章」时 0 网络等待同帧展开）
+ */
+export function buildPrefetchQueue(
+  activeIndex: number,
+  stream: ScrollStreamRange,
+  totalChapters: number,
+  ahead = SCROLL_NEIGHBOUR_BUFFER,
+): number[] {
+  if (totalChapters <= 0 || stream.tail < stream.head) return []
+  const queue: number[] = []
+  const push = (idx: number) => {
+    if (idx >= 0 && idx < totalChapters && !queue.includes(idx)) {
+      queue.push(idx)
+    }
+  }
+  push(activeIndex)
+  for (let offset = 1; offset <= ahead; offset++) {
+    push(activeIndex + offset)
+  }
+  if (stream.tail - activeIndex <= ahead) {
+    push(stream.tail + 1)
+  }
+  if (stream.head > 0) {
+    push(stream.head - 1)
+  }
+  return queue
+}
+
+/**
+ * 向下追加下一段章节的区间（闭区间）。
+ */
+export function nextAppendRange(
+  loadedTail: number,
+  totalChapters: number,
+  batch = SCROLL_APPEND_BATCH,
+): { from: number; to: number } | null {
+  if (totalChapters <= 0 || loadedTail < 0) return null
   const last = Math.min(totalChapters - 1, loadedTail)
   if (last >= totalChapters - 1) return null
   const from = last + 1
-  const to = Math.min(totalChapters - 1, from + batch - 1)
+  const to = Math.min(totalChapters - 1, from + Math.max(1, batch) - 1)
   return { from, to }
 }
 
 /**
- * 按批追加时**多缓冲这么多章**（用户定调「上下各 2 章」）。
+ * 判断流尾底边是否已进入需要向下追加下一章的预看窗口。
  *
- * 实际的「读到哪里才开始加载下一批」由背压信号决定（还有两屏 + 预看距离），
- * 这里只是保证每次批量加载都往前多带几章 ⇒ 跨章界时正文已经躺在手里。
+ * `tailBottomViewportY` 是当前 `tail` 章节底边相对视口顶部的坐标（`rect.bottom`）。
  */
-export const SCROLL_BATCH_LOOKAHEAD = SCROLL_NEIGHBOUR_BUFFER
-
-/**
- * 向前（上方）补齐一批章节：当视口顶部离「已渲染流的最顶部」只剩不到这么多像素时触发。
- *
- * 向上滚动的语义是「回到已经读过的地方」，那些章节此前已渲染过、只是被收成了占位；
- * 把它们换回正文由 [planPlaceholders] 负责。这里只负责**更上方、从未渲染过**的章节
- * （例如从目录直接跳到第 300 章，上方 0~299 章从未加载）。
- */
-export function prependDistanceTrigger(viewportHeight: number): number {
-  return Math.max(600, viewportHeight)
-}
-
-export function previousPrependRange(loadedHead: number, batch = SCROLL_APPEND_BATCH): { from: number; to: number } | null {
-  if (loadedHead <= 0) return null
-  const to = loadedHead - 1
-  const from = Math.max(0, to - batch + 1)
-  return { from, to }
+export function shouldAppendDownstream(
+  tailBottomViewportY: number,
+  viewportHeight: number,
+  lookaheadScreens = 2.5,
+): boolean {
+  if (!Number.isFinite(tailBottomViewportY) || !Number.isFinite(viewportHeight)) return false
+  const threshold = viewportHeight + Math.max(1600, viewportHeight * lookaheadScreens)
+  return tailBottomViewportY <= threshold
 }
 
 /**
- * 前插章节后的滚动修正量。
- *
- * 在视口**上方**插入 `insertedHeight` 像素的内容后，文档整体下移，
- * 当前视口指向的内容会往上跑 ⇒ 必须把 `scrollY` 加上同样的量，视觉位置才不动。
- *
- * 上插不会让文档变短，因此**永远不会触发浏览器的滚动位置钳制**，
- * 一次同帧 `scrollTo` 就足够，不需要任何重试或残差补偿。
+ * 判定触屏在流顶部（`scrollY <= 4`）的下拉手势是否满足显式「加载上一章」条件。
  */
-export function prependScrollFix(insertedHeight: number): number {
-  return Math.max(0, insertedHeight)
+export function isTopPullPrependGesture(
+  startScrollY: number,
+  deltaY: number,
+  deltaX: number,
+  thresholdPx = TOP_PULL_PREPEND_THRESHOLD_PX,
+): boolean {
+  if (!Number.isFinite(startScrollY) || startScrollY > 4) return false
+  if (!Number.isFinite(deltaY) || deltaY < thresholdPx) return false
+  const absX = Number.isFinite(deltaX) ? Math.abs(deltaX) : 0
+  return deltaY > absX * 1.4
 }
 
-/** 视口顶部落在哪一章上（判定「当前章」）。 */
+/**
+ * 显式前插 `head - 1` 章后的单帧精确滚动落点计算。
+ *
+ * 当用户在 `head` 章顶部点击/下拉释放加载上一章后：
+ * - `anchorTopBefore` / `anchorTopAfter` 是原 `head` 章区块在插入前后的视口 `rect.top`；
+ * - 若只做纯锚定（`currentScrollY + delta`），原 `head` 章标题仍贴在屏幕最顶端，用户看不到刚加载出来的上一章结尾；
+ * - 因此向上适度露出 `revealRatio`（默认约 42% 屏高，上限 380px）的上一章末尾正文，
+ *   让「上一章结尾段落 + 章节分隔线 + 当前章开头」同屏呈现，上下文一目了然且零突兀跳变。
+ */
+export function computeExplicitPrependScrollY({
+  currentScrollY,
+  anchorTopBefore,
+  anchorTopAfter,
+  viewportHeight,
+  revealRatio = 0.42,
+}: {
+  currentScrollY: number
+  anchorTopBefore: number
+  anchorTopAfter: number
+  viewportHeight: number
+  revealRatio?: number
+}): number {
+  const delta = anchorTopAfter - anchorTopBefore
+  if (!Number.isFinite(delta) || delta <= 0) return Math.max(0, currentScrollY)
+  const preservedY = currentScrollY + delta
+  const revealPx = Math.max(0, Math.min(380, Math.round(Math.max(0, viewportHeight) * revealRatio)))
+  return Math.max(0, Math.round(preservedY - revealPx))
+}
+
+/**
+ * 当排版参数（字号、行距、版心宽度、横竖屏旋转等）变化时，上方已折叠占位的旧像素高度全部失效。
+ *
+ * 裁剪策略：将 `head` 收敛到当前 `activeIndex` 附近仍在 DOM 中真实渲染着正文的连续区间起点，
+ * 直接丢弃上方已折叠的过期占位块（读者若想再往上翻，顶部「加载上一章」条天然接管）。
+ * 这样既避免一次性展开几十章造成主线程冻结，又彻底消除过期占位高度带来的滚动漂移与底部死空白。
+ */
+export function trimStreamOnReflow(
+  stream: ScrollStreamRange,
+  activeIndex: number,
+  placeholders: ReadonlySet<number>,
+  loadedTextIndices: ReadonlySet<number>,
+): ScrollStreamRange {
+  if (stream.tail < stream.head) return stream
+  const safeActive = Math.max(stream.head, Math.min(stream.tail, activeIndex))
+  let nextHead = safeActive
+  while (
+    nextHead > stream.head &&
+    !placeholders.has(nextHead - 1) &&
+    loadedTextIndices.has(nextHead - 1)
+  ) {
+    nextHead -= 1
+  }
+  let nextTail = safeActive
+  while (
+    nextTail < stream.tail &&
+    !placeholders.has(nextTail + 1) &&
+    loadedTextIndices.has(nextTail + 1)
+  ) {
+    nextTail += 1
+  }
+  return { head: nextHead, tail: nextTail }
+}
+
+/**
+ * 视口阅读基准线落在哪一章上（判定「当前章」）。
+ *
+ * - 常规情况：取最后一个 `top <= viewportTopThreshold` 的章节；
+ * - 顶部边界（所有已渲染章节的 `top` 都在阈值下方，例如刚到流顶含顶部内边距）：回退取流里最靠前的那一章，
+ *   确保当前章判定永不悬空。
+ */
 export function chapterIndexAtViewportTop(
   slots: Array<{ index: number; top: number }>,
   viewportTopThreshold = 0,
 ): number | null {
   let found: number | null = null
   let foundTop = Number.NEGATIVE_INFINITY
+  let earliestIndex: number | null = null
+  let earliestTop = Number.POSITIVE_INFINITY
+
   for (const slot of slots) {
-    if (!Number.isFinite(slot.top)) continue
+    if (!Number.isFinite(slot.top) || !Number.isFinite(slot.index)) continue
+    if (slot.top < earliestTop) {
+      earliestTop = slot.top
+      earliestIndex = slot.index
+    }
     if (slot.top <= viewportTopThreshold && slot.top > foundTop) {
       foundTop = slot.top
       found = slot.index
     }
   }
-  return found
+  return found ?? earliestIndex
 }
 
 /**
- * 章节区块的 React key。
- *
- * ⚠️ 必须是**只由章节下标决定**的稳定值：同一章在「正文态 ⇄ 等高占位态」之间切换时
- * 若 key 变了，React 会重建 DOM 节点 ⇒ 高度归零 ⇒ 滚动位置跳动。
+ * 章节区块的稳定 React key（仅由章节下标决定，避免切换状态时重建节点）。
  */
 export function scrollSectionKey(index: number): string {
   return `chapter-${index}`

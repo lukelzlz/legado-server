@@ -48,3 +48,34 @@ export function readReaderSnapshot(raw: string | null): ReaderSnapshot | null {
     return null
   }
 }
+
+/**
+ * 安全写入阅读器开书快照到 `sessionStorage`（不持久化一次性的 `bookmark` 跳转入参）。
+ */
+export function writeReaderSnapshot(snapshot: { book: OpenBook; index: number }): void {
+  if (typeof sessionStorage === 'undefined') return
+  if (!isRestorableReaderSnapshot(snapshot)) return
+  try {
+    sessionStorage.setItem(READER_STORAGE_KEY, JSON.stringify({ book: snapshot.book, index: snapshot.index }))
+  } catch {
+    // Safari 隐私模式或配额超限时静默忽略，不阻断阅读
+  }
+}
+
+/**
+ * 连续滚动或翻页过程中实时同步更新 `sessionStorage` 快照中的章节与精确进度，
+ * 确保任意时刻触发 F5 / 下拉刷新均能精确恢复到刷新前那一行，而不会回退到首次开书章节。
+ */
+export function updateReaderSnapshotProgress(
+  book: OpenBook,
+  progress: NonNullable<OpenBook['progress']>,
+): void {
+  const nextBook: OpenBook = {
+    ...book,
+    progress,
+  }
+  writeReaderSnapshot({
+    book: nextBook,
+    index: progress.chapterIndex,
+  })
+}

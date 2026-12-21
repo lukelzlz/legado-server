@@ -220,9 +220,11 @@ fun Route.apiRoutes(
                 chapterIndex = saved.chapterIndex,
                 chapterTitle = title,
                 // 有声书：把我们负责的毫秒位置镜像成 `durChapterPos`（同语义直传）；
-                // 其它类型为 null ⇒ 沿用文件里手机端写的值（我们无权改写字符偏移量）
+                // 小说/本地文本：若前端携带了精确字符偏移 `chapterPos`，同样镜像写入 `durChapterPos`；
+                // 未携带时均置 null ⇒ 沿用文件里手机端原有的值。
                 positionMs = saved.positionMs,
                 bookKind = kind,
+                chapterPosOverride = if (kind != "audio" && kind != "comic") saved.chapterPos else null,
             )
         }
     }
@@ -2891,7 +2893,7 @@ fun Route.apiRoutes(
             val progress = call.receive<ReadingProgress>()
             // 有声书走 `position_ms`（毫秒），**因此这里刻意不动既有的 0..1 校验**
             // ——`scrollPosition` 仍然是比例语义，毫秒绝不塞进它（G2 §8 的裁决）。
-            if (progress.sourceId.isBlank() || progress.bookUrl.isBlank() || progress.chapterUrl.isBlank() || progress.chapterIndex < 0 || !progress.scrollPosition.isFinite() || progress.scrollPosition !in 0.0..1.0 || (progress.positionMs != null && progress.positionMs < 0)) { call.respond(HttpStatusCode.BadRequest, ApiError("invalid_progress", "阅读进度无效")); return@put }
+            if (progress.sourceId.isBlank() || progress.bookUrl.isBlank() || progress.chapterUrl.isBlank() || progress.chapterIndex < 0 || !progress.scrollPosition.isFinite() || progress.scrollPosition !in 0.0..1.0 || (progress.positionMs != null && progress.positionMs < 0) || (progress.chapterPos != null && progress.chapterPos < 0)) { call.respond(HttpStatusCode.BadRequest, ApiError("invalid_progress", "阅读进度无效")); return@put }
             val saved = database.saveProgress(progress)
             // 顺带把进度镜像到手机端的 bookProgress 文件（失败静默，绝不影响阅读保存）
             syncProgressToFile(saved, progress.chapterTitle)
@@ -2990,8 +2992,9 @@ fun Route.apiRoutes(
                         bookUrl = request.bookUrl,
                         chapterUrl = aligned.url,
                         chapterIndex = fileIndex,
-                        scrollPosition = dbProgress?.scrollPosition ?: 0.0,
+                        scrollPosition = if (fileIndex == dbProgress?.chapterIndex) (dbProgress.scrollPosition) else 0.0,
                         positionMs = if (kind == "audio") fileProgress.chapterPos.toLong().takeIf { it > 0 } ?: dbProgress?.positionMs else null,
+                        chapterPos = if (kind != "audio" && kind != "comic") fileProgress.chapterPos.takeIf { it >= 0 } else null,
                         chapterTitle = aligned.title,
                         bookKind = kind,
                     )

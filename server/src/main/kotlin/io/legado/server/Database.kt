@@ -158,6 +158,7 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
         migrateBookContentCache(db)
         migrateMangaImageCache(db)
         migrateCacheFilePaths(db)
+        migrateBookTocCache(db)
         healLocalBookCacheStatus(db)
         // 「目录搜索」的存量回填（新增能力，老库的 book_toc_cache 里已经有几千本的目录）：
         // 限量 50 本/次、幂等、失败静默 —— 启动路径绝不能因为一本书的坏 JSON 起不来。
@@ -1710,8 +1711,57 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             }
         }
     }
-    fun listBookshelf(): List<BookshelfItem> = connect { db -> db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url order by s.last_read_at desc""").use { query -> query.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.toShelf()) } } } }
-    fun getShelfBookByUrl(bookUrl: String): BookshelfItem? = connect { db -> db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url where s.book_url=?""").use { it.setString(1, bookUrl); it.executeQuery().use { rs -> if (rs.next()) rs.toShelf() else null } } }
+    fun listBookshelf(): List<BookshelfItem> = connect { db -> db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url order by s.last_read_at desc""").use { query -> query.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.toShelf()) } } } }
+    fun getShelfBookByUrl(bookUrl: String): BookshelfItem? = connect { db -> db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url where s.book_url=?""").use { it.setString(1, bookUrl); it.executeQuery().use { rs -> if (rs.next()) rs.toShelf() else null } } }
+    fun setBookshelfFlags(sourceId: String, bookUrl: String, allowUpdate: Boolean?, deleteAlert: Boolean?): BookshelfItem? = write { db ->
+        val sets = mutableListOf<String>()
+        val values = mutableListOf<Any>()
+        allowUpdate?.let { sets.add("allow_update=?"); values.add(if (it) 1 else 0) }
+        deleteAlert?.let { sets.add("delete_alert=?"); values.add(if (it) 1 else 0) }
+        if (sets.isNotEmpty()) {
+            db.prepareStatement("update book_shelf set " + sets.joinToString(",") + " where source_id=? and book_url=?").use { stmt ->
+                values.forEachIndexed { index, value ->
+                    when (value) {
+                        is Int -> stmt.setInt(index + 1, value)
+                        is Boolean -> stmt.setInt(index + 1, if (value) 1 else 0)
+                    }
+                }
+                stmt.setString(values.size + 1, sourceId)
+                stmt.setString(values.size + 2, bookUrl)
+                stmt.executeUpdate()
+            }
+        }
+        getBookshelf(db, sourceId, bookUrl)
+    }
+
+    /** 置顶：只把 last_read_at 提到最前（打开别的书后会被自然挤到后面）。 */
+    fun topBookshelf(sourceId: String, bookUrl: String): BookshelfItem? = write { db ->
+        db.prepareStatement("update book_shelf set last_read_at = max(?, (select coalesce(max(last_read_at), 0) + 1 from book_shelf)) where source_id=? and book_url=?").use { stmt ->
+            stmt.setLong(1, System.currentTimeMillis())
+            stmt.setString(2, sourceId)
+            stmt.setString(3, bookUrl)
+            stmt.executeUpdate()
+        }
+        getBookshelf(db, sourceId, bookUrl)
+    }
+
+    fun setShelfRemotePath(sourceId: String, bookUrl: String, remotePath: String?): Boolean = write { db ->
+        db.prepareStatement("update book_shelf set remote_path=? where source_id=? and book_url=?").use { stmt ->
+            stmt.setString(1, remotePath)
+            stmt.setString(2, sourceId)
+            stmt.setString(3, bookUrl)
+            stmt.executeUpdate() > 0
+        }
+    }
+
+    fun getShelfRemotePath(sourceId: String, bookUrl: String): String? = connect { db ->
+        db.prepareStatement("select remote_path from book_shelf where source_id=? and book_url=?").use { stmt ->
+            stmt.setString(1, sourceId)
+            stmt.setString(2, bookUrl)
+            stmt.executeQuery().use { rs -> if (rs.next()) rs.getString(1)?.trim()?.takeIf { it.isNotEmpty() } else null }
+        }
+    }
+
     fun setBookshelfCompleted(sourceId: String, bookUrl: String, completed: Boolean): BookshelfItem? = write { db ->
         db.prepareStatement("update book_shelf set completed=? where source_id=? and book_url=?").use {
             it.setInt(1, if (completed) 1 else 0); it.setString(2, sourceId); it.setString(3, bookUrl); it.executeUpdate()
@@ -2275,6 +2325,15 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
     }
     fun coverContentType(key: String): String? = connect { db -> db.prepareStatement("select content_type from cover_cache where cache_key=?").use { it.setString(1, key); it.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else null } } }
 
+    /** 目录缓存的元数据版本：0 = 旧版（只存 index/title/url），1 = 已带 tag/wordCount。 */
+    fun getTocCacheMetaVersion(sourceId: String, tocUrl: String): Int = connect { db ->
+        db.prepareStatement("select meta_version from book_toc_cache where source_id = ? and toc_url = ?").use { stmt ->
+            stmt.setString(1, sourceId)
+            stmt.setString(2, tocUrl)
+            stmt.executeQuery().use { rs -> if (rs.next()) rs.getInt(1) else 0 }
+        }
+    }
+
     fun getTocCache(sourceId: String, tocUrl: String): List<Chapter>? = connect { db ->
         db.prepareStatement("select chapters_json from book_toc_cache where source_id = ? and toc_url = ?").use { stmt ->
             stmt.setString(1, sourceId)
@@ -2314,10 +2373,10 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
 
     fun saveTocCache(sourceId: String, tocUrl: String, chapters: List<Chapter>) = write { db ->
         db.prepareStatement("""
-            insert into book_toc_cache(source_id, toc_url, chapters_json, updated_at)
-            values(?, ?, ?, ?)
+            insert into book_toc_cache(source_id, toc_url, chapters_json, updated_at, meta_version)
+            values(?, ?, ?, ?, 2)
             on conflict(source_id, toc_url) do update set
-                chapters_json = excluded.chapters_json, updated_at = excluded.updated_at
+                chapters_json = excluded.chapters_json, updated_at = excluded.updated_at, meta_version = excluded.meta_version
         """.trimIndent()).use { stmt ->
             stmt.setString(1, sourceId)
             stmt.setString(2, tocUrl)
@@ -2837,10 +2896,10 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             )
         }
         db.prepareStatement("""
-            insert into book_toc_cache(source_id, toc_url, chapters_json, updated_at)
-            values(?, ?, ?, ?)
+            insert into book_toc_cache(source_id, toc_url, chapters_json, updated_at, meta_version)
+            values(?, ?, ?, ?, 2)
             on conflict(source_id, toc_url) do update set
-                chapters_json = excluded.chapters_json, updated_at = excluded.updated_at
+                chapters_json = excluded.chapters_json, updated_at = excluded.updated_at, meta_version = excluded.meta_version
         """.trimIndent()).use { stmt ->
             stmt.setString(1, sourceId)
             stmt.setString(2, tocUrl)
@@ -2849,10 +2908,10 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             stmt.executeUpdate()
         }
         db.prepareStatement("""
-            insert into book_toc_cache(source_id, toc_url, chapters_json, updated_at)
-            values(?, ?, ?, ?)
+            insert into book_toc_cache(source_id, toc_url, chapters_json, updated_at, meta_version)
+            values(?, ?, ?, ?, 2)
             on conflict(source_id, toc_url) do update set
-                chapters_json = excluded.chapters_json, updated_at = excluded.updated_at
+                chapters_json = excluded.chapters_json, updated_at = excluded.updated_at, meta_version = excluded.meta_version
         """.trimIndent()).use { stmt ->
             stmt.setString(1, sourceId)
             stmt.setString(2, bookUrl)
@@ -4448,6 +4507,8 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             positionMs = runCatching { (getObject(20) as? Number)?.toLong() }.getOrNull(),
             intro = runCatching { getString(21) }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() },
             variable = runCatching { getString(19) }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() },
+            allowUpdate = runCatching { getInt(22) != 0 }.getOrDefault(true),
+            deleteAlert = runCatching { getInt(23) != 0 }.getOrDefault(true),
         )
     }
 
@@ -4799,7 +4860,7 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
         }
     }
 
-    private fun getBookshelf(db: Connection, sourceId: String, bookUrl: String): BookshelfItem? = db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url where s.source_id=? and s.book_url=?""").use { it.setString(1, sourceId); it.setString(2, bookUrl); it.executeQuery().use { rs -> if (rs.next()) rs.toShelf() else null } }
+    private fun getBookshelf(db: Connection, sourceId: String, bookUrl: String): BookshelfItem? = db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url where s.source_id=? and s.book_url=?""").use { it.setString(1, sourceId); it.setString(2, bookUrl); it.executeQuery().use { rs -> if (rs.next()) rs.toShelf() else null } }
 
     /**
      * 判断 `coverUrl` 是否为本服务自己的封面接口地址（自引用）。
@@ -4853,6 +4914,9 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
         if ("variable" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column variable text") }
         // 简介：只缓存「已加入书架」的书（用户 2026-12-13 指定列名 details）
         if ("details" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column details text") }
+        if ("allow_update" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column allow_update integer not null default 1") }
+        if ("delete_alert" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column delete_alert integer not null default 1") }
+        if ("remote_path" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column remote_path text") }
         backfillBookKind(db)
     }
 
@@ -4943,6 +5007,19 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             it.executeUpdate("update source set has_login = 1 where (payload like '%\"loginUi\"%' or payload like '%\"loginUrl\"%' or payload like '%\"loginCheckJs\"%') and (has_login is null or has_login = 0)")
         }
     }
+    /** 目录缓存元数据版本迁移（幂等）：老缓存 meta_version=0，/books/chapters 会按需重抓一次。 */
+    private fun migrateBookTocCache(db: Connection) {
+        val columns = db.createStatement().use { statement ->
+            statement.executeQuery("pragma table_info(book_toc_cache)").use { rs ->
+                buildSet { while (rs.next()) add(rs.getString("name")) }
+            }
+        }
+        if (columns.isEmpty()) return
+        if ("meta_version" !in columns) {
+            db.createStatement().use { it.executeUpdate("alter table book_toc_cache add column meta_version integer not null default 0") }
+        }
+    }
+
     private fun migrateBookContentCache(db: Connection) {
         val columns = db.createStatement().use { statement ->
             statement.executeQuery("pragma table_info(book_content_cache)").use { rs ->

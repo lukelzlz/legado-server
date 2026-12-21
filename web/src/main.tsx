@@ -72,10 +72,12 @@ function resolveShelfCover(item: { coverKey?: string; coverUrl?: string }): stri
 // 「本地导入书」的判定（`loc_book` / `local://`）统一走 `./localBook` 的 `isLocalBook`：
 // 与服务端 `BookKind.isLocalRef` 同源，角标、书籍管理弹窗、阅读器目录抽屉三处共用同一判据。
 
-type Page = 'sources' | 'subscriptions' | 'library' | 'shelf' | 'reader' | 'rules' | 'webdav' | 'explore' | 'bookmarks'
+type Page = 'sources' | 'subscriptions' | 'library' | 'shelf' | 'detail' | 'reader' | 'rules' | 'webdav' | 'explore' | 'bookmarks'
+/** 书籍详情页(#detail)当前选中的书（sourceId + bookUrl），刷新/直接打开时用来恢复。 */
+const DETAIL_TARGET_KEY = 'legado-shelf-detail-target-v1'
 /** 从「书签」页跳进阅读器时要落到的位置（章序号 + 章内字符偏移；章名用于换源后重新定位）。 */
 type BookmarkJumpTarget = { chapterIndex: number; chapterPos: number; chapterName?: string | null }
-const pageFromHash = (): Page => location.hash === '#sources' ? 'sources' : location.hash === '#subscriptions' ? 'subscriptions' : location.hash === '#rules' ? 'rules' : location.hash === '#webdav' ? 'webdav' : location.hash === '#shelf' ? 'shelf' : location.hash === '#reader' ? 'reader' : location.hash === '#explore' ? 'explore' : location.hash === '#bookmarks' ? 'bookmarks' : 'library'
+const pageFromHash = (): Page => location.hash === '#sources' ? 'sources' : location.hash === '#subscriptions' ? 'subscriptions' : location.hash === '#rules' ? 'rules' : location.hash === '#webdav' ? 'webdav' : location.hash === '#shelf' ? 'shelf' : location.hash.startsWith('#detail') ? 'detail' : location.hash === '#reader' ? 'reader' : location.hash === '#explore' ? 'explore' : location.hash === '#bookmarks' ? 'bookmarks' : 'library'
 
 function SourceChoiceList({
   choices,
@@ -349,6 +351,7 @@ function BookDetailModal({
           tocUrl: book.details.tocUrl,
           coverUrl: fallbackCover || undefined,
           alternateSources: choices.map(c => c.result).filter(s => s.sourceId !== book.details.sourceId || s.bookUrl !== book.bookUrl),
+          intro: book.details.intro,
         })
         setInShelf(true)
         toast.success(t('shelf.addedToShelfToast', { name: book.details.name, defaultValue: `《${book.details.name}》已加入书架` }))
@@ -1903,13 +1906,6 @@ function BookIntroModal({ item, onClose, onIntroUpdated }: { item: BookshelfItem
     return () => { active = false }
   }, [item.sourceId, item.bookUrl])
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [onClose])
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -1951,10 +1947,232 @@ function BookIntroModal({ item, onClose, onIntroUpdated }: { item: BookshelfItem
   )
 }
 
+/** 详情页「已在书架」再次点击 = 移出书架，先弹这个二次确认（禁用 ESC，只能按钮/点遮罩关闭）。 */
+function RemoveBookConfirmModal({
+  itemName,
+  theme,
+  onClose,
+  onConfirm,
+}: {
+  itemName: string
+  theme: ReaderTheme
+  onClose: () => void
+  onConfirm: () => void
+}) {
+  const { t } = useTranslation()
+  return createPortal(
+    <div className={`modal-backdrop top-layer-modal-backdrop theme-${theme}`} onClick={onClose}>
+      <div
+        className="book-remove-confirm-dialog"
+        onClick={event => event.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('shelf.removeFromShelf', '移出书架')}
+      >
+        <header className="book-remove-confirm-header">
+          <h3>{t('shelf.removeFromShelf', '移出书架')}</h3>
+        </header>
+        <p className="book-remove-confirm-message">
+          {t('shelf.removeFromShelfConfirmDetailed', '移出“{{name}}”将清除书架、阅读进度和缓存封面，确定继续吗？', { name: itemName })}
+        </p>
+        <footer className="book-remove-confirm-actions">
+          <button type="button" className="subtle-button" onClick={onClose}>{t('common.cancel', '取消')}</button>
+          <button type="button" className="danger-button" onClick={onConfirm}>{t('shelf.removeFromShelf', '移出书架')}</button>
+        </footer>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+/** 书籍详情页的目录弹窗：懒加载目录，当前章高亮并滚到中间，点章直接进阅读器落章。 */
+function BookTocModal({
+  item,
+  theme,
+  onClose,
+  onPick,
+}: {
+  item: BookshelfItem
+  theme: ReaderTheme
+  onClose: () => void
+  onPick: (chapter: Chapter) => void
+}) {
+  const { t } = useTranslation()
+  const [chapters, setChapters] = useState<Chapter[]>([])
+  const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const [query, setQuery] = useState('')
+  const currentRef = useRef<HTMLButtonElement | null>(null)
+  const currentIndex = item.chapterIndex ?? 0
+  const normalizedQuery = query.trim().toLowerCase()
+  const visibleChapters = useMemo(() => {
+    const indexed = chapters.map((chapter, position) => ({ chapter, position }))
+    if (!normalizedQuery) return indexed
+    return indexed.filter(({ chapter }) => chapter.title.toLowerCase().includes(normalizedQuery))
+  }, [chapters, normalizedQuery])
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setFailed(false)
+    ;(async () => {
+      try {
+        let list = await api.chapters(item.sourceId, item.tocUrl)
+        if (list.length === 0 && item.bookUrl !== item.tocUrl) {
+          list = await api.chapters(item.sourceId, item.bookUrl)
+        }
+        if (!active) return
+        setChapters(list)
+      } catch {
+        if (!active) return
+        setChapters([])
+        setFailed(true)
+      } finally {
+        if (active) setLoading(false)
+      }
+    })()
+    return () => { active = false }
+  }, [item.sourceId, item.tocUrl, item.bookUrl])
+
+  useEffect(() => {
+    if (!loading && currentRef.current) currentRef.current.scrollIntoView({ block: 'center' })
+  }, [loading, chapters.length, query])
+
+  return createPortal(
+    <div className={`modal-backdrop top-layer-modal-backdrop theme-${theme}`} onClick={onClose}>
+      <div
+        className="book-toc-dialog"
+        onClick={event => event.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('reader.toc', '目录')}
+      >
+        <header className="book-toc-header">
+          <div className="book-toc-title-block">
+            <h3>{t('reader.toc', '目录')}</h3>
+            <small>
+              {loading
+                ? t('source.readingToc', '正在读取目录...')
+                : t('reader.totalChapters', { count: chapters.length, defaultValue: '共 {{count}} 章' })}
+            </small>
+          </div>
+          <div className="book-toc-search">
+            <Icon name="search" />
+            <input
+              value={query}
+              onChange={event => setQuery(event.target.value)}
+              placeholder={t('reader.searchChapter', '搜索章节')}
+              aria-label={t('reader.searchChapter', '搜索章节')}
+            />
+          </div>
+          <button type="button" className="subtle-button close-btn" onClick={onClose} aria-label={t('common.close', '关闭')}>
+            <Icon name="close" />
+          </button>
+        </header>
+        <div className="book-toc-body">
+          {loading ? (
+            <div className="book-toc-state"><ButtonSpinner /></div>
+          ) : failed ? (
+            <div className="book-toc-state">{t('source.failedToLoadToc', '目录读取失败')}</div>
+          ) : chapters.length === 0 ? (
+            <div className="book-toc-state">{t('reader.emptyChaptersHint', '没有拿到这本书的章节列表，通常是书源规则或目录缓存出了问题。返回书架重试一次，仍不行就换一个书源。')}</div>
+          ) : visibleChapters.length === 0 ? (
+            <div className="book-toc-state">{t('reader.noMatchingChapters', '无匹配章节')}</div>
+          ) : visibleChapters.map(({ chapter, position }) => {
+            const current = position === currentIndex
+            return (
+              <button
+                key={`${chapter.index}:${chapter.url}`}
+                ref={current ? currentRef : undefined}
+                type="button"
+                className={`book-toc-item${current ? ' current' : ''}`}
+                onClick={() => onPick(chapter)}
+              >
+                <span className="book-toc-main">
+                  <span className="book-toc-title">{chapter.title}</span>
+                  {chapter.wordCount && <span className="book-toc-word-count">{chapter.wordCount}</span>}
+                </span>
+                {chapter.tag && <span className="book-toc-tag">{chapter.tag}</span>}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+/** 源变量 / 书籍变量共用的填写弹窗（主题跟随、portal 到 body 避开 backdrop-filter 包含块）。 */
+function VariableEditorModal({
+  title,
+  hint,
+  value,
+  busy,
+  theme,
+  onClose,
+  onSave,
+}: {
+  title: string
+  hint: string
+  value: string
+  busy: boolean
+  theme: ReaderTheme
+  onClose: () => void
+  onSave: (value: string) => void
+}) {
+  const { t } = useTranslation()
+  const [text, setText] = useState(value)
+
+  useEffect(() => {
+    setText(value)
+  }, [value])
+
+
+  return createPortal(
+    <div className={`modal-backdrop top-layer-modal-backdrop theme-${theme}`} onClick={busy ? undefined : onClose}>
+      <div
+        className="variable-editor-dialog"
+        onClick={event => event.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+      >
+        <header className="variable-editor-header">
+          <h3>{title}</h3>
+          <button type="button" className="subtle-button close-btn" disabled={busy} onClick={onClose} aria-label={t('common.close', '关闭')}>
+            <Icon name="close" />
+          </button>
+        </header>
+        <div className="variable-editor-body">
+          <textarea
+            className="variable-editor-textarea"
+            value={text}
+            onChange={event => setText(event.target.value)}
+            rows={8}
+            spellCheck={false}
+            autoFocus
+          />
+          <p className="variable-editor-hint">{hint}</p>
+        </div>
+        <footer className="variable-editor-actions">
+          <button type="button" className="subtle-button" disabled={busy} onClick={onClose}>{t('common.cancel', '取消')}</button>
+          <button type="button" className="primary-button" disabled={busy} onClick={() => onSave(text)}>
+            {busy ? t('common.saving', '保存中…') : t('common.save', '保存')}
+          </button>
+        </footer>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
 function BookManageModal({
   item,
   groups,
   onClose,
+  onRead,
+  onOpenChapter,
   onSwitchSource,
   onCache,
   onCancelCache,
@@ -1962,10 +2180,18 @@ function BookManageModal({
   onUpdateInfo,
   onClearCache,
   onRemove,
+  inShelf,
+  onAddToShelf,
+  theme,
+  clearingCache,
+  clearingScope,
+  onPickClearCache,
 }: {
   item: BookshelfItem
   groups: BookGroup[]
   onClose: () => void
+  onRead: () => void
+  onOpenChapter: (chapter: Chapter) => void
   onSwitchSource: () => void
   onCache: () => void
   onCancelCache: () => void
@@ -1973,17 +2199,190 @@ function BookManageModal({
   onUpdateInfo: (updated: BookshelfItem) => void
   onClearCache: () => void
   onRemove: () => void
+  inShelf: boolean
+  onAddToShelf: () => void
+  theme: ReaderTheme
+  clearingCache: boolean
+  clearingScope: ClearCacheScope | null
+  onPickClearCache: (scope: ClearCacheScope) => Promise<void> | void
 }) {
   const { t } = useTranslation()
   const [editingInfo, setEditingInfo] = useState(false)
   /** 书籍详情（简介）单独开一个弹窗，而不是塞在管理面板里 */
   const [introOpen, setIntroOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [refreshingDetails, setRefreshingDetails] = useState(false)
+  const [allowUpdate, setAllowUpdate] = useState(true)
+  const [deleteAlert, setDeleteAlert] = useState(true)
+  const [loginSource, setLoginSource] = useState<{ id: string; name: string } | null>(null)
+  const [logOpen, setLogOpen] = useState(false)
+  const [clearOpen, setClearOpen] = useState(false)
+  const [tocOpen, setTocOpen] = useState(false)
+  const [removeConfirmOpen, setRemoveConfirmOpen] = useState(false)
+  const [variableEditor, setVariableEditor] = useState<{ kind: 'source' | 'book'; value: string } | null>(null)
+  const [savingVariable, setSavingVariable] = useState(false)
   const [recleaning, setRecleaning] = useState(false)
   const [reparsing, setReparsing] = useState(false)
   /** 分组多选面板 */
   const [groupPickerOpen, setGroupPickerOpen] = useState(false)
   const [pickedGroups, setPickedGroups] = useState<string[]>(() => splitBookGroups(item.groupName))
   const [savingGroups, setSavingGroups] = useState(false)
+
+  const shareBook = async () => {
+    try {
+      await navigator.clipboard.writeText(item.bookUrl)
+      toast.success(t('common.copied', '已复制'))
+    } catch {
+      toast.warning(t('common.clipboardNotSupported', '当前环境不支持剪贴板，请手动复制'))
+    }
+  }
+  const copyText = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text)
+      toast.success(t('common.copied', '已复制'))
+    } catch {
+      toast.warning(t('common.clipboardNotSupported', '当前环境不支持剪贴板，请手动复制'))
+    }
+  }
+
+  const refreshDetails = async () => {
+    setMenuOpen(false)
+    setRefreshingDetails(true)
+    try {
+      const details = await api.details(item.sourceId, item.bookUrl)
+      const text = cleanIntroText(details?.intro || '')
+      if (text) writeCachedIntro(item.sourceId, item.bookUrl, text)
+      else clearCachedIntro(item.sourceId, item.bookUrl)
+      onUpdateInfo({
+        ...item,
+        name: details?.name?.trim() || item.name,
+        author: details?.author?.trim() || item.author,
+        coverUrl: details?.coverUrl?.trim() || item.coverUrl,
+        intro: text || undefined,
+      })
+      if (text) toast.success(t('shelf.menuRefreshDone', '书籍详情已刷新'))
+      else toast.info(t('shelf.bookIntroEmpty', '这本书没有简介'))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('shelf.menuRefreshFailed', '刷新书籍详情失败'))
+    } finally {
+      setRefreshingDetails(false)
+    }
+  }
+
+  const openLogin = async () => {
+    setMenuOpen(false)
+    let name = item.sourceId
+    try {
+      const record = await api.source(item.sourceId)
+      const parsed = JSON.parse(record.json) as { bookSourceName?: string; sourceName?: string; name?: string }
+      name = parsed.bookSourceName || parsed.sourceName || parsed.name || name
+    } catch {
+      // fall back to sourceId as the display name
+    }
+    setLoginSource({ id: item.sourceId, name })
+  }
+
+  const openBookVariable = () => {
+    setMenuOpen(false)
+    setVariableEditor({ kind: 'book', value: readCustomVariable(item.variable) })
+  }
+
+  const toggleShelfFlag = async (field: 'allowUpdate' | 'deleteAlert', next: boolean) => {
+    if (field === 'allowUpdate') setAllowUpdate(next)
+    else setDeleteAlert(next)
+    try {
+      const updated = await api.updateBookshelfFlags({ sourceId: item.sourceId, bookUrl: item.bookUrl, [field]: next })
+      onUpdateInfo(updated)
+    } catch (err) {
+      if (field === 'allowUpdate') setAllowUpdate(!next)
+      else setDeleteAlert(!next)
+      toast.error(err instanceof Error ? err.message : t('shelf.flagUpdateFailed', '更新设置失败'))
+    }
+  }
+
+  const topBook = async () => {
+    setMenuOpen(false)
+    try {
+      const updated = await api.topBookshelfBook(item.sourceId, item.bookUrl)
+      onUpdateInfo(updated)
+      toast.success(t('shelf.pinDone', '已置顶'))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('shelf.pinFailed', '置顶操作失败'))
+    }
+  }
+
+  const syncRemoteBook = async () => {
+    setMenuOpen(false)
+    try {
+      const res = await api.syncRemoteBook(item.sourceId, item.bookUrl)
+      // 后端只在重新解析出章节时才返回 synced；没章节就把提示说清楚，不要假报成功。
+      if (res.status !== 'synced' || res.chapters <= 0) {
+        toast.warning(t('shelf.syncRemoteEmpty', '重新解析后仍没有章节'))
+        return
+      }
+      onUpdateInfo({ ...item, totalChapters: res.chapters })
+      toast.success(t('shelf.syncRemoteDoneCount', '同步完成，共 {{count}} 章', { count: res.chapters }))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('shelf.syncRemoteFailed', '同步远程书籍失败'))
+    }
+  }
+
+  const openSourceVariable = async () => {
+    setMenuOpen(false)
+    try {
+      const res = await api.getSourceVariable(item.sourceId)
+      setVariableEditor({ kind: 'source', value: res.variable ?? '' })
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('shelf.sourceVariableFailed', '保存源变量失败'))
+    }
+  }
+
+  const saveVariable = async (value: string) => {
+    if (!variableEditor) return
+    setSavingVariable(true)
+    try {
+      if (variableEditor.kind === 'source') {
+        await api.saveSourceVariable(item.sourceId, value)
+        toast.success(t('shelf.sourceVariableSaved', '源变量已保存'))
+      } else {
+        const updated = await api.updateBookshelfInfo({
+          sourceId: item.sourceId,
+          bookUrl: item.bookUrl,
+          name: item.name,
+          author: item.author,
+          customVariable: value,
+        })
+        onUpdateInfo(updated)
+        toast.success(t('shelf.bookVariableSaved', '书籍变量已更新'))
+      }
+      setVariableEditor(null)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('shelf.updateBookVariableFailed', '更新书籍变量失败'))
+    } finally {
+      setSavingVariable(false)
+    }
+  }
+
+  const bookLogText = [
+    `name: ${item.name}`,
+    `sourceId: ${item.sourceId}`,
+    `bookUrl: ${item.bookUrl}`,
+    `tocUrl: ${item.tocUrl}`,
+    `cacheState: ${item.cacheState}`,
+    `cachedChapters: ${item.cachedChapters}/${item.totalChapters}`,
+    `cacheError: ${item.cacheError || '-'}`,
+    `chapterIndex: ${item.chapterIndex ?? '-'}`,
+    `lastReadAt: ${item.lastReadAt}`,
+    `groupName: ${item.groupName || '-'}`,
+    `allowUpdate: ${item.allowUpdate ?? true}`,
+    `deleteAlert: ${item.deleteAlert ?? true}`,
+    `intro: ${item.intro ? 'cached' : '-'}`,
+  ].join('\n')
+
+  useEffect(() => {
+    setAllowUpdate(item.allowUpdate ?? true)
+    setDeleteAlert(item.deleteAlert ?? true)
+  }, [item.allowUpdate, item.deleteAlert])
 
   useEffect(() => {
     const names = splitBookGroups(item.groupName)
@@ -2010,17 +2409,6 @@ function BookManageModal({
   const isFailed = item.cacheState === 'failed'
   const percent = Math.min(100, Math.round((item.cachedChapters / Math.max(1, item.totalChapters || 1)) * 100))
 
-  // ESC ≡ 点遮罩 ≡ 关闭一级（回书架）。二级有自己的 ESC（只退一级），
-  // 而两级**互斥挂载**，所以永远不会出现"一次 ESC 连退两级"。
-  // 编辑子页（BookInfoEditModal）自己管自己，这里不抢它的 ESC。
-  useEffect(() => {
-    if (editingInfo) return
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [editingInfo, onClose])
 
   // 两级弹窗互斥挂载（AGENTS.md：严禁在 modal-backdrop 里再嵌一层）
   if (introOpen) {
@@ -2048,21 +2436,112 @@ function BookManageModal({
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="book-manage-sheet" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={t('shelf.bookManageWithTitle', '书籍管理: {{name}}', { name: item.name })}>
-        <header className="manage-sheet-header">
-          <div className="manage-sheet-cover">
-            <BookCover coverKey={item.coverKey} coverUrl={item.coverUrl} name={item.name} />
-          </div>
-          <div className="manage-sheet-info">
-            <h3>{item.name}</h3>
-            <p>{item.author || t('common.unknownAuthor', '未知作者')}</p>
-            <small>{item.completed ? t('shelf.completed', '已读完') : item.chapterIndex === undefined ? t('shelf.justAdded', '刚加入书架') : t('shelf.readingProgress', '读至：{{chapter}}', { chapter: t('shelf.chapterAt', '第 {{count}} 章', { count: item.chapterIndex + 1 }) })}</small>
-          </div>
-          <button className="subtle-button close-btn" onClick={onClose} aria-label={t('common.close', '关闭')}><Icon name="close" /></button>
-        </header>
+    <div className="book-detail-page" role="dialog" aria-modal="true" aria-label={t('shelf.bookManageWithTitle', '书籍管理: {{name}}', { name: item.name })}>
+      <header className="book-detail-topbar">
+        <button type="button" className="subtle-button close-btn" onClick={onClose} aria-label={t('common.back', '返回')}>
+          <Icon name="arrowLeft" />
+        </button>
+        <div className="book-detail-topbar-spacer" />
+        <button type="button" className="subtle-button detail-icon-btn" onClick={() => setEditingInfo(true)} aria-label={t('shelf.editBookInfo', '编辑书籍信息')} title={t('shelf.editBookInfo', '编辑书籍信息')}>
+          <Icon name="edit" />
+        </button>
+        <button type="button" className="subtle-button detail-icon-btn" onClick={() => void shareBook()} aria-label={t('common.copy', '复制')} title={t('common.copy', '复制')}>
+          <Icon name="share" />
+        </button>
+        <button type="button" className="subtle-button detail-icon-btn" onClick={() => setMenuOpen(v => !v)} aria-label={t('shelf.bookManage', '书籍管理')} title={t('shelf.bookManage', '书籍管理')}>
+          <Icon name="more" />
+        </button>
+      </header>
 
-        <div className="manage-sheet-actions">
+      <div className="book-detail-sheet" onClick={e => e.stopPropagation()}>
+        <div className="book-detail-body">
+          <section className="book-detail-hero">
+            <div className="book-detail-cover">
+              <BookCover coverKey={item.coverKey} coverUrl={item.coverUrl} name={item.name} />
+            </div>
+            <div className="book-detail-hero-info">
+              <h2>{item.name}</h2>
+              <p>{item.author || t('common.unknownAuthor', '未知作者')}</p>
+              <small>{item.sourceId}</small>
+            </div>
+          </section>
+
+          <div className="book-detail-chips">
+            <span>{t('reader.totalChapters', { count: item.totalChapters || item.cachedChapters })}</span>
+            {item.completed && <span>{t('shelf.statusCompleted', '已读完')}</span>}
+            {item.cachedChapters > 0 && <span>{t('shelf.chaptersCached', { count: item.cachedChapters })}</span>}
+            <span>{splitBookGroups(item.groupName).join(' · ') || t('search.scopeUngrouped', '未分组')}</span>
+          </div>
+
+          <div className="book-detail-quick-actions">
+            {inShelf ? (
+              <button type="button" className="book-quick-action" onClick={() => setRemoveConfirmOpen(true)}>
+                <Icon name="check" />
+                <span>{t('shelf.inShelf', '已在书架')}</span>
+              </button>
+            ) : (
+              <button type="button" className="book-quick-action" onClick={() => void onAddToShelf()}>
+                <Icon name="book" />
+                <span>{t('shelf.addToShelf', '加入书架')}</span>
+              </button>
+            )}
+            <button type="button" className="book-quick-action" onClick={() => setTocOpen(true)}>
+              <Icon name="list" />
+              <span>{t('reader.toc', '目录')}</span>
+            </button>
+            <button type="button" className="book-quick-action" onClick={() => setGroupPickerOpen(true)}>
+              <Icon name="bookmark" />
+              <span>{splitBookGroups(item.groupName).join('·') || t('search.scopeUngrouped', '未分组')}</span>
+            </button>
+            <button type="button" className="book-quick-action" onClick={onSwitchSource}>
+              <Icon name="refresh" />
+              <span>{t('source.switchSourceTitle', '切换书源')}</span>
+            </button>
+          </div>
+
+          <div className="book-detail-progress">
+            <div className="book-detail-progress-main">
+              {item.chapterIndex === undefined
+                ? t('shelf.justAdded', '刚加入书架')
+                : t('shelf.readingProgress', '读至：{{chapter}}', { chapter: t('shelf.chapterAt', '第 {{count}} 章', { count: item.chapterIndex + 1 }) })}
+            </div>
+            <div className="book-detail-progress-sub">
+              {t('shelf.chaptersCached', { count: item.cachedChapters })}
+            </div>
+          </div>
+
+          <div className="book-detail-intro">
+            {(item.intro || readCachedIntro(item.sourceId, item.bookUrl))
+              ? <p>{cleanIntroText(item.intro || readCachedIntro(item.sourceId, item.bookUrl) || '')}</p>
+              : <p className="book-detail-intro-empty">{t('shelf.bookIntroEmpty', '这本书没有简介')}</p>}
+          </div>
+        </div>
+
+        <button type="button" className="book-detail-fab" onClick={onRead}>
+          <Icon name="book" />
+          <span>{t('shelf.continueReading', '继续阅读')}</span>
+        </button>
+
+        {menuOpen && (
+          <div className="book-detail-menu-backdrop" onClick={() => setMenuOpen(false)}>
+            <aside className="book-detail-menu-panel" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={t('shelf.bookManage', '书籍管理')}>
+              <nav className="book-detail-menu-list" aria-label={t('shelf.menuAria', '书籍操作菜单')}>
+                <button type="button" className="book-detail-menu-item" onClick={() => void syncRemoteBook()}><span>{t('shelf.menuReSync', '重新同步远程书籍')}</span></button>
+                <button type="button" className="book-detail-menu-item" disabled={refreshingDetails} onClick={() => void refreshDetails()}><span>{t('common.refresh', '刷新')}</span></button>
+                <button type="button" className="book-detail-menu-item" onClick={() => void openLogin()}><span>{t('source.loginButton', '登录')}</span></button>
+                <button type="button" className="book-detail-menu-item" onClick={() => void topBook()}><span>{t('shelf.menuPin', '置顶')}</span></button>
+                <button type="button" className="book-detail-menu-item" onClick={() => void openSourceVariable()}><span>{t('shelf.menuSourceVariable', '设置源变量')}</span></button>
+                <button type="button" className="book-detail-menu-item" onClick={openBookVariable}><span>{t('shelf.menuBookVariable', '设置书籍变量')}</span></button>
+                <button type="button" className="book-detail-menu-item" onClick={() => void copyText(item.bookUrl)}><span>{t('shelf.menuCopyBookUrl', '拷贝书籍 URL')}</span></button>
+                <button type="button" className="book-detail-menu-item" onClick={() => void copyText(item.tocUrl)}><span>{t('shelf.menuCopyTocUrl', '拷贝目录 URL')}</span></button>
+                <button type="button" className="book-detail-menu-item" role="checkbox" aria-checked={allowUpdate} onClick={() => void toggleShelfFlag('allowUpdate', !allowUpdate)}><span>{t('shelf.menuAllowUpdate', '允许更新')}</span><span className={`book-detail-menu-check${allowUpdate ? ' on' : ''}`} /></button>
+                <button type="button" className="book-detail-menu-item" role="checkbox" aria-checked={deleteAlert} onClick={() => void toggleShelfFlag('deleteAlert', !deleteAlert)}><span>{t('shelf.menuDeleteAlert', '删除提醒')}</span><span className={`book-detail-menu-check${deleteAlert ? ' on' : ''}`} /></button>
+                <button type="button" className="book-detail-menu-item" onClick={() => { setMenuOpen(false); setClearOpen(true) }}><span>{t('shelf.menuClearCache', '清理缓存')}</span></button>
+                <button type="button" className="book-detail-menu-item" onClick={() => { setMenuOpen(false); setLogOpen(true) }}><span>{t('shelf.menuLog', '日志')}</span></button>
+              </nav>
+              {/* 旧书籍管理面板的操作行：离线缓存 / 重新清洗 / 重新解析 / 标已读完 / 清除缓存 / 移出书架，
+                  这些动作在新版详情页里没有另一条入口，所以继续渲染在菜单面板下方（曾误包一层 `hidden`）。 */}
+              <div className="manage-sheet-actions">
           {/* 书籍详情：单独开弹窗展示简介（不塞在管理面板里） */}
           <button className="manage-action-row" type="button" onClick={() => setIntroOpen(true)}>
             <div className="action-icon"><Icon name="book" /></div>
@@ -2293,11 +2772,149 @@ function BookManageModal({
             </div>
             <Icon name="arrowRight" />
           </button>
-        </div>
+
+              </div>
+            </aside>
+          </div>
+        )}
+
+        {groupPickerOpen && (
+          <div className="book-detail-menu-backdrop" onClick={() => {
+            setPickedGroups(splitBookGroups(item.groupName))
+            setGroupPickerOpen(false)
+          }}>
+            <div className="book-detail-group-dialog" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={t('shelf.group', '所属分组')}>
+              <div className="manage-group-list">
+                <label className="manage-group-option">
+                  <input
+                    type="checkbox"
+                    checked={pickedGroups.length === 0}
+                    onChange={() => setPickedGroups([])}
+                  />
+                  <span>{t('search.scopeUngrouped', '未分组')}</span>
+                </label>
+                {groups.map(group => {
+                  const checked = pickedGroups.includes(group.name)
+                  return (
+                    <label key={group.id} className="manage-group-option">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => setPickedGroups(prev => checked
+                          ? prev.filter(name => name !== group.name)
+                          : [...prev, group.name])}
+                      />
+                      <span>{group.name}</span>
+                    </label>
+                  )
+                })}
+              </div>
+              <div className="book-detail-group-actions">
+                <button
+                  type="button"
+                  className="subtle-button"
+                  onClick={() => {
+                    setPickedGroups(splitBookGroups(item.groupName))
+                    setGroupPickerOpen(false)
+                  }}
+                >
+                  {t('common.cancel', '取消')}
+                </button>
+                <button
+                  type="button"
+                  className="primary-button"
+                  disabled={savingGroups}
+                  onClick={() => void saveGroups()}
+                >
+                  {savingGroups ? t('common.saving', '保存中…') : t('common.confirm', '确认')}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {removeConfirmOpen && (
+          <RemoveBookConfirmModal
+            itemName={item.name}
+            theme={theme}
+            onClose={() => setRemoveConfirmOpen(false)}
+            onConfirm={() => {
+              setRemoveConfirmOpen(false)
+              onRemove()
+            }}
+          />
+        )}
+
+        {tocOpen && (
+          <BookTocModal
+            item={item}
+            theme={theme}
+            onClose={() => setTocOpen(false)}
+            onPick={chapter => {
+              setTocOpen(false)
+              onOpenChapter(chapter)
+            }}
+          />
+        )}
+
+        {variableEditor && (
+          <VariableEditorModal
+            theme={theme}
+            title={variableEditor.kind === 'source' ? t('shelf.menuSourceVariable', '设置源变量') : t('shelf.menuBookVariable', '设置书籍变量')}
+            hint={variableEditor.kind === 'source'
+              ? t('shelf.sourceVariableEditorHint', '源变量以 JSON 文本保存，书源 JS 可通过 source.getVariable() 读取')
+              : t('shelf.bookVariableEditorHint', '这里填写书籍变量 custom，书源 JS 通过 book.getVariable("custom") 读取') }
+            value={variableEditor.value}
+            busy={savingVariable}
+            onClose={() => { if (!savingVariable) setVariableEditor(null) }}
+            onSave={value => void saveVariable(value)}
+          />
+        )}
+
+        {clearOpen && (
+          <ClearCacheScopeModal
+            item={item}
+            theme={theme}
+            busy={clearingCache}
+            busyScope={clearingScope}
+            onClose={() => setClearOpen(false)}
+            onPick={scope => {
+              void Promise.resolve(onPickClearCache(scope)).then(() => setClearOpen(false))
+            }}
+          />
+        )}
+
+        {logOpen && (
+          <div className="book-detail-menu-backdrop" onClick={() => setLogOpen(false)}>
+            <div className="book-detail-group-dialog book-detail-log-dialog" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={t('shelf.menuLog', '日志')}>
+              <div className="book-detail-log-head">
+                <strong>{t('shelf.menuLog', '日志')}</strong>
+                <button type="button" className="subtle-button close-btn" onClick={() => setLogOpen(false)} aria-label={t('common.close', '关闭')}>
+                  <Icon name="close" />
+                </button>
+              </div>
+              <pre className="book-detail-log-body">{bookLogText}</pre>
+            </div>
+          </div>
+        )}
+
+        {loginSource && (
+          <SourceLoginModal
+            sourceId={loginSource.id}
+            sourceName={loginSource.name}
+            onClose={() => setLoginSource(null)}
+            onToast={(msg, type) => {
+              if (type === 'error') toast.error(msg)
+              else if (type === 'success') toast.success(msg)
+              else toast.info(msg)
+            }}
+          />
+        )}
       </div>
     </div>
   )
 }
+
 
 /**
  * 「清除缓存」的范围选择弹窗：**服务器 / 浏览器 / 两者**三选一。
@@ -2334,14 +2951,6 @@ function ClearCacheScopeModal({
 }) {
   const { t } = useTranslation()
 
-  // ESC ≡ 取消（清理中忽略，避免把正在跑的清理"关掉"造成误解）
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !busy) onClose()
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [busy, onClose])
 
   return createPortal(
     <div className={`modal-backdrop top-layer-modal-backdrop theme-${theme}`} onClick={busy ? undefined : onClose}>
@@ -2359,9 +2968,7 @@ function ClearCacheScopeModal({
           <div className="manage-sheet-info">
             <h3>{item.name}</h3>
             <p>{t('shelf.clearCacheTitle', '清除缓存')}</p>
-            <small>{t('shelf.clearCacheHint', '将清除《{{name}}》已下载的缓存；阅读进度、书架记录与封面不受影响，请选择清除范围。', { name: item.name })}</small>
           </div>
-          <button type="button" className="subtle-button close-btn" disabled={busy} onClick={onClose} aria-label={t('common.close', '关闭')}><Icon name="close" /></button>
         </header>
 
         <div className="manage-sheet-actions">
@@ -2769,6 +3376,31 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
     void load()
   }, [load])
 
+  // #detail 是一个独立页面：从书架卡片「…」跳过来时只带 sessionStorage 里的书标识，
+  // 等书架数据回来后（重新）打开那本书的详情；书已不在书架里就退回书架页。
+  const detailMode = location.hash.startsWith('#detail')
+  useEffect(() => {
+    if (!detailMode) return
+    if (shelfModal.layer !== 'shelf') return
+    if (items.length === 0) return
+    let target: { sourceId: string; bookUrl: string } | null = null
+    try {
+      const raw = sessionStorage.getItem(DETAIL_TARGET_KEY)
+      if (raw) target = JSON.parse(raw) as { sourceId: string; bookUrl: string }
+    } catch {
+      target = null
+    }
+    const item = target ? items.find(i => i.sourceId === target!.sourceId && i.bookUrl === target!.bookUrl) : undefined
+    if (item) dispatchShelfModal({ type: 'openManage', item })
+    else location.hash = '#shelf'
+  }, [detailMode, items, shelfModal.layer])
+
+  // 从 #detail 退回 #shelf（浏览器前进/后退/返回按钮）时，别把详情层留在书架上。
+  useEffect(() => {
+    if (detailMode) return
+    if (shelfModal.layer === 'manage') dispatchShelfModal({ type: 'closeManage' })
+  }, [detailMode, shelfModal.layer])
+
   const handleImportFiles = async (files: FileList | File[]) => {
     const list = Array.from(files).filter(f => {
       const n = f.name.toLowerCase()
@@ -2840,8 +3472,30 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
     dispatchShelfModal({ type: 'syncSnapshot', items })
   }, [items])
 
-  const remove = async (item: BookshelfItem) => {
-    if (!confirm(t('shelf.removeFromShelfConfirmDetailed', '移出“{{name}}”将清除书架、阅读进度和缓存封面，确定继续吗？', { name: item.name }))) return
+  const addBack = async (item: BookshelfItem) => {
+    try {
+      const added = await api.addToBookshelf({
+        sourceId: item.sourceId,
+        bookUrl: item.bookUrl,
+        name: item.name,
+        author: item.author,
+        tocUrl: item.tocUrl,
+        coverUrl: item.coverUrl,
+        alternateSources: item.alternateSources,
+        groupName: item.groupName,
+        bookKind: item.bookKind,
+        intro: item.intro,
+      })
+      dispatchShelfModal({ type: 'updateItem', item: added })
+      await load()
+      toast.success(t('shelf.addedToShelfToast', { name: item.name, defaultValue: `《${item.name}》已加入书架` }))
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('shelf.toggleShelfFailed', { defaultValue: '操作书架失败' }))
+    }
+  }
+
+  const remove = async (item: BookshelfItem, confirmed = false) => {
+    if (!confirmed && !confirm(t('shelf.removeFromShelfConfirmDetailed', '移出“{{name}}”将清除书架、阅读进度和缓存封面，确定继续吗？', { name: item.name }))) return
     try {
       await api.removeFromBookshelf(item.sourceId, item.bookUrl)
       setItems(values => values.filter(value => value.sourceId !== item.sourceId || value.bookUrl !== item.bookUrl))
@@ -2939,7 +3593,7 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
       chosen.result.coverUrl?.trim() ||
       switchingItem.alternateSources?.find(s => s.coverUrl?.trim())?.coverUrl?.trim()
 
-    await api.switchBookshelfSource({
+    const switched = await api.switchBookshelfSource({
       oldSourceId: switchingItem.sourceId,
       oldBookUrl: switchingItem.bookUrl,
       book: {
@@ -2954,6 +3608,14 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
       alternateSources: switchingItem.alternateSources,
     })
     setSwitchingItem(null)
+    // 详情页（#detail）里换源：留在详情页，换到新书的身份并同步 sessionStorage 目标，
+    // 刷新/再打开仍指向换源后的书。
+    try {
+      sessionStorage.setItem(DETAIL_TARGET_KEY, JSON.stringify({ sourceId: switched.sourceId, bookUrl: switched.bookUrl }))
+    } catch {
+      // sessionStorage 不可用不影响换源结果
+    }
+    dispatchShelfModal({ type: 'updateItem', item: switched })
     await load()
   }
 
@@ -3232,7 +3894,7 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
 
   return (
     <main
-      className={`shelf-page ${dragOver ? 'drag-active' : ''}`}
+      className={`shelf-page ${detailMode ? 'detail-mode' : ''} ${dragOver ? 'drag-active' : ''}`}
       onDragOver={e => { e.preventDefault(); setDragOver(true) }}
       onDragLeave={e => {
         if (!e.currentTarget.contains(e.relatedTarget as Node)) {
@@ -3459,7 +4121,14 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
                     <button
                       type="button"
                       className="shelf-btn-manage"
-                      onClick={() => dispatchShelfModal({ type: 'openManage', item })}
+                      onClick={() => {
+                        try {
+                          sessionStorage.setItem(DETAIL_TARGET_KEY, JSON.stringify({ sourceId: item.sourceId, bookUrl: item.bookUrl }))
+                        } catch {
+                          // sessionStorage 不可用时仍跳详情页（只是刷新后无法恢复目标）
+                        }
+                        location.hash = '#detail'
+                      }}
                       aria-label={t('shelf.manageBook', '管理 {{name}}', { name: item.name })}
                       title={t('shelf.bookManage', '书籍管理')}
                     >
@@ -3629,11 +4298,22 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
         <BookManageModal
           item={managingItem}
           groups={groups}
-          onClose={() => dispatchShelfModal({ type: 'closeManage' })}
-          onSwitchSource={() => {
-            const target = managingItem
+          onClose={() => {
+            location.hash = '#shelf'
             dispatchShelfModal({ type: 'closeManage' })
-            setSwitchingItem(target)
+          }}
+          theme={theme}
+          clearingCache={clearingCache}
+          clearingScope={clearingScope}
+          onPickClearCache={scope => clearCache(managingItem, scope)}
+          onRead={() => {
+            onOpen(managingItem)
+          }}
+          onOpenChapter={chapter => {
+            onOpen(managingItem, { chapterIndex: chapter.index, chapterPos: 0, chapterName: chapter.title })
+          }}
+          onSwitchSource={() => {
+            setSwitchingItem(managingItem)
           }}
           onCache={() => {
             void cache(managingItem)
@@ -3652,7 +4332,9 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
           // issue #66：这里**只叠加二级**，绝不关闭一级 —— 一级是哪本书由状态机保留，
           // 二级「取消」才能回到「书籍管理」（文案承诺的行为）。
           onClearCache={() => dispatchShelfModal({ type: 'openClearCacheScope' })}
-          onRemove={() => remove(managingItem)}
+          onRemove={() => remove(managingItem, true)}
+          inShelf={items.some(item => item.sourceId === managingItem.sourceId && item.bookUrl === managingItem.bookUrl)}
+          onAddToShelf={() => addBack(managingItem)}
         />
       )}
 
@@ -3864,6 +4546,8 @@ function App() {
   }
 
   const openShelfItem = async (item: BookshelfItem, bookmark?: BookmarkJumpTarget) => {
+    // 从 #detail 打开阅读器时，退出阅读器要回到详情页；从书架卡片/书签页则保持回书架。
+    const readerOrigin: Page = location.hash.startsWith('#detail') ? 'detail' : 'shelf'
     // 阅读器里显示封面用的地址（不再回写书架）。三级回退：
     // 本地副本 → 兄弟书源的封面 → **本条自己的 coverUrl**。
     // 最后一级曾经漏掉：只靠外链、没有本地副本的书会传 undefined 上去，
@@ -3946,7 +4630,7 @@ function App() {
           scrollPosition: item.scrollPosition ?? 0,
           updatedAt: item.lastReadAt,
         } : undefined),
-      }, jump?.index ?? resumeIdx, 'shelf', jump?.bookmark)
+      }, jump?.index ?? resumeIdx, readerOrigin, jump?.bookmark)
     } catch {
       // Offline / network fallback: allow entering reader so user can read local cached chapters
       const resumeIdx = item.chapterIndex ?? 0
@@ -3966,7 +4650,7 @@ function App() {
           updatedAt: item.lastReadAt,
         },
         bookKind: item.bookKind,
-      }, resumeIdx, 'shelf')
+      }, resumeIdx, readerOrigin)
       // 兜底目录只有当前这一章（index = resumeIdx），书签落点无处可落 ⇒ 不传 bookmark，
       // 但必须把 resumeIdx 传回去：ReaderScreen 靠 `chapter.index === startIndex` 恢复进度，
       // 传 0 会让 resumeIdx>0 的普通开书丢掉滚动位置（审查指出的回归）。
@@ -4083,20 +4767,21 @@ function App() {
     <div className={`app-shell theme-${settings.theme}`}>
       <ToastContainer />
       <PwaManager />
-      <AppHeader
-        page={page}
-        settings={settings}
-        searching={search.loading}
-        onSettingsChange={setSettings}
-        onNavigate={navigate}
-        onOpenReplaceRules={() => setShowReplaceRules(true)}
-        onOpenOfflineCache={() => setShowOfflineCache(true)}
-        onLogout={() => void logout()}
-      />
+      {page !== 'detail' && (
+        <AppHeader
+          page={page}
+          settings={settings}
+          searching={search.loading}
+          onSettingsChange={setSettings}
+          onNavigate={navigate}
+          onOpenReplaceRules={() => setShowReplaceRules(true)}
+          onOpenOfflineCache={() => setShowOfflineCache(true)}
+          onLogout={() => void logout()}
+        />
+      )}
       <ErrorBoundary>
         {page === 'sources' ? (
-          <SourcesPage selected={selected} onSelect={setSelected} onSourcesChange={setSources} />
-        ) : page === 'subscriptions' ? (
+          <SourcesPage selected={selected} onSelect={setSelected} onSourcesChange={setSources} />        ) : page === 'subscriptions' ? (
           <SubscriptionPage onSourcesChange={refreshSources} />
         ) : page === 'rules' ? (
           <ReplaceRulesPage />
@@ -4104,7 +4789,7 @@ function App() {
           <WebDavSettingsPage />
         ) : page === 'explore' ? (
           <ExplorePage onOpen={(book, index) => openReader(book, index, 'explore')} />
-        ) : page === 'shelf' ? (
+        ) : page === 'shelf' || page === 'detail' ? (
           <ShelfPage theme={settings.theme} onOpen={(item, jump) => void openShelfItem(item, jump)} />
         ) : page === 'bookmarks' ? (
           <BookmarksPage onOpenBookmark={target => void openBookmarkTarget(target)} />

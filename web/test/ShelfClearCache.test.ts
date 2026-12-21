@@ -81,7 +81,6 @@ const CLEAR_CACHE_PART_KEYS = [
 /** 范围弹窗里必须引用的 key（含内联默认值要与 zh-CN 逐字一致的那些）。 */
 const MODAL_KEYS = [
   'clearCacheTitle',
-  'clearCacheHint',
   'clearCacheServer',
   'clearCacheServerDesc',
   'clearCacheServerLocalDesc',
@@ -252,7 +251,7 @@ test('shelf-clear-cache - 范围弹窗：createPortal 到 document.body + 显式
   assert.equal((modal.match(/className=\{`modal-backdrop/g) ?? []).length, 1, '弹窗内只能有一层 modal-backdrop')
   // 铁律③：所有按钮显式 type="button"
   const buttons = modalButtons()
-  assert.equal(buttons.length, 5, `范围弹窗应有 5 个按钮（关闭 + 三选项 + 取消），实际 ${buttons.length}`)
+  assert.equal(buttons.length, 4, `范围弹窗应有 4 个按钮（三选项 + 取消），实际 ${buttons.length}`)
   for (const button of buttons) {
     assert.ok(/<button type="button"/.test(button), `每个按钮都必须显式 type="button"：${button.slice(0, 60)}`)
   }
@@ -488,14 +487,13 @@ test('shelf-clear-cache - issue #66：打开范围弹窗后「取消」⇒ 仍�
   assert.equal(state.layer, 'shelf')
 })
 
-test('shelf-clear-cache - issue #66：ESC / 点遮罩 / 执行完在组件侧都走同一个「只退一级」转移', () => {
+test('shelf-clear-cache - issue #66：点遮罩 / 执行完在组件侧都走同一个「只退一级」转移（ESC 已禁用）', () => {
   const modal = clearCacheModalSource()
 
   // 点遮罩：busy 时禁用，否则 onClose
   assert.ok(/onClick=\{busy \? undefined : onClose\}/.test(modal), '点遮罩必须等价于取消（onClose），清理中禁用')
-  // ESC：与取消等价（清理中忽略）
-  assert.ok(/event\.key === 'Escape'/.test(modal), '范围弹窗必须支持 ESC 关闭')
-  assert.ok(/Escape' && !busy\) onClose\(\)/.test(modal), 'ESC 必须与取消等价：只调 onClose，且清理中忽略')
+  // 用户要求：新界面/这些弹窗禁用 ESC 返回
+  assert.ok(!/event\.key === 'Escape'/.test(modal), '范围弹窗必须禁用 ESC 关闭')
   // 取消行：只调 onClose，不触发任何清理
   const rows = extractButtonElements(modal).filter(e => /className="[^"]*manage-action-row/.test(e))
   const cancel = rows.filter(e => !classesOf(e).includes('danger'))[0]
@@ -508,8 +506,8 @@ test('shelf-clear-cache - issue #66：ESC / 点遮罩 / 执行完在组件侧都
     /onClose=\{\(\) => dispatchShelfModal\(\{\s*type: 'closeClearCacheScope'\s*\}\)\}/.test(source),
     '范围弹窗的 onClose 必须只退一级（closeClearCacheScope）',
   )
-  // 一级自己也支持 ESC（回书架）；因为两级互斥挂载，不会一次连退两级
-  assert.ok(/event\.key === 'Escape'/.test(bookManageModalSource()), '书籍管理弹窗也必须支持 ESC 关闭')
+  // 一级（新详情页）也已禁用 ESC（用户要求新界面禁用 ESC 返回）
+  assert.ok(!/event\.key === 'Escape'/.test(bookManageModalSource()), '书籍管理弹窗必须禁用 ESC 关闭')
 })
 
 test('shelf-clear-cache - issue #66：层级是单一状态 ⇒ 二级不可能脱离一级单独出现（也不会两层同显）', () => {
@@ -726,23 +724,7 @@ test('shelf-clear-cache - 范围弹窗引用的每个 key 四语都有，且内�
     }
   }
 
-  // 副说明必须插值书名、且声明"不影响阅读进度/书架/封面"
-  assert.ok(/t\('shelf\.clearCacheHint',[\s\S]{0,220}?\{ name: item\.name \}/.test(modal), '副说明必须插值书名')
-  const mustNotAffect: Record<(typeof LOCALES)[number], string> = {
-    'zh-CN': '阅读进度',
-    'zh-TW': '閱讀進度',
-    'en-US': 'reading progress',
-    'ja-JP': '読書の進捗',
-  }
-  for (const locale of LOCALES) {
-    const hint = translationOf(locale).shelf.clearCacheHint as string
-    assert.ok(hint.includes('{{name}}'), `${locale} 副说明必须带 {{name}}`)
-    // 大小写不敏感：en 的 "Reading progress" 出现在句首
-    assert.ok(
-      hint.toLowerCase().includes(mustNotAffect[locale].toLowerCase()),
-      `${locale} 副说明必须声明不动「${mustNotAffect[locale]}」：${hint}`,
-    )
-  }
+  // 副说明已从弹窗移除（用户要求删掉），这里只验证三个选项的副说明各自能看出后果差异
 
   // 三个选项的副说明各自要能看出后果差异
   const clues: Record<(typeof LOCALES)[number], { server: string; browser: string; both: string }> = {
@@ -766,7 +748,6 @@ test('shelf-clear-cache - confirm() 的旧文案已改造为弹窗副说明：cl
   }
   const main = readSource('main.tsx')
   assert.ok(!main.includes('clearCacheConfirm'), 'main.tsx 里不得残留 clearCacheConfirm 引用')
-  assert.ok(main.includes("t('shelf.clearCacheHint'"), 'clearCacheHint 必须真的被弹窗引用（不是悬空 key）')
 })
 
 test('shelf-clear-cache - 副说明与成功/部分失败 toast 的运行时插值可用', async () => {

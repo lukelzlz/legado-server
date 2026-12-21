@@ -3,6 +3,9 @@ package io.legado.server
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
@@ -14,6 +17,8 @@ data class AudioPrefetchTask(
     val fromChapterIndex: Int,
     /** 从起始章起**再往后**多少章（含起始章共 ahead+1 章）。 */
     val ahead: Int,
+    /** 单本书内部并行缓存的章节数（调试「缓存所有有声」传 10）。 */
+    val chapterConcurrency: Int = 1,
 ) {
     /** 这个任务的区间是否覆盖第 [index] 章（用于判断"更窄的自动预取"要不要顶掉它）。 */
     fun covers(index: Int): Boolean = index >= fromChapterIndex && index <= fromChapterIndex + ahead
@@ -69,7 +74,7 @@ class AudioPrefetchService(
      * @return 本次**已受理**的章节数（≥1 表示已受理；`0` 只表示"没做"：开关关闭）。
      *         目录还没缓存时**也受理**（与漫画端同一裁决，理由见 [MangaPrefetchService.enqueue]）。
      */
-    fun enqueue(sourceId: String, bookUrl: String, fromChapterIndex: Int, ahead: Int = 1, pin: Boolean = false): Int {
+    fun enqueue(sourceId: String, bookUrl: String, fromChapterIndex: Int, ahead: Int = 1, pin: Boolean = false, chapterConcurrency: Int = 1): Int {
         if (!enabled) return 0
         if (pin) {
             // 「整本离线」的免死金牌越早打越好：中途重启也不至于被 GC 从半本开始删。
@@ -92,7 +97,7 @@ class AudioPrefetchService(
         val span = if (chapters == null) requestedAhead
         else ((start + requestedAhead).coerceAtMost(chapters.size - 1)) - start
 
-        requests[key] = AudioPrefetchTask(sourceId, bookUrl, start, span)
+        requests[key] = AudioPrefetchTask(sourceId, bookUrl, start, span, chapterConcurrency.coerceIn(1, 10))
         // ⚠️ 与漫画端同一条教训：`GET /books/audio/prefetch` 与书架 `cacheState` 都只认
         // `progress ∩ 活动 job`。入队时就把占位进度登账，否则"入队 → 第一章分段清单解析完"
         // 这段（抓目录时可达数秒）状态为空 ⇒ 书架列表报 idle/ready ⇒ 前端轮询门永久熄火，
@@ -145,31 +150,46 @@ class AudioPrefetchService(
 
             // 章口径（done）与分段口径（doneTracks）分开记：
             // done 只加"整章分段全部落盘"的章，doneTracks 加本次真正落盘的分段数。
-            var doneChapters = 0
-            var doneTracks = 0
-            var plannedTracks = 0
-            var failedTracks = 0
-            var lastError: String? = null
+            val doneChapters = java.util.concurrent.atomic.AtomicInteger(0)
+            val doneTracks = java.util.concurrent.atomic.AtomicInteger(0)
+            val plannedTracks = java.util.concurrent.atomic.AtomicInteger(0)
+            val failedTracks = java.util.concurrent.atomic.AtomicInteger(0)
+            val lastError = java.util.concurrent.atomic.AtomicReference<String?>(null)
+            val concurrency = task.chapterConcurrency.coerceIn(1, 10)
 
-            for ((offset, chapter) in planned.withIndex()) {
-                val chapterIndex = start + offset
-                // 逐章解析：一章的清单解析完就抓它，不做"先把全部目录页解析一遍"的突发
-                plannedTracks += ensureTracks(task.sourceId, task.bookUrl, chapter)
-                progress[key] = status(task, chapterIndex, doneChapters, planned.size, doneTracks, plannedTracks, failedTracks, lastError)
-                val outcome = fetchChapter(task.sourceId, task.bookUrl, chapter)
-                doneTracks += outcome.fetched
-                failedTracks += outcome.failed
-                if (outcome.firstError != null) lastError = outcome.firstError
-                // 整章就绪 ⇒ 这才算"完成一章"（章节口径的唯一判据，与目录绿点同源）
-                if (outcome.ready) doneChapters++
-                progress[key] = status(task, chapterIndex, doneChapters, planned.size, doneTracks, plannedTracks, failedTracks, lastError)
+            var baseOffset = 0
+            for (chunk in planned.chunked(concurrency)) {
+                val beforeFailed = failedTracks.get()
+                coroutineScope {
+                    chunk.mapIndexed { offset, chapter ->
+                        val chapterIndex = start + baseOffset + offset
+                        async {
+                            // 逐章解析：一章的清单解析完就抓它
+                            plannedTracks.addAndGet(ensureTracks(task.sourceId, task.bookUrl, chapter))
+                            progress[key] = status(
+                                task, chapterIndex,
+                                doneChapters.get(), planned.size, doneTracks.get(), plannedTracks.get(), failedTracks.get(), lastError.get(),
+                            )
+                            val outcome = fetchChapter(task.sourceId, task.bookUrl, chapter)
+                            doneTracks.addAndGet(outcome.fetched)
+                            failedTracks.addAndGet(outcome.failed)
+                            if (outcome.firstError != null) lastError.compareAndSet(null, outcome.firstError)
+                            // 整章就绪 ⇒ 这才算"完成一章"（章节口径的唯一判据，与目录绿点同源）
+                            if (outcome.ready) doneChapters.incrementAndGet()
+                            progress[key] = status(
+                                task, chapterIndex,
+                                doneChapters.get(), planned.size, doneTracks.get(), plannedTracks.get(), failedTracks.get(), lastError.get(),
+                            )
+                        }
+                    }.awaitAll()
+                }
+                baseOffset += chunk.size
                 // 每章收口后顺手看一眼配额：批量缓存正是把磁盘吃满的元凶，这里是最自然的触发点
                 runCatching { gc?.maybeRun() }
-                // 本章有失败 ⇒ 让上游喘一口再抓下一章。
+                // 本章有失败 ⇒ 让上游喘一口再抓下一批。
                 // 实测（2026-10-17 真实数据）：`fqnovelvod` 会成片地连不上（`HTTP connect timed out`），
-                // 而每次连接超时本身要烧 10s×2（AudioFetcher 内部还有一次立即重试）⇒ 一个坏地址就吃掉 20s。
                 // 紧接着立刻抓下一章只会更容易撞上同一波限制；这里退 2s 比"继续猛冲"更可能成功。
-                if (outcome.failed > 0) delay(FAILURE_COOLDOWN_MS)
+                if (failedTracks.get() > beforeFailed) delay(FAILURE_COOLDOWN_MS)
                 // 用户又点了别的章 ⇒ 立刻转向（断点续做）
                 if (requests.containsKey(key)) break
             }
@@ -320,6 +340,12 @@ class AudioPrefetchService(
         active.remove(key)
         jobs.remove(key)?.cancel()
         progress.remove(key)
+    }
+
+    /** 等某本书当前预取任务结束（批量调试逐本排队用；取消/失败也会结束等待）。 */
+    suspend fun waitUntilIdle(sourceId: String, bookUrl: String) {
+        val key = bookKey(sourceId, bookUrl)
+        while (jobs[key]?.isActive == true) delay(150)
     }
 
     fun cancelAll() {

@@ -91,6 +91,12 @@ class BookCacheService(
         }
     }
 
+    /** 等某本书当前缓存任务结束（批量调试逐本排队用；取消/失败也会结束等待）。 */
+    suspend fun waitUntilIdle(sourceId: String, bookUrl: String) {
+        val key = "$sourceId\u0000$bookUrl"
+        while (jobs[key]?.isActive == true) delay(150)
+    }
+
     private suspend fun cache(book: CachedBookRequest) {
         if (isLocalBook(book.sourceId, book.bookUrl)) {
             database.ensureLocalBookStatusReady(book.sourceId, book.bookUrl)
@@ -139,7 +145,11 @@ class BookCacheService(
             val firstFailure = AtomicReference<String?>(null)
             val cachedCount = AtomicInteger(alreadyCached.size)
             val lastProgressUpdate = AtomicLong(0L)
-            val semaphore = Semaphore(CACHE_CONCURRENCY)
+            val chapterConcurrency = book.chapterConcurrency
+                .takeIf { it > 0 }
+                ?.coerceIn(1, MAX_CHAPTER_CONCURRENCY)
+                ?: CACHE_CONCURRENCY
+            val semaphore = Semaphore(chapterConcurrency)
             // 插图预热的战果：**单张失败绝不影响正文缓存**（离线读文字优先），只计数 + 记首条原因
             val illustrationsCached = AtomicInteger(0)
             val illustrationFailures = AtomicInteger(0)
@@ -147,7 +157,7 @@ class BookCacheService(
 
             val bookName = database.listBookshelf().firstOrNull { it.sourceId == book.sourceId && it.bookUrl == book.bookUrl }?.name
             coroutineScope {
-                val batches = remaining.chunked(CACHE_CONCURRENCY)
+                val batches = remaining.chunked(chapterConcurrency)
                 for ((index, batch) in batches.withIndex()) {
                     if (!isActive) break
                     batch.map { chapter ->
@@ -311,6 +321,7 @@ class BookCacheService(
     private companion object {
         const val MAX_CHAPTER_BYTES = 2 * 1024 * 1024
         const val CACHE_CONCURRENCY = 4
+        const val MAX_CHAPTER_CONCURRENCY = 10
         /**
          * 单章插图预热的张数上限。
          *
@@ -330,6 +341,6 @@ class BookCacheService(
          * 留出足够裕量给前台请求（阅读正文、搜索、封面），
          * 缓存只是后台任务，永远不该饿死交互。
          */
-        const val MAX_GLOBAL_CHAPTER_FETCHES = 8
+        const val MAX_GLOBAL_CHAPTER_FETCHES = 10
     }
 }

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { i18n } from './i18n'
-import { api, joinWebDavPath, webDavFileUrl, WebDavInfo, ProgressSyncSettings, BackupExportSettings, AutoCacheSettings } from './api'
+import { api, joinWebDavPath, webDavFileUrl, WebDavInfo, ProgressSyncSettings, BackupExportSettings, AutoCacheSettings, BulkShelfCacheAction, BulkShelfCacheRunning } from './api'
 import { toast } from './Toast'
 import { backupImportNotes } from './backupImportNotes'
 import { Icon } from './icons'
@@ -93,6 +93,9 @@ export const AUTO_CACHE_INTERVAL_RANGE = [0.1, 240] as const
 /** 每轮本数：只有下限（服务端无上限，用户要求「书籍数量无上限」）。 */
 export const AUTO_CACHE_BOOKS_RANGE = [1, Number.MAX_SAFE_INTEGER] as const
 
+/** 调试批量缓存运行状态的轮询间隔（毫秒）。 */
+const BULK_CACHE_POLL_MS = 2000
+
 async function copyText(text: string, successMessage: string, failureMessage?: string) {
   try {
     await navigator.clipboard.writeText(text)
@@ -156,6 +159,11 @@ export function WebDavSettingsPage() {
   const [autoCacheSaving, setAutoCacheSaving] = useState<AutoCacheKind | null>(null)
   /** 勾选类开关的忙碌标记：不改任何按钮文案，因此不会有宽度变化引起的重排 */
   const [autoCacheBusy, setAutoCacheBusy] = useState(false)
+  /** 文件页「调试」区域：当前正在触发的批量缓存动作。 */
+  const [bulkCacheBusy, setBulkCacheBusy] = useState<BulkShelfCacheAction | null>(null)
+  /** 服务端正在运行的批量缓存动作（用于显示进度与启用对应取消按钮）。 */
+  const [bulkCacheRunning, setBulkCacheRunning] = useState<Partial<Record<BulkShelfCacheAction, BulkShelfCacheRunning>>>({})
+  const [bulkCacheCancelBusy, setBulkCacheCancelBusy] = useState<BulkShelfCacheAction | null>(null)
 
   // 本地书籍导入（仅 TXT / EPUB）
   const localBookInputRef = useRef<HTMLInputElement>(null)
@@ -372,6 +380,76 @@ export function WebDavSettingsPage() {
   /** 勾选即保存：「忽略内存大小限制」只有漫画与有声有。 */
   const handleToggleIgnoreQuota = (kind: 'comic' | 'audio', checked: boolean) => {
     void saveAutoCachePatch(kind === 'comic' ? { comicIgnoreQuota: checked } : { audioIgnoreQuota: checked }, null)
+  }
+
+  /** 轮询调试批量缓存状态：用于显示“处理中”与启用对应的取消按钮（刷新页面也能恢复）。 */
+  const refreshBulkCacheStatus = useCallback(async () => {
+    try {
+      const status = await api.bulkShelfCacheStatus()
+      const next: Partial<Record<BulkShelfCacheAction, BulkShelfCacheRunning>> = {}
+      for (const item of status.running) {
+        if (item.action === 'intros' || item.action === 'tocs' || item.action === 'novel' || item.action === 'comic' || item.action === 'audio') {
+          next[item.action] = item
+        }
+      }
+      setBulkCacheRunning(next)
+    } catch {
+      // 读状态失败不影响文件页其它功能；下一轮轮询会再试
+    }
+  }, [])
+
+  useEffect(() => {
+    void refreshBulkCacheStatus()
+    const timer = window.setInterval(() => { void refreshBulkCacheStatus() }, BULK_CACHE_POLL_MS)
+    return () => window.clearInterval(timer)
+  }, [refreshBulkCacheStatus])
+
+  /** 文件页「调试」区域：手动触发整架批量缓存（服务端逐本执行）。 */
+  const handleBulkCache = async (action: BulkShelfCacheAction) => {
+    if (bulkCacheBusy) return
+    setBulkCacheBusy(action)
+    try {
+      const result = await api.bulkShelfCache(action)
+      if (result.status === 'started' || result.status === 'queued') {
+        const count = result.status === 'started' ? result.total : result.queued
+        toast.success(t('webdav.debugCacheStarted', { count, defaultValue: `已开始处理 ${count} 本` }))
+      } else if (result.status === 'already_running') {
+        toast.info(t('webdav.debugCacheAlreadyRunning', { defaultValue: '任务正在运行中' }))
+      } else if (result.status === 'prefetch_disabled') {
+        toast.warning(t('webdav.debugCacheDisabled', { defaultValue: '缓存服务未启用' }))
+      } else {
+        toast.info(t('webdav.debugCacheNothing', { defaultValue: '没有可处理的书籍' }))
+      }
+      void refreshBulkCacheStatus()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('webdav.debugCacheFailed', { defaultValue: '操作失败' }))
+    } finally {
+      setBulkCacheBusy(null)
+    }
+  }
+
+  const handleCancelBulkCache = async (action: BulkShelfCacheAction) => {
+    if (bulkCacheCancelBusy) return
+    setBulkCacheCancelBusy(action)
+    try {
+      const result = await api.cancelBulkShelfCache(action)
+      if (result.status === 'cancelled') {
+        toast.info(t('webdav.debugCacheCancelled', { defaultValue: '已取消' }))
+        // 先乐观清掉本地运行态，避免等下一轮轮询前仍显示「处理中…」
+        setBulkCacheRunning(prev => {
+          const next = { ...prev }
+          delete next[action]
+          return next
+        })
+      } else {
+        toast.info(t('webdav.debugCacheIdle', { defaultValue: '没有正在运行的任务' }))
+      }
+      void refreshBulkCacheStatus()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('webdav.debugCacheFailed', { defaultValue: '操作失败' }))
+    } finally {
+      setBulkCacheCancelBusy(null)
+    }
   }
 
   /** 组内「保存」：把这一组的间隔与每轮本数一起提交（两者同属一个语义单元）。 */
@@ -913,6 +991,50 @@ export function WebDavSettingsPage() {
         <small className="progress-sync-hint">
           {t('webdav.autoCacheHint', { defaultValue: '「忽略内存大小限制」勾上后，这本自动缓存的书会被 pin 住、不会被缓存清理淘汰（漫画与有声各自的配额限制不再生效）。小说的正文缓存不占图/音配额，因此没有这一项。' })}
         </small>
+      </section>
+
+      <section className="webdav-section">
+        <h2 className="webdav-section-title">{t('webdav.debugCacheTitle', { defaultValue: '调试' })}</h2>
+        <p className="webdav-section-desc">
+          {t('webdav.debugCacheDesc', { defaultValue: '手动批量缓存书架内容（调试用）。缓存简介与目录在后台执行；小说、有声、漫画进入各自缓存队列。' })}
+        </p>
+        <div className="debug-cache-actions">
+          {([
+            { action: 'intros' as const, label: t('webdav.debugCacheIntros', { defaultValue: '缓存所有简介' }) },
+            { action: 'tocs' as const, label: t('webdav.debugCacheTocs', { defaultValue: '缓存所有目录' }) },
+            { action: 'novel' as const, label: t('webdav.debugCacheNovels', { defaultValue: '缓存所有小说' }) },
+            { action: 'comic' as const, label: t('webdav.debugCacheComics', { defaultValue: '缓存所有漫画' }) },
+            { action: 'audio' as const, label: t('webdav.debugCacheAudios', { defaultValue: '缓存所有有声' }) },
+          ]).map(item => {
+            const running = bulkCacheRunning[item.action]
+            const cacheBusy = bulkCacheBusy === item.action || Boolean(running)
+            return (
+              <div className="debug-cache-item" key={item.action}>
+                <button
+                  type="button"
+                  className="subtle-button"
+                  disabled={bulkCacheBusy !== null || Boolean(running)}
+                  onClick={() => void handleBulkCache(item.action)}
+                >
+                  {cacheBusy
+                    ? t('webdav.debugCacheRunning', { defaultValue: '处理中…' })
+                    : item.label}
+                </button>
+                <button
+                  type="button"
+                  className="subtle-button debug-cache-cancel"
+                  disabled={!running || bulkCacheCancelBusy !== null}
+                  title={running?.current ? `${running.processed}/${running.total} · ${running.current}` : undefined}
+                  onClick={() => void handleCancelBulkCache(item.action)}
+                >
+                  {bulkCacheCancelBusy === item.action
+                    ? t('webdav.debugCacheCancelling', { defaultValue: '取消中…' })
+                    : t('webdav.debugCacheCancel', { defaultValue: '取消' })}
+                </button>
+              </div>
+            )
+          })}
+        </div>
       </section>
 
       <section className="webdav-section">

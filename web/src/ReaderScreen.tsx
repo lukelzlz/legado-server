@@ -291,9 +291,13 @@ export function VirtualChapterList({
             onClick={() => onSelect(chapter.index)}
             title={`${chapter.title}${isCached ? ' ' + t('reader.cachedBadgeParens', '(已离线缓存)') : ''}`}
           >
-            <i />
-            <span className="reader-chapter-title">{chapter.title}</span>
-            {isCached && <span className="chapter-cached-badge" title={t('reader.cachedBadge', '已离线缓存')} />}
+            <span className="reader-chapter-main">
+              <i />
+              <span className="reader-chapter-title">{chapter.title}</span>
+              {chapter.wordCount && <span className="reader-chapter-word-count">{chapter.wordCount}</span>}
+              {isCached && <span className="chapter-cached-badge" title={t('reader.cachedBadge', '已离线缓存')} />}
+            </span>
+            {chapter.tag && <span className="reader-chapter-tag">{chapter.tag}</span>}
           </button>
         )
       })}
@@ -314,6 +318,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   const [chapterQuery, setChapterQuery] = useState('')
   const deferredQuery = useDeferredValue(chapterQuery)
   const [activeDrawer, setActiveDrawer] = useState<'toc' | 'settings' | null>(null)
+  const [refreshingChapter, setRefreshingChapter] = useState(false)
   const [toolbarsVisible, setToolbarsVisible] = useState(false)
   const [sliderChapterIndex, setSliderChapterIndex] = useState(chapterIndex)
   const [isDraggingSlider, setIsDraggingSlider] = useState(false)
@@ -1213,7 +1218,10 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     if (scrollStream.head <= 0) return
     const firstEl = scrollSectionRefs.current.get(scrollStream.head)
     if (!firstEl) return
-    if (firstEl.getBoundingClientRect().top > prependDistanceTrigger(window.innerHeight)) return
+    // 只在视口顶部接近流的顶部时前插。原判断只挡了「流顶部在视口下方」，
+    // 当读者已经滚到流内部（firstEl.top 是大负数）时仍会不断前插 12 章 ⇒
+    // 从目录跳到很后的章节时表现为“慢慢滑过去”。必须同时挡住负方向。
+    if (Math.abs(firstEl.getBoundingClientRect().top) > prependDistanceTrigger(window.innerHeight)) return
 
     const range = previousPrependRange(scrollStream.head)
     if (!range) return
@@ -1612,6 +1620,25 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   // 因此目录抽屉里的**整个缓存区**（后 50/100 章、全本、自定义范围、下载到本设备）对它不渲染。
   const localBook = isLocalBook({ sourceId: currentBook.details.sourceId, bookUrl: currentBook.bookUrl })
 
+  /** 刷新当前章节：绕过服务端正文缓存强制回源，成功后更新当前阅读内容与本地预载。 */
+  const refreshCurrentChapter = async () => {
+    if (!chapter || refreshingChapter) return
+    setRefreshingChapter(true)
+    try {
+      const result = await api.content(currentBook.details.sourceId, chapter.url, currentBook.bookUrl, undefined, true)
+      if (result?.content) {
+        preloadedContentRef.current.set(chapter.url, result.content)
+        setContent(result.content)
+        setLoadedChapterUrl(chapter.url)
+        toast.success(t('reader.refreshChapterDone', '当前章节已刷新'))
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('reader.refreshChapterFailed', '刷新章节失败'))
+    } finally {
+      setRefreshingChapter(false)
+    }
+  }
+
   const toggleShelf = async () => {
     if (inShelf) {
       if (!confirm(t('shelf.removeFromShelfConfirm', { name: bookName, defaultValue: `移出“${bookName}”将清除书架、阅读进度和缓存封面，确定继续吗？` }))) return
@@ -1629,6 +1656,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       tocUrl: currentBook.details.tocUrl,
       coverUrl: fallbackCover || undefined,
       alternateSources: currentBook.details.alternateSources,
+      intro: currentBook.details.intro,
     })
     setInShelf(true)
     toast.success(t('reader.addedToShelfToast', { name: bookName, defaultValue: `《${bookName}》已加入书架` }))
@@ -2220,7 +2248,13 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         const viewportTopThreshold = Math.min(clientHeight * 0.25, 240)
         const atTop = chapterIndexAtViewportTop(slots, viewportTopThreshold)
         if (atTop !== null && atTop !== current.chapter.index) {
-          advanceStreamChapter(atTop)
+          // 只有滚动方向与章节变化方向一致时才更新当前章：
+          // - 初始对齐 / 图片加载造成的布局位移会触发滚动事件，此时视口可能短暂落在更早的章；
+          // - 若把这个中间值写成进度，退出时就会保存成「上一章」，点第 100 章却记成第 98 章。
+          // - scrollDelta === 0（纯布局位移、无实际滚动）不算逆向变动，否则初始对齐永远落不了章。
+          const movingBackward = atTop < current.chapter.index
+          const wrongDirection = (movingBackward && scrollDelta > 0) || (!movingBackward && scrollDelta < 0)
+          if (!wrongDirection) advanceStreamChapter(atTop)
         }
 
         /**
@@ -2604,6 +2638,12 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       </div>
       <strong className="reader-header-title" title={bookName}>{bookName}</strong>
       <div className="reader-header-actions">
+        <IconButton
+          className={refreshingChapter ? 'refreshing' : ''}
+          label={t('reader.refreshChapter', '刷新当前章节')}
+          icon="refresh"
+          onClick={() => void refreshCurrentChapter()}
+        />
         <IconButton label={t('reader.switchSource', '切换书源')} icon="sliders" onClick={() => setShowSourceSwitch(true)} />
         <IconButton label={t('reader.bookmarks', '书签')} icon="bookmark" onClick={() => setShowBookmarks(true)} />
         <IconButton label={t('reader.settings', '阅读设置')} icon="settings" onClick={() => setActiveDrawer(d => d === 'settings' ? null : 'settings')} />
@@ -2652,7 +2692,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
             setActiveDrawer(null)
           }
         }}
-        itemHeight={40}
+        itemHeight={currentBook.chapters.some(chapter => Boolean(chapter.tag)) ? 58 : 40}
         overscan={8}
         autoScrollKey={activeDrawer === 'toc' || settings.sidebarPinned ? 1 : 0}
       />

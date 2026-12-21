@@ -9,7 +9,7 @@ import type { ReaderSettings } from './readerSettings'
 import { SUPPORTED_LOCALES, type SupportedLocale, changeAppLanguage, getCurrentLocale } from './i18n'
 import { api } from './api'
 
-export type AppPage = 'sources' | 'subscriptions' | 'library' | 'shelf' | 'reader' | 'rules' | 'webdav' | 'explore' | 'bookmarks'
+export type AppPage = 'sources' | 'subscriptions' | 'library' | 'shelf' | 'detail' | 'reader' | 'rules' | 'webdav' | 'explore' | 'bookmarks'
 
 export interface AppHeaderProps {
   page: AppPage
@@ -288,7 +288,7 @@ export function AppHeader({
         </button>
         <button
           type="button"
-          className={page === 'shelf' ? 'active' : ''}
+          className={page === 'shelf' || page === 'detail' ? 'active' : ''}
           onClick={() => onNavigate('shelf')}
         >
           {t('header.shelf')}

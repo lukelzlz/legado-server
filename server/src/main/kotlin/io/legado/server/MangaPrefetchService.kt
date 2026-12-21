@@ -3,6 +3,9 @@ package io.legado.server
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
@@ -14,6 +17,8 @@ data class MangaPrefetchTask(
     val fromChapterIndex: Int,
     /** 从起始章起**再往后**多少章（含起始章共 ahead+1 章）。 */
     val ahead: Int,
+    /** 单本书内部并行缓存的章节数（调试「缓存所有漫画」传 10）。 */
+    val chapterConcurrency: Int = 1,
 ) {
     /** 这个任务的区间是否覆盖第 [index] 章（用于判断"更窄的自动预取"要不要顶掉它）。 */
     fun covers(index: Int): Boolean = index >= fromChapterIndex && index <= fromChapterIndex + ahead
@@ -108,7 +113,7 @@ class MangaPrefetchService(
      *         "目录还没缓存"误判成"没事可做"，预取就永远不会启动（用户反馈的
      *         "只有打开书了进度才动"正是这条旧行为）。
      */
-    fun enqueue(sourceId: String, bookUrl: String, fromChapterIndex: Int, ahead: Int = 1, pin: Boolean = false): Int {
+    fun enqueue(sourceId: String, bookUrl: String, fromChapterIndex: Int, ahead: Int = 1, pin: Boolean = false, chapterConcurrency: Int = 1): Int {
         if (!enabled) return 0
         if (pin) {
             // 「整本离线」的免死金牌越早打越好：中途重启也不至于被 GC 从半本开始删。
@@ -133,7 +138,7 @@ class MangaPrefetchService(
         val span = if (chapters == null) requestedAhead
         else ((start + requestedAhead).coerceAtMost(chapters.size - 1)) - start
 
-        requests[key] = MangaPrefetchTask(sourceId, bookUrl, start, span)
+        requests[key] = MangaPrefetchTask(sourceId, bookUrl, start, span, chapterConcurrency.coerceIn(1, 10))
         // ⚠️ **必须在返回前就把进度登账**（本函数是同步的，`drain` 之后才会第一次写 `progress`）：
         // `GET /books/images/prefetch` 与 `GET /bookshelf` 的 `cacheState='caching'` 都只认
         // `progress ∩ 活动 job`。以前这里不写 ⇒ 从入队到第一章清单解析完这段（抓目录时可达数秒）
@@ -197,26 +202,40 @@ class MangaPrefetchService(
 
             // 章口径（done）与图片口径（doneImages）分开记：
             // done 只加"整章图片全部落盘"的章，doneImages 加本次真正落盘的张数。
-            var doneChapters = 0
-            var doneImages = 0
-            var plannedImages = 0
-            var failedImages = 0
-            var lastError: String? = null
+            val doneChapters = java.util.concurrent.atomic.AtomicInteger(0)
+            val doneImages = java.util.concurrent.atomic.AtomicInteger(0)
+            val plannedImages = java.util.concurrent.atomic.AtomicInteger(0)
+            val failedImages = java.util.concurrent.atomic.AtomicInteger(0)
+            val lastError = java.util.concurrent.atomic.AtomicReference<String?>(null)
+            val concurrency = task.chapterConcurrency.coerceIn(1, 10)
 
-            for ((offset, chapter) in planned.withIndex()) {
-                val chapterIndex = start + offset
-                // 逐章解析：一章的清单解析完就抓它，不做"先把全部目录页解析一遍"的突发
-                plannedImages += ensureManifest(task.sourceId, task.bookUrl, chapter)
-                progress[key] = status(task, chapterIndex, doneChapters, planned.size, doneImages, plannedImages, failedImages, lastError)
-                val outcome = fetchChapter(task.sourceId, task.bookUrl, chapter)
-                doneImages += outcome.fetched
-                failedImages += outcome.failed
-                if (outcome.firstError != null) lastError = outcome.firstError
-                // 整章就绪 ⇒ 这才算"完成一章"（章节口径的唯一判据，与目录绿点同源）
-                if (outcome.ready) doneChapters++
-                progress[key] = status(task, chapterIndex, doneChapters, planned.size, doneImages, plannedImages, failedImages, lastError)
-                // 每章收口后顺手看一眼配额：预取正是把磁盘吃满的元凶，这里是最自然的触发点。
-                // "没超阈值"的检查只有一条 sum，代价可忽略。
+            var baseOffset = 0
+            for (chunk in planned.chunked(concurrency)) {
+                coroutineScope {
+                    chunk.mapIndexed { offset, chapter ->
+                        val chapterIndex = start + baseOffset + offset
+                        async {
+                            // 逐章解析：一章的清单解析完就抓它
+                            plannedImages.addAndGet(ensureManifest(task.sourceId, task.bookUrl, chapter))
+                            progress[key] = status(
+                                task, chapterIndex,
+                                doneChapters.get(), planned.size, doneImages.get(), plannedImages.get(), failedImages.get(), lastError.get(),
+                            )
+                            val outcome = fetchChapter(task.sourceId, task.bookUrl, chapter)
+                            doneImages.addAndGet(outcome.fetched)
+                            failedImages.addAndGet(outcome.failed)
+                            if (outcome.firstError != null) lastError.compareAndSet(null, outcome.firstError)
+                            // 整章就绪 ⇒ 这才算"完成一章"（章节口径的唯一判据，与目录绿点同源）
+                            if (outcome.ready) doneChapters.incrementAndGet()
+                            progress[key] = status(
+                                task, chapterIndex,
+                                doneChapters.get(), planned.size, doneImages.get(), plannedImages.get(), failedImages.get(), lastError.get(),
+                            )
+                        }
+                    }.awaitAll()
+                }
+                baseOffset += chunk.size
+                // 每批收口后顺手看一眼配额：预取正是把磁盘吃满的元凶，这里是最自然的触发点。
                 runCatching { gc?.maybeRun() }
                 // 用户又点了别的章 ⇒ 立刻转向（断点续做）
                 if (requests.containsKey(key)) break
@@ -390,6 +409,12 @@ class MangaPrefetchService(
         active.remove(key)
         jobs.remove(key)?.cancel()
         progress.remove(key)
+    }
+
+    /** 等某本书当前预取任务结束（批量调试逐本排队用；取消/失败也会结束等待）。 */
+    suspend fun waitUntilIdle(sourceId: String, bookUrl: String) {
+        val key = bookKey(sourceId, bookUrl)
+        while (jobs[key]?.isActive == true) delay(150)
     }
 
     fun cancelAll() {

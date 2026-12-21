@@ -228,8 +228,28 @@ fun Application.legadoApplication(
             log = { message -> log.info(message) },
         )
         autoCacheScheduler.start()
+        // 每天 00:00 自动刷新书架书籍的简介 + 目录；请求失败时保留旧简介/旧目录缓存。
+        val shelfRefreshScheduler = ShelfRefreshScheduler(
+            database = database,
+            runner = runner,
+            scope = this@legadoApplication,
+            log = { message -> log.info(message) },
+        )
+        shelfRefreshScheduler.start()
+        // 文件页「调试」批量缓存：逐本执行 + 可取消；停机时把在跑的任务取消掉。
+        val bulkShelfCache = BulkShelfCacheService(
+            database = database,
+            runner = runner,
+            bookCache = bookCache,
+            mangaPrefetch = mangaPrefetch,
+            audioPrefetch = audioPrefetch,
+            scope = this@legadoApplication,
+            log = { message -> log.info(message) },
+        )
         // 启动顺序：所有后台服务都建好之后才注册停机钩子（照抄 backupExportScheduler 的接法）
         val stopServices = {
+            shelfRefreshScheduler.stop()
+            bulkShelfCache.stop()
             autoCacheScheduler.stop()
             subscriptions.stop(); bookCache.stop(); backupExportScheduler.stop()
             ttsSessions.close(); database.close()
@@ -254,6 +274,7 @@ fun Application.legadoApplication(
             // 开关关掉时传 null ⇒ 该路由回 503「未启用」，与"不动任何东西"的回滚语义一致。
             coverSelfHeal.takeIf { config.coverSelfHealEnabled },
             autoCacheScheduler,
+            bulkShelfCache,
         )
         webDavRoutes(auth, webDavStorage, database, coverCache, runner)
         staticWeb()

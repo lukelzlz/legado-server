@@ -319,6 +319,32 @@ class JsSandboxCompletionValueTest {
     }
 
     @Test
+    fun `content in div keeps text when illustration is outside the div`() {
+        // 回归：正文在 div 内、插图在 div 外时，删 div 后只剩插图占位标记；
+        // 旧逻辑把占位标记当作“还有文本”不触发 fallback ⇒ 整章只剩一张图、正文丢失。
+        val ruleContent = """
+            <js>
+            var data = JSON.stringify({ content: '<div rs-native>第一段正文</div><img src="https://cdn.example.com/w.jpg">' });
+            data;
+            </js>${'$'}.content
+        """.trimIndent()
+        val source = """
+            {
+              "bookSourceUrl":"divwrap_plus_img",
+              "bookSourceName":"外层div加外部插图",
+              "ruleContent":{"content":${JsonPrimitive(ruleContent)}}
+            }
+        """.trimIndent()
+        val payload = """{"book_id":"1","title":"第一章"}"""
+        val b64 = java.util.Base64.getEncoder().encodeToString(payload.toByteArray(Charsets.UTF_8))
+
+        val content = RuleRunner().content(source, "data:;base64,$b64," + """{"type":"qingtian"}""")
+
+        assertTrue("div 内正文不得丢失，实际='${content.content}'", content.content.contains("第一段正文"))
+        assertTrue("外部插图仍应保留，实际='${content.content}'", content.content.contains("https://cdn.example.com/w.jpg"))
+    }
+
+    @Test
     fun `content with structural divs still drops the div containers`() {
         // 反向约束：**多个**结构性 div（导航/广告等）仍应被删掉，只留正文段落。
         val ruleContent = """

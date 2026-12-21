@@ -84,7 +84,8 @@ fun Route.authRoutes(auth: AuthService) {
             if (!auth.canAttempt(remote)) { call.respondApiError(HttpStatusCode.TooManyRequests, "rate_limited", "请稍后再试"); return@post }
             val request = call.receive<LoginRequest>()
             if (!auth.database.verifyPassword(request.password)) {
-                auth.failure(remote); call.application.log.warn("authentication failed from {}", remote); call.respondApiError(HttpStatusCode.Unauthorized, "invalid_credentials", "密码不正确"); return@post
+                auth.failure(remote); call.application.log.warn("authentication failed from {}", remote)
+                call.respondApiError(HttpStatusCode.Unauthorized, "invalid_credentials", "密码不正确"); return@post
             }
             auth.success(remote)
             val session = auth.database.createSession()

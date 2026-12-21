@@ -603,21 +603,58 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
     }
     fun saveProgress(progress: ReadingProgress): ReadingProgress = write { db ->
         val now = System.currentTimeMillis()
+        val existing = db.prepareStatement("select source_id,book_url,chapter_url,chapter_index,scroll_position,updated_at,position_ms,chapter_pos from reading_progress where source_id=? and book_url=?").use {
+            it.setString(1, progress.sourceId); it.setString(2, progress.bookUrl)
+            it.executeQuery().use { rs ->
+                if (rs.next()) ReadingProgress(
+                    sourceId = rs.getString(1),
+                    bookUrl = rs.getString(2),
+                    chapterUrl = rs.getString(3),
+                    chapterIndex = rs.getInt(4),
+                    scrollPosition = rs.getDouble(5),
+                    updatedAt = rs.getLong(6),
+                    positionMs = rs.readPositionMs(7),
+                    chapterPos = rs.readNullableInt(8),
+                ) else null
+            }
+        }
+        val clientTs = progress.clientUpdatedAt
+        if (clientTs != null && clientTs > 0L && existing != null && existing.updatedAt > clientTs) {
+            return@write existing
+        }
+        val effectiveUpdatedAt = if (clientTs != null && clientTs in 1L..now) {
+            maxOf(clientTs, existing?.updatedAt ?: 0L)
+        } else {
+            now
+        }
         // `position_ms` 用 `coalesce(excluded, ...)` 而不是直接覆盖：
         // 小说/漫画的写入路径从不带这个字段（null），绝不能因为一次文本阅读把音频的毫秒进度抹掉。
-        db.prepareStatement("""insert into reading_progress(source_id,book_url,chapter_url,chapter_index,scroll_position,position_ms,updated_at) values(?,?,?,?,?,?,?)
-            on conflict(source_id,book_url) do update set chapter_url=excluded.chapter_url,chapter_index=excluded.chapter_index,scroll_position=excluded.scroll_position,position_ms=coalesce(excluded.position_ms,reading_progress.position_ms),updated_at=excluded.updated_at""").use {
+        // `chapter_pos` 若显式传入则采用新值；未传入时仅在「同一章且同一比例位置」下保留旧值，
+        // 若章节或比例已变但未带字符偏移（如旧端或非小说写入），清空为 null 以免跨章沿用旧章字符偏移。
+        db.prepareStatement("""insert into reading_progress(source_id,book_url,chapter_url,chapter_index,scroll_position,position_ms,chapter_pos,updated_at) values(?,?,?,?,?,?,?,?)
+            on conflict(source_id,book_url) do update set chapter_url=excluded.chapter_url,chapter_index=excluded.chapter_index,scroll_position=excluded.scroll_position,position_ms=coalesce(excluded.position_ms,reading_progress.position_ms),chapter_pos=case when excluded.chapter_pos is not null then excluded.chapter_pos when excluded.chapter_index=reading_progress.chapter_index and excluded.scroll_position=reading_progress.scroll_position then reading_progress.chapter_pos else null end,updated_at=excluded.updated_at""").use {
             it.setString(1, progress.sourceId); it.setString(2, progress.bookUrl); it.setString(3, progress.chapterUrl); it.setInt(4, progress.chapterIndex); it.setDouble(5, progress.scrollPosition)
             progress.positionMs?.let { value -> it.setLong(6, value) } ?: it.setNull(6, java.sql.Types.INTEGER)
-            it.setLong(7, now); it.executeUpdate()
+            progress.chapterPos?.let { value -> it.setInt(7, value) } ?: it.setNull(7, java.sql.Types.INTEGER)
+            it.setLong(8, effectiveUpdatedAt); it.executeUpdate()
         }
         db.prepareStatement("update book_shelf set last_read_at=? where source_id=? and book_url=?").use {
-            it.setLong(1, now); it.setString(2, progress.sourceId); it.setString(3, progress.bookUrl); it.executeUpdate()
+            it.setLong(1, effectiveUpdatedAt); it.setString(2, progress.sourceId); it.setString(3, progress.bookUrl); it.executeUpdate()
         }
-        progress.copy(updatedAt = now)
+        val effectiveChapterPos = when {
+            progress.chapterPos != null -> progress.chapterPos
+            existing != null && existing.chapterIndex == progress.chapterIndex && existing.scrollPosition == progress.scrollPosition -> existing.chapterPos
+            else -> null
+        }
+        progress.copy(
+            updatedAt = effectiveUpdatedAt,
+            positionMs = progress.positionMs ?: existing?.positionMs,
+            chapterPos = effectiveChapterPos,
+            clientUpdatedAt = null,
+        )
     }
-    fun getProgress(sourceId: String, bookUrl: String): ReadingProgress? = connect { db -> db.prepareStatement("select source_id,book_url,chapter_url,chapter_index,scroll_position,updated_at,position_ms from reading_progress where source_id=? and book_url=?").use {
-        it.setString(1, sourceId); it.setString(2, bookUrl); it.executeQuery().use { rs -> if (rs.next()) ReadingProgress(rs.getString(1), rs.getString(2), rs.getString(3), rs.getInt(4), rs.getDouble(5), rs.getLong(6), positionMs = rs.readPositionMs(7)) else null }
+    fun getProgress(sourceId: String, bookUrl: String): ReadingProgress? = connect { db -> db.prepareStatement("select source_id,book_url,chapter_url,chapter_index,scroll_position,updated_at,position_ms,chapter_pos from reading_progress where source_id=? and book_url=?").use {
+        it.setString(1, sourceId); it.setString(2, bookUrl); it.executeQuery().use { rs -> if (rs.next()) ReadingProgress(rs.getString(1), rs.getString(2), rs.getString(3), rs.getInt(4), rs.getDouble(5), rs.getLong(6), positionMs = rs.readPositionMs(7), chapterPos = rs.readNullableInt(8)) else null }
     } }
 
     /** 读取服务端设置（前端设置存 localStorage，但**服务端自己用的**配置必须可持久化）。 */
@@ -727,6 +764,9 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
      */
     private fun java.sql.ResultSet.readPositionMs(column: Int): Long? =
         (getObject(column) as? Number)?.toLong()
+
+    private fun java.sql.ResultSet.readNullableInt(column: Int): Int? =
+        (getObject(column) as? Number)?.toInt()
 
     // ------------------------------------------------------------------
     // 漫画链路 · 章节清单（L2）
@@ -1711,8 +1751,8 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             }
         }
     }
-    fun listBookshelf(): List<BookshelfItem> = connect { db -> db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url order by s.last_read_at desc""").use { query -> query.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.toShelf()) } } } }
-    fun getShelfBookByUrl(bookUrl: String): BookshelfItem? = connect { db -> db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url where s.book_url=?""").use { it.setString(1, bookUrl); it.executeQuery().use { rs -> if (rs.next()) rs.toShelf() else null } } }
+    fun listBookshelf(): List<BookshelfItem> = connect { db -> db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert,p.chapter_pos from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url order by s.last_read_at desc""").use { query -> query.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.toShelf()) } } } }
+    fun getShelfBookByUrl(bookUrl: String): BookshelfItem? = connect { db -> db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert,p.chapter_pos from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url where s.book_url=?""").use { it.setString(1, bookUrl); it.executeQuery().use { rs -> if (rs.next()) rs.toShelf() else null } } }
     fun setBookshelfFlags(sourceId: String, bookUrl: String, allowUpdate: Boolean?, deleteAlert: Boolean?): BookshelfItem? = write { db ->
         val sets = mutableListOf<String>()
         val values = mutableListOf<Any>()
@@ -1761,7 +1801,6 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             stmt.executeQuery().use { rs -> if (rs.next()) rs.getString(1)?.trim()?.takeIf { it.isNotEmpty() } else null }
         }
     }
-
     fun setBookshelfCompleted(sourceId: String, bookUrl: String, completed: Boolean): BookshelfItem? = write { db ->
         db.prepareStatement("update book_shelf set completed=? where source_id=? and book_url=?").use {
             it.setInt(1, if (completed) 1 else 0); it.setString(2, sourceId); it.setString(3, bookUrl); it.executeUpdate()
@@ -4506,6 +4545,7 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             // 有声书的毫秒位置（文本/漫画恒为 null，语义不可混用）；导出行回、进度同步都用它
             positionMs = runCatching { (getObject(20) as? Number)?.toLong() }.getOrNull(),
             intro = runCatching { getString(21) }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() },
+            chapterPos = runCatching { (getObject(24) as? Number)?.toInt() }.getOrNull(),
             variable = runCatching { getString(19) }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() },
             allowUpdate = runCatching { getInt(22) != 0 }.getOrDefault(true),
             deleteAlert = runCatching { getInt(23) != 0 }.getOrDefault(true),
@@ -4860,7 +4900,7 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
         }
     }
 
-    private fun getBookshelf(db: Connection, sourceId: String, bookUrl: String): BookshelfItem? = db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url where s.source_id=? and s.book_url=?""").use { it.setString(1, sourceId); it.setString(2, bookUrl); it.executeQuery().use { rs -> if (rs.next()) rs.toShelf() else null } }
+    private fun getBookshelf(db: Connection, sourceId: String, bookUrl: String): BookshelfItem? = db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert,p.chapter_pos from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url where s.source_id=? and s.book_url=?""").use { it.setString(1, sourceId); it.setString(2, bookUrl); it.executeQuery().use { rs -> if (rs.next()) rs.toShelf() else null } }
 
     /**
      * 判断 `coverUrl` 是否为本服务自己的封面接口地址（自引用）。
@@ -4901,6 +4941,10 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
         // 幂等：老库补列，新库由上方 create table + 本句都安全。
         if ("position_ms" !in columns) {
             db.createStatement().use { it.executeUpdate("alter table reading_progress add column position_ms integer") }
+        }
+        // 小说双轨字符级锚点（ADR-039）：0-based 字符偏移，与安卓 durChapterPos / Bookmark.chapterPos 同语义。
+        if ("chapter_pos" !in columns) {
+            db.createStatement().use { it.executeUpdate("alter table reading_progress add column chapter_pos integer") }
         }
     }
     private fun migrateBookshelf(db: Connection) {

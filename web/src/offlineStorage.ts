@@ -359,6 +359,10 @@ export interface OfflineProgressItem {
   chapterIndex: number
   scrollPosition: number
   updatedAt: number
+  chapterTitle?: string
+  positionMs?: number
+  bookKind?: string
+  chapterPos?: number | null
 }
 
 export function enqueueOfflineProgress(progress: OfflineProgressItem): void {
@@ -371,6 +375,34 @@ export function enqueueOfflineProgress(progress: OfflineProgressItem): void {
     )
     filtered.push(progress)
     localStorage.setItem(OFFLINE_PROGRESS_QUEUE_KEY, JSON.stringify(filtered))
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * 在线实时保存成功后，从离线积压队列中移除该书不晚于 `maxUpdatedAt` 的记录，
+ * 避免在线请求自身又触发一次重复的队列回放。
+ */
+export function dequeueOfflineProgress(
+  sourceId: string,
+  bookUrl: string,
+  maxUpdatedAt: number = Number.POSITIVE_INFINITY,
+): void {
+  try {
+    const raw = localStorage.getItem(OFFLINE_PROGRESS_QUEUE_KEY)
+    if (!raw) return
+    const queue: OfflineProgressItem[] = JSON.parse(raw)
+    if (!Array.isArray(queue) || queue.length === 0) return
+    const remaining = queue.filter(
+      (item) => !(item.sourceId === sourceId && item.bookUrl === bookUrl && item.updatedAt <= maxUpdatedAt),
+    )
+    if (remaining.length === queue.length) return
+    if (remaining.length > 0) {
+      localStorage.setItem(OFFLINE_PROGRESS_QUEUE_KEY, JSON.stringify(remaining))
+    } else {
+      localStorage.removeItem(OFFLINE_PROGRESS_QUEUE_KEY)
+    }
   } catch {
     // ignore
   }

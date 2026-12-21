@@ -251,6 +251,12 @@ class BookProgressSync(
         positionMs: Long? = null,
         /** 书籍类别：`audio` 写带 `_audio` 文件，`comic` 写带 `_comic` 文件，小说保持原格式。 */
         bookKind: String? = null,
+        /**
+         * **小说/文本**的显式章内字符偏移（`reading_progress.chapter_pos`）。
+         * 非空时覆盖写入 `durChapterPos`（与手机端文本书籍的 `durChapterPos` 语义一致）；
+         * 为空时保持既有兜底：沿用文件中已有的 `durChapterPos` 或默认值 [chapterPos]。
+         */
+        chapterPosOverride: Int? = null,
     ): Boolean = runCatching {
         val dir = ensureDirectory() ?: return@runCatching false
         val existing = findFile(bookName, author, bookKind)
@@ -274,6 +280,7 @@ class BookProgressSync(
                 "durChapterPos",
                 JsonPrimitive(
                     positionMs?.toInt()
+                        ?: chapterPosOverride
                         ?: (previous?.get("durChapterPos")?.jsonPrimitive?.intOrNull ?: chapterPos),
                 ),
             )

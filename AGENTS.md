@@ -322,6 +322,8 @@ AI 与人类协作时必须明确当前达到的完成度阶梯，严禁混淆�
 | PROPOSAL-035 | 大规模书源搜索范围选择器（多分组与多书源） | [`docs/proposals/PROPOSAL-035-large-source-search-scope-picker.md`](docs/proposals/PROPOSAL-035-large-source-search-scope-picker.md) | Accepted |
 | PROPOSAL-036 | 订阅源入库与打开、规则订阅、一键导入协议（对齐开源阅读「订阅」页，Issue #88） | [`docs/proposals/PROPOSAL-036-rss-sources-rule-subscriptions-and-online-import.md`](docs/proposals/PROPOSAL-036-rss-sources-rule-subscriptions-and-online-import.md) | Implemented（待用户验收） |
 | PROPOSAL-038 | 书架大列表渲染性能优化（Issue #103，方案 B：页码分页 48 本/页 + 两侧悬浮翻页钮 + 末尾「加载更多（剩余 X 本）」按钮 + 封面 `loading="lazy"`；`content-visibility` 经复审实测否决，后端零改） | [`docs/proposals/PROPOSAL-038-bookshelf-large-list-performance.md`](docs/proposals/PROPOSAL-038-bookshelf-large-list-performance.md) | Accepted |
+| PROPOSAL-039 | legado-server 版本化发版机制（release-please + 产物与镜像版本号） | [`docs/proposals/PROPOSAL-039-release-process.md`](docs/proposals/PROPOSAL-039-release-process.md) | Accepted |
+| PROPOSAL-040 | 小说阅读器连续滚动引擎重实现与全链路状态同步记录（流起点锚定 + 显式前插 + 双轨字符锚点 + 全生命周期零丢失同步） | [`docs/proposals/PROPOSAL-040-reader-continuous-scroll-and-state-sync.md`](docs/proposals/PROPOSAL-040-reader-continuous-scroll-and-state-sync.md) | Accepted |
 
 ### 架构决策记录 (ADR)
 | 编号 | 决策标题 | 关联文档 | 状态 |
@@ -362,6 +364,8 @@ AI 与人类协作时必须明确当前达到的完成度阶梯，严禁混淆�
 | ADR-034 | 采用服务端候选查询与并集范围模型支持大规模书源搜索选择 | [`docs/decisions/ADR-034-large-source-search-scope-selection.md`](docs/decisions/ADR-034-large-source-search-scope-selection.md) | Accepted |
 | ADR-035 | 订阅源作为独立实体入库（`rss_source` + `rss::` 浏览器会话），一键导入按类型分发，不自动跟随页面链接；类型判别照抄上游 | [`docs/decisions/ADR-035-rss-source-as-first-class-entity-and-online-import-dispatch.md`](docs/decisions/ADR-035-rss-source-as-first-class-entity-and-online-import-dispatch.md) | Accepted |
 | ADR-037 | 书架大列表采用页码分页（48 本/页）+ 显式「加载更多」按钮 + 两侧悬浮翻页钮，封面 `loading="lazy"`；卡片 `content-visibility: auto` 被 ADR-037 §6（复审实测）否决；分页在前端客户端切片，后端零改 | [`docs/decisions/ADR-037-bookshelf-incremental-rendering-and-lazy-loading.md`](docs/decisions/ADR-037-bookshelf-incremental-rendering-and-lazy-loading.md) | Accepted |
+| ADR-038 | 采用 release-please 进行自动化版本化发版 | [`docs/decisions/ADR-038-release-please-versioning.md`](docs/decisions/ADR-038-release-please-versioning.md) | Accepted |
+| ADR-039 | 采用流起点锚定、显式前插与双轨字符锚点构建跨平台连续滚动与进度同步引擎 | [`docs/decisions/ADR-039-anchor-first-scroll-stream-and-dual-track-progress-sync.md`](docs/decisions/ADR-039-anchor-first-scroll-stream-and-dual-track-progress-sync.md) | Accepted |
 
 ### 工作记忆与历史推演归档 (Sessions Chronicle)
 | 日期 / ID | 类型 | 标题 / 议题 | 关联文档 | 状态 |

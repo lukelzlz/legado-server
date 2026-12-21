@@ -1,5 +1,4 @@
-import React, { CSSProperties, PointerEvent as ReactPointerEvent, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
+import React, { CSSProperties, PointerEvent as ReactPointerEvent, TouchEvent as ReactTouchEvent, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, BookDetails, BookmarkRecord, Chapter, ReadingProgress, SearchResult } from './api'
 import { Icon } from './icons'
@@ -10,19 +9,29 @@ import { matchBestChapter } from './sourceSwitchRemap'
 import { calculatePaginationLayout, chapterTurnClassName, findFirstFullyVisibleParagraphIndex, isAtBottomBoundary, isAtTopBoundary, isInteractiveReaderTarget, isTapGesture, paginateTapZone, scrollTapZone, splitParagraphs, swipeDirection, ViewportBounds } from './readerInteractions'
 import type { ChapterTurnDirection, ChapterTurnPhase } from './readerInteractions'
 import {
-  bufferLoadRange,
+  buildPrefetchQueue,
   chapterIndexAtViewportTop,
+  computeExplicitPrependScrollY,
   computeFirstRenderedIndex,
-  estimateChapterHeight,
+  initAnchorStream,
+  isTopPullPrependGesture,
   keepRenderedDistance,
-  nextAppendRange,
   planPlaceholders,
-  prependDistanceTrigger,
-  prependScrollFix,
-  previousPrependRange,
   scrollSectionKey,
+  shouldAppendDownstream,
+  TOP_PULL_PREPEND_THRESHOLD_PX,
+  trimStreamOnReflow,
 } from './readerScrollStream'
 import type { ScrollStreamSlot } from './readerScrollStream'
+import {
+  computeReadingBaselineY,
+  indexChapterParagraphs,
+  locateParagraphByCharPos,
+  resolveTargetScrollY,
+  sampleViewportReadingAnchor,
+  shouldPromptRemoteProgress,
+} from './readerProgressAnchor'
+import type { IndexedChapterContent, ParagraphDocumentMetric, ParagraphViewportMetric } from './readerProgressAnchor'
 import { clampScrollPosition, defaultReaderSettings, getReaderFontFamily, ReaderSettings, scrollPosition, TtsEngineType } from './readerSettings'
 import { SourceSwitchModal, switchBookSource } from './sourceSwitch'
 import { toast } from './Toast'
@@ -33,11 +42,10 @@ import { TtsPlayerBar } from './TtsPlayerBar'
 import { ReplaceRulesModal } from './ReplaceRulesModal'
 import { OfflineCacheModal } from './OfflineCacheModal'
 import { ButtonSpinner } from './ButtonSpinner'
-import { READER_STORAGE_KEY } from './readerSnapshot'
+import { updateReaderSnapshotProgress, writeReaderSnapshot } from './readerSnapshot'
 import {
   downloadChaptersToOffline,
   getOfflineChaptersSet,
-  putOfflineChapter,
 } from './offlineStorage'
 import { splitIllustrationSegments, stripIllustrations } from './inlineIllustrations'
 import type { IllustrationContext } from './inlineIllustrations'
@@ -48,18 +56,10 @@ export type OpenBook = { details: BookDetails; bookUrl: string; chapters: Chapte
 
 /**
  * 滚动排障用的渲染采样开关（localStorage: `legado-scroll-debug` = '1'）。
- *
- * 连续滚动的问题都在「某一帧的 DOM 状态」上，而 React 的中间态在组件外看不到。
- * 打开后每次 render 往 `window.__scrollDebug` 记一条，探针脚本据此定位是哪一帧塌的。
- * 默认关闭，判断成本只是一次 localStorage 读取。
  */
 const SCROLL_DEBUG_KEY = 'legado-scroll-debug'
-
-/** 进入阅读器时先铺当前章前后多少章（连续流的起点）。 */
-const SCROLL_STREAM_INITIAL_BACK = 12
-const SCROLL_STREAM_INITIAL_FORWARD = 24
-/** 尾部区块进入「视口底部 + 这么多像素」以内时，才追加下一批（背压）。 */
-const SCROLL_APPEND_LOOKAHEAD_PX = 4000
+/** 切回前台触发跨端最新进度检查的最小冷却间隔（ms）。 */
+const FOREGROUND_PROGRESS_CHECK_COOLDOWN_MS = 15_000
 
 type ReaderScreenProps = {
   openBook: OpenBook
@@ -409,8 +409,9 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   /** 用 ref 让 `measurePagination` 不必依赖 `chapterTurn` state（避免回调重建引发排版重跑）。 */
   const chapterTurnPendingRef = useRef(false)
 
-  const currentRef = useRef<{ chapter: Chapter; position: number } | null>(null)
+  const currentRef = useRef<{ chapter: Chapter; position: number; chapterPos: number | null } | null>(null)
   const timerRef = useRef<number | null>(null)
+  const snapshotTimerRef = useRef<number | null>(null)
   const restoredRef = useRef(false)
   const autoPlayNextChapterRef = useRef(false)
   const webSpeechEngineRef = useRef<WebSpeechEngine | null>(null)
@@ -420,85 +421,48 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   /** 正在回源的章节正文（url → Promise），用于让并发请求共用同一次加载。 */
   const contentLoadsRef = useRef(new Map<string, Promise<string | null>>())
   const lastScrollYRef = useRef(0)
-  /** 最近一次非零滚动方向（+1 向下 / -1 向上）；用于判定「向后收敛章节」是否被允许。 */
-  const scrollDirectionRef = useRef(0)
-  /** 最近一次 scroll 事件的时间戳（用于 keep 策略的「滚动停下再回收」判定）。 */
-  const lastScrollEventAtRef = useRef(0)
   const pointerStartRef = useRef<{ x: number; y: number; target: EventTarget | null } | null>(null)
   const boundaryTimerRef = useRef<number | null>(null)
   const targetInitialPageRef = useRef<'first' | 'last' | null>(null)
   const initialPagePositionRef = useRef<number | null>(null)
+  const initialChapterPosRef = useRef<number | null>(null)
   const wheelTimerRef = useRef<number | null>(null)
+
   /**
-   * 连续滚动：**一条连续流 + 等高占位**（见 [readerScrollStream]）。
-   *
-   * 不再有「窗口平移 / 保留策略 / 内核判定 / 锚点补偿 / 几何派生当前章」这些机制 ——
-   * 它们存在的原因都是「要在滚动过程中移除视口上方的章节」，而那个操作会让文档高度变小、
-   * 触发浏览器钳制滚动位置。改成等高占位后，结构变化只发生在视口上方足够远处，
-   * 且高度是精确实测值 ⇒ 文档高度恒定、零补偿。
+   * 连续滚动流引擎状态（PROPOSAL-040 / ADR-039）：
+   * - `scrollChapters`：已就绪章节的段落与原文字符区间索引；
+   * - `scrollPlaceholders`：远离视口上方、已折叠为精确等高占位的已读章节集合；
+   * - `scrollStream`：流起点 `head` 与流终点 `tail`（开书与显式跳章均重置为单章锚点起点）。
    */
-  const [scrollText, setScrollText] = useState<Map<number, string[]>>(new Map())
-  /** 被收成占位的章节（正文不在 DOM 里，但高度精确保留）。 */
+  const [scrollChapters, setScrollChapters] = useState<Map<number, IndexedChapterContent>>(new Map())
   const [scrollPlaceholders, setScrollPlaceholders] = useState<Set<number>>(new Set())
-  /** 长流已渲染的区间（闭区间）。只向前后扩，不在中间挖洞。 */
-  const [scrollStream, setScrollStream] = useState<{ head: number; tail: number }>(() => {
-    // ⚠️ 初始区间必须在这里算出来，**不能**交给一个播种 effect。
-    // 踩过的坑：播种 effect 与「当前章正文写入流」的 effect 会在同一批提交里竞争，
-    // 播种 effect 里的 `setScrollText(new Map())` 后执行 ⇒ 把刚写进去的当前章正文清掉
-    // ⇒ 当前章渲染成骨架、还被占位高度实测记成「真实高度」，恢复对齐随后按这个错误高度
-    // 把视口滚到几万像素之外（实测 y=125398、liveTop=-6931）。
-    const total = currentBook.chapters.length
-    if (total === 0) return { head: 0, tail: -1 }
-    return {
-      head: Math.max(0, chapterIndex - SCROLL_STREAM_INITIAL_BACK),
-      tail: Math.min(total - 1, chapterIndex + SCROLL_STREAM_INITIAL_FORWARD),
-    }
-  })
-  /** 收起正文前实测的各章高度（下标 → px）。 */
+  const [scrollStream, setScrollStream] = useState<{ head: number; tail: number }>(() =>
+    initAnchorStream(chapterIndex, currentBook.chapters.length),
+  )
+  /** 收起正文前实测的精确浮点像素高度（下标 → px，不取整以消除高分屏亚像素累积误差）。 */
   const scrollHeightsRef = useRef<Map<number, number>>(new Map())
-  /**
-   * 已拿到正文的章节下标（镜像 `scrollText` 的键）。
-   *
-   * ⚠️ 必须同步读取：占位/收起判定若依赖 React 状态提交时机，会出现「正文刚写进 map、
-   * 这一帧却读到旧的键集」的错判；直接把键集维护在写入处最稳。
-   */
-  const scrollTextKeysRef = useRef<Set<number>>(new Set())
-  /**
-   * 测量阶段量到的章节高度（下标 → px）。
-   *
-   * 与 [scrollHeightsRef] 的分工：后者是「收起时冻结的高度」（占位块用它撑住文档），
-   * 这里存**每次测量的最新值**，用于给还没量到的章节做高度估算、以及在几何变化后补差。
-   */
-  const scrollLiveHeightsRef = useRef<Map<number, number>>(new Map())
-  /**
-   * 几何位移同帧修正所需的两份快照。
-   *
-   * \`scrollHeightRef\`：上一帧的 \`document.scrollHeight\`（任何「上方变高」都必然体现在它上面）；
-   * \`scrollAnchorTopsRef\`：上一帧各区块在**文档中的绝对位置**（判断变高发生在视口上方还是下方）。
-   *
-   * 用户报障「向上划看上面的章节时总会跳动，本该在上一章末尾却直接跳到上一章开头」：
-   * 上方章节变高会把视口内容整体推下去，而浏览器不会替你保住它 —— 必须在同一帧补回。
-   */
-  const scrollHeightRef = useRef<number | null>(null)
-  const scrollAnchorTopsRef = useRef<Map<number, number>>(new Map())
-  /** 流头部下标（用于「前插后同帧修正滚动位置」时判断上方是否真的插入了内容）。 */
-  const streamHeadRef = useRef(0)
-  /** 标记「本次换章来自连续流滚动」：加载 effect 不要清空正文、不要回章首。 */
+  /** 下方追加章节回源失败时的内联错误记录（chapterIndex → 错误提示）。 */
+  const [scrollChapterErrors, setScrollChapterErrors] = useState<Map<number, string>>(new Map())
+  /** 防止同一尾部章节并发重复触发追加。 */
+  const appendingTailRef = useRef(false)
+  /** 标记「本次换章来自连续流滚动自然跨越章界」：加载 effect 不清空正文、不触发重定位。 */
   const streamAdvanceRef = useRef(false)
-  /** 背压信号：尾部区块接近视口时置位，驱动「按批追加」的 effect（由滚动处理写入）。 */
-  const [scrollAppendSignal, setScrollAppendSignal] = useState(true)
-  /** 背压信号的最新值（滚动处理里同步读，避免闭包拿到旧值而误判「从未放行」）。 */
-  const scrollAppendSignalRef = useRef(true)
-  /** 当前流尾部下标（滚动处理里读，避免把 scrollStream 塞进事件回调依赖）。 */
-  const scrollStreamTailRef = useRef(0)
-  /** 追加批次里出现「取正文失败」时的重试计数（避免上游永久失败时无限重试）。 */
-  const scrollRetryRef = useRef(0)
-  /** 各章节区块的 DOM 节点（判定当前章、量高度）。 */
+  /** 流起点顶部显式「加载上一章」状态与下拉手势状态。 */
+  const [prependingPrev, setPrependingPrev] = useState(false)
+  const prependingPrevRef = useRef(false)
+  const [topPullDistance, setTopPullDistance] = useState(0)
+  const topTouchRef = useRef<{ startX: number; startY: number; startScrollY: number; rawDy: number; rawDx: number } | null>(null)
+  const pendingPrependAnchorRef = useRef<{ anchorIndex: number; anchorTopBefore: number } | null>(null)
+  /** 跨端最新进度轻量接力提示条。 */
+  const [remoteProgressBanner, setRemoteProgressBanner] = useState<ReadingProgress | null>(null)
+  const lastSyncedAtRef = useRef<number>(openBook.progress?.updatedAt || Date.now())
+  const dismissedRemoteUpdatedAtRef = useRef<number | null>(null)
+  const lastForegroundCheckAtRef = useRef<number>(0)
+  /** 滚动窗口容器 ref（用于事件委托与宽度重排监听）。 */
+  const scrollWindowRef = useRef<HTMLDivElement | null>(null)
+  const lastScrollContainerWidthRef = useRef<number>(0)
+  /** 各章节区块的 DOM 节点（判定当前章、测量真实高度、采样段落锚点）。 */
   const scrollSectionRefs = useRef(new Map<number, HTMLElement>())
-  /**
-   * React callback ref 在章节窗口平移时会先以 null 清理旧节点，再登记新节点。
-   * 回调若直接 delete(index)，旧回调的清理可能误删刚登记的新节点。
-   */
   const scrollSectionRefCallbacks = useRef(new Map<number, (el: HTMLElement | null) => void>())
   const getScrollSectionRef = useCallback((index: number) => {
     const existing = scrollSectionRefCallbacks.current.get(index)
@@ -615,19 +579,18 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
 
   const isCurrentChapterLoaded = loadedChapterUrl === chapter?.url && !loading
 
+  const indexedCurrentChapter = useMemo(() => {
+    if (!content || !isCurrentChapterLoaded) return { paragraphs: [], totalLength: 0 }
+    return indexChapterParagraphs(content)
+  }, [content, isCurrentChapterLoaded])
+
   const paragraphs = useMemo(() => {
     if (!content || !isCurrentChapterLoaded) return []
-    // 与相邻章共用同一个切分实现：两边口径必须同源，否则窗口平移时段落会跳
     return splitParagraphs(content)
   }, [content, isCurrentChapterLoaded])
 
   /**
-   * 连续流的渲染清单：从 `head` 到 `tail` 逐章列出「渲染正文」还是「等高占位」。
-   *
-   * - 已渲染且未收起的章节 → 用 `scrollText` 里的段落渲染（含当前章）；
-   * - 收起 / 从未加载的中间章节 → 等高占位。
-   *
-   * 当前章一定在 `scrollText` 里（切章时同步写入），所以它永远不会是占位。
+   * 连续流的渲染清单：从 `head` 到 `tail` 逐章列出「渲染正文」或「精确等高占位」。
    */
   const scrollEntries = useMemo(() => {
     const total = currentBook.chapters.length
@@ -641,60 +604,36 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       isCurrent: boolean
     }> = []
     for (let index = scrollStream.head; index <= scrollStream.tail && index < total; index++) {
-      const chapter = currentBook.chapters[index]
-      if (!chapter) continue
+      const ch = currentBook.chapters[index]
+      if (!ch) continue
       const collapsed = scrollPlaceholders.has(index)
-      const text = collapsed ? undefined : scrollText.get(index)
+      const chapterData = collapsed ? undefined : scrollChapters.get(index)
+      const paraTexts = chapterData ? chapterData.paragraphs.map(p => p.text) : null
       entries.push({
         index,
-        title: chapter.title,
-        paragraphs: text ?? null,
-        /*
-         * ⚠️ 这里只认**真实量到的高度**，绝不能用估算值兜底。
-         *
-         * 渲染分支用 `height <= 0` 判断「这一章还没量到高度 ⇒ 必须渲染正常区块（骨架）才有机会被加载和测量」。
-         * 一旦用估算值把 height 填成正数，未加载的章节会被当成「已量到」而收成占位块 ——
-         * 占位块不渲染正文也不会被测量 ⇒ 它们永远不加载，读者看到「往上往下都不加载，只剩空白」
-         *（实测复现：全文档只剩当前章一个区块）。
-         * 几何稳定性由「测量后的同帧补差」负责，不靠给未测章节编高度。
-         */
-        height: scrollLiveHeightsRef.current.get(index)
-          ?? scrollHeightsRef.current.get(index)
-          ?? 0,
+        title: ch.title,
+        paragraphs: paraTexts,
+        height: scrollHeightsRef.current.get(index) ?? 0,
         needsDivider: index > scrollStream.head,
         isCurrent: index === chapterIndex,
       })
     }
     return entries
-  }, [scrollStream, scrollText, scrollPlaceholders, currentBook.chapters, chapterIndex])
+  }, [scrollStream, scrollChapters, scrollPlaceholders, currentBook.chapters, chapterIndex])
 
   /** 当前章在流里的段落（TTS / 高亮 / 点选的唯一权威）。 */
-  const liveScrollParagraphs = useMemo(
-    () => scrollText.get(chapterIndex) ?? paragraphs,
-    [scrollText, chapterIndex, paragraphs],
-  )
+  const liveScrollParagraphs = useMemo(() => {
+    const inStream = scrollChapters.get(chapterIndex)
+    return inStream ? inStream.paragraphs.map(p => p.text) : paragraphs
+  }, [scrollChapters, chapterIndex, paragraphs])
 
-  /**
-   * 流里最靠下的一章是否**已经加载完成**（正文在手里，或已收成占位块）。
-   *
-   * 与 `scrollTailReady` 的区别：占位也算「完成」—— 占位块撑住了精确高度，
-   * 是设计内的稳定状态，不该继续显示「正在加载下一章…」。
-   */
+  /** 流里最靠下的一章是否已加载就绪（或存在下一章内联失败卡）。 */
+  const nextFailedChapterIndex = scrollChapterErrors.has(scrollStream.tail + 1) ? scrollStream.tail + 1 : null
   const scrollTailLoaded = useMemo(() => {
     const tail = scrollStream.tail
     if (tail < 0) return false
-    return scrollText.has(tail) || scrollPlaceholders.has(tail)
-  }, [scrollStream.tail, scrollText, scrollPlaceholders])
-
-  /** 流尾部下标同步给 ref（供滚动处理读取，避免把 scrollStream 塞进事件回调依赖）。 */
-  useEffect(() => {
-    scrollStreamTailRef.current = scrollStream.tail
-  }, [scrollStream.tail])
-
-  /** 背压信号同步给 ref（滚动处理里要同步判断「是否已放行」）。 */
-  useEffect(() => {
-    scrollAppendSignalRef.current = scrollAppendSignal
-  }, [scrollAppendSignal])
+    return scrollChapters.has(tail) || scrollPlaceholders.has(tail)
+  }, [scrollStream.tail, scrollChapters, scrollPlaceholders])
 
   // 排障采样（默认关闭）：把每次 render 的关键状态记进 window.__scrollDebug
   useEffect(() => {
@@ -705,16 +644,12 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       t: Math.round(performance.now()),
       chapterIndex,
       currentRefIndex: currentRef.current?.chapter.index ?? null,
+      chapterPos: currentRef.current?.chapterPos ?? null,
       contentLen: content.length,
       loading,
       msg: message,
-      loadedUrlTail: loadedChapterUrl.slice(-24),
-      isLoaded: isCurrentChapterLoaded,
-      paraCount: paragraphs.length,
       stream: `${scrollStream.head}..${scrollStream.tail}`,
-      textCount: scrollText.size,
-      /** 排障：正文表里每章的段落数与前几章首句长度（判断「200 但内容为空」还是「写进去又被清掉」）。 */
-      textPairs: [...scrollText.entries()].slice(0, 24).map(([i, ps]) => `${i}:${ps.length}:${ps[0]?.length ?? 0}`).join(' '),
+      textCount: scrollChapters.size,
       placeholderCount: scrollPlaceholders.size,
       y: Math.round(window.scrollY),
       sh: document.documentElement.scrollHeight,
@@ -723,11 +658,41 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     if (store.length > 120) store.splice(0, store.length - 120)
   })
 
+  /** 同步把内存最新进度写入 `sessionStorage` 快照，保障任意时刻 F5 刷新零丢位。 */
+  const syncSnapshotNow = useCallback(() => {
+    const current = currentRef.current
+    if (!current || currentBook.chapters.length === 0) return
+    if (snapshotTimerRef.current !== null) {
+      window.clearTimeout(snapshotTimerRef.current)
+      snapshotTimerRef.current = null
+    }
+    updateReaderSnapshotProgress(currentBook, {
+      sourceId: currentBook.details.sourceId,
+      bookUrl: currentBook.bookUrl,
+      chapterUrl: current.chapter.url,
+      chapterIndex: current.chapter.index,
+      scrollPosition: clampScrollPosition(current.position),
+      chapterTitle: current.chapter.title,
+      bookKind: currentBook.bookKind,
+      chapterPos: current.chapterPos,
+      updatedAt: Date.now(),
+    })
+  }, [currentBook])
+
+  const scheduleSnapshotSync = useCallback(() => {
+    if (snapshotTimerRef.current !== null) return
+    snapshotTimerRef.current = window.setTimeout(() => {
+      snapshotTimerRef.current = null
+      syncSnapshotNow()
+    }, 300)
+  }, [syncSnapshotNow])
+
   const persist = useCallback(() => {
     const current = currentRef.current
     if (!current) return
-    // 一并提交章节标题：服务端写 bookProgress 进度文件时直接使用，
-    // 避免再回查目录缓存（拿不到标题时会放弃写文件）。
+    syncSnapshotNow()
+    const now = Date.now()
+    lastSyncedAtRef.current = Math.max(lastSyncedAtRef.current, now)
     void api.saveProgress(
       currentBook.details.sourceId,
       currentBook.bookUrl,
@@ -737,8 +702,37 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       current.chapter.title,
       undefined,
       currentBook.bookKind,
-    ).catch(() => undefined)
-  }, [currentBook.bookUrl, currentBook.details.sourceId])
+      current.chapterPos,
+    ).then(saved => {
+      if (saved?.updatedAt) {
+        lastSyncedAtRef.current = Math.max(lastSyncedAtRef.current, saved.updatedAt)
+      }
+    }).catch(() => undefined)
+  }, [currentBook.bookKind, currentBook.bookUrl, currentBook.details.sourceId, syncSnapshotNow])
+
+  /**
+   * 关页（`pagehide`）、切后台（`visibilitychange: hidden`）或返回书架时的零丢失同步直通刷新。
+   */
+  const flushProgressNow = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    const current = currentRef.current
+    if (!current) return
+    syncSnapshotNow()
+    lastSyncedAtRef.current = Date.now()
+    api.flushProgressKeepalive({
+      sourceId: currentBook.details.sourceId,
+      bookUrl: currentBook.bookUrl,
+      chapterUrl: current.chapter.url,
+      chapterIndex: current.chapter.index,
+      scrollPosition: clampScrollPosition(current.position),
+      chapterTitle: current.chapter.title,
+      bookKind: currentBook.bookKind,
+      chapterPos: current.chapterPos,
+    })
+  }, [currentBook.bookKind, currentBook.bookUrl, currentBook.details.sourceId, syncSnapshotNow])
 
   const ttsData: TtsChapterData = useMemo(() => {
     // 正文里的插图标签必须从朗读文本里剔除（否则 TTS 会念 `img src=…`）；
@@ -820,216 +814,153 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     void loadChapterText(index - 1)
   }, [currentBook.chapters, loadChapterText])
 
-  /**
-  /**
-   * 把某一章的正文同时写入「当前章正文」状态（供 TTS / 进度 / 标题使用）。
-   *
-   * 连续流里正文有两个消费者：流里的章节区块（按 index 取 `scrollText`）与
-   * 当前章权威状态（`content`/`loadedChapterUrl`）。切章时两者必须一起更新，
-   * 否则会出现「`chapterIndex` 已变、`content` 还是旧的」那一帧 ——
-   * 实测那一帧会把当前章区块渲染成骨架、高度塌约 8000px，浏览器随即钳制 `scrollY`。
-   */
-  const applyLiveChapterText = useCallback((index: number, text: string): boolean => {
-    const target = currentBook.chapters[index]
-    if (!target) return false
-    currentRef.current = { chapter: target, position: 0 }
-    flushSync(() => {
-      setContent(text)
-      setLoadedChapterUrl(target.url)
+  /** 将某章原文写入 `scrollChapters` 段落字符索引表（幂等）。 */
+  const upsertScrollChapter = useCallback((index: number, rawText: string) => {
+    const indexed = indexChapterParagraphs(rawText)
+    setScrollChapters(prev => {
+      const existing = prev.get(index)
+      if (existing && existing.totalLength === indexed.totalLength && existing.paragraphs.length === indexed.paragraphs.length) {
+        return prev
+      }
+      const next = new Map(prev)
+      next.set(index, indexed)
+      return next
     })
-    return true
-  }, [currentBook.chapters, setContent, setLoadedChapterUrl])
+  }, [])
 
-  /**
-   * 换书时重置流状态（同一本书内不动）。
-   *
-   * 初始区间由 `scrollStream` 的 state 初始化函数算出，这里只处理「换了另一本书」的情况：
-   * 清掉上一本的正文/占位/高度缓存，并把流重新起在当前章附近。
-   */
+  /** 换书（例如切换书源）时彻底重置流区间与高度缓存。 */
   const streamBookRef = useRef(currentBook.bookUrl)
   useEffect(() => {
-    if (settings.pageMode !== 'scroll') return
-    const total = currentBook.chapters.length
-    if (total === 0) return
     if (streamBookRef.current === currentBook.bookUrl) return
     streamBookRef.current = currentBook.bookUrl
-    const head = Math.max(0, chapterIndex - SCROLL_STREAM_INITIAL_BACK)
-    const tail = Math.min(total - 1, chapterIndex + SCROLL_STREAM_INITIAL_FORWARD)
-    setScrollStream({ head, tail })
-    streamHeadRef.current = head
-    setScrollText(new Map())
-    scrollTextKeysRef.current = new Set()
+    setScrollStream(initAnchorStream(chapterIndex, currentBook.chapters.length))
+    setScrollChapters(new Map())
     setScrollPlaceholders(new Set())
-    scrollHeightsRef.current = new Map()
-  }, [chapterIndex, currentBook.bookUrl, currentBook.chapters.length, settings.pageMode])
+    setScrollChapterErrors(new Map())
+    scrollHeightsRef.current.clear()
+    appendingTailRef.current = false
+  }, [chapterIndex, currentBook.bookUrl, currentBook.chapters.length])
 
   /**
-   * 按批向下追加章节（**只追加，绝不改动上方结构**）。
-   *
-   * 这是连续流模型的核心：坐标以已经渲染出来的内容为准，读到接近底部就把后面的章节接上，
-   * 而不是靠窗口平移去换章。
-   *
-   * ⚠️ 必须有**背压**：只在「尾部区块已经接近视口」时才追加下一批，判据由滚动处理给出
-   *（`scrollAppendSignal`）。否则会被下一批触发的重渲染再次唤醒，一秒内把整本书 700+ 章
-   * 全甩进 DOM（实测：文档高度从 24 万涨到 269 万像素、段数 241，滚动条完全失控）。
+   * 当前章正文就绪后立即同步写入连续流，并按优先级后台静默预取：
+   *   1. `active + 1 .. +2`（保障向下无缝连滚零等待）
+   *   2. `tail + 1`
+   *   3. `head - 1`（保障滚至顶部点击/下拉「加载上一章」时 0ms 即刻挂载）
    */
   useEffect(() => {
-    const node = typeof window === 'undefined' ? null : window
-    if (node && typeof localStorage !== 'undefined' && localStorage.getItem(SCROLL_DEBUG_KEY) === '1') {
-      const store = ((node as unknown as { __appendDebug?: unknown[] }).__appendDebug ??= [])
-      store.push({ kind: 'effect-run', t: Math.round(performance.now()),
-        signal: scrollAppendSignal, tail: scrollStream.tail,
-        total: currentBook.chapters.length, mode: settings.pageMode })
-      if (store.length > 80) store.splice(0, store.length - 80)
+    if (settings.pageMode !== 'scroll') return
+    if (isCurrentChapterLoaded && content) {
+      upsertScrollChapter(chapterIndex, content)
+      setScrollPlaceholders(prev => {
+        if (!prev.has(chapterIndex)) return prev
+        const next = new Set(prev)
+        next.delete(chapterIndex)
+        return next
+      })
     }
+
+    const queue = buildPrefetchQueue(chapterIndex, scrollStream, currentBook.chapters.length)
+    if (queue.length === 0) return
+    let cancelled = false
+    const run = async () => {
+      for (const idx of queue) {
+        if (cancelled) return
+        const text = await loadChapterText(idx)
+        if (cancelled || text === null) continue
+        if (idx >= scrollStream.head && idx <= scrollStream.tail) {
+          upsertScrollChapter(idx, text)
+        }
+      }
+    }
+    void run()
+    return () => { cancelled = true }
+  }, [chapterIndex, content, currentBook.chapters.length, isCurrentChapterLoaded, loadChapterText, scrollStream, settings.pageMode, upsertScrollChapter])
+
+  /**
+   * 向下无感追加下一章（仅向流尾追加，上方 DOM 与滚动位置零变动）。
+   *
+   * 背压保证：只有当前 `tail` 本身已加载入 DOM 且其底边进入 `shouldAppendDownstream` 预看窗口时才推进 1 章，
+   * 绝不会级联把整本书几百章一次性甩进 DOM；若上游取正文失败，停在该章并展示内联可重试卡片。
+   */
+  const maybeAppendDownstream = useCallback((overrideIdx?: number) => {
     if (settings.pageMode !== 'scroll') return
     const total = currentBook.chapters.length
-    if (total === 0) return
-    if (!scrollAppendSignal) return
-    const range = nextAppendRange(scrollStream.tail, total)
-    if (!range) return
+    const tail = scrollStream.tail
+    if (total === 0 || tail < 0 || tail >= total - 1) return
+    if (appendingTailRef.current) return
+    const nextIdx = overrideIdx ?? (tail + 1)
+    if (nextIdx !== tail + 1 || nextIdx >= total) return
+    if (overrideIdx === undefined && scrollChapterErrors.has(nextIdx)) return
+    if (!scrollChapters.has(tail) && !scrollPlaceholders.has(tail)) return
 
-    /**
-     * ⚠️ 每拿到一章就立即写入 `scrollText`，**不做整批提交**。
-     *
-     * 踩过的坑：原先是「按顺序 await 12 章，最后一起提交」，而 effect 的清理函数会把
-     * `cancelled` 置真 —— 只要这批还在跑的时候发生一次重渲染（`tail` 变化、测量触发等），
-     * 整个批次就被丢弃，正文永远不落库。表现就是：接口全部 200，但页面上没有任何正文
-     *（实测：45 次正文请求全成功，`scrollText` 里却始终只有当前章一章）。
-     */
-    let cancelled = false
-    const run = async () => {
-      const transient: number[] = []
-      for (const index of Array.from({ length: range.to - range.from + 1 }, (_, i) => range.from + i)) {
-        const text = await loadChapterText(index)
-        // ⚠️ 这里**不能**因为「已取消」就丢弃拿到的正文：每次重渲染都会换一次批次，
-        // 丢掉等于白请求（实测：接口全 200 但页面上没有正文）。
+    if (overrideIdx === undefined) {
+      const tailEl = scrollSectionRefs.current.get(tail)
+      if (!tailEl) return
+      const tailBottom = tailEl.getBoundingClientRect().bottom
+      if (!shouldAppendDownstream(tailBottom, window.innerHeight)) return
+    }
+
+    const nextChapter = currentBook.chapters[nextIdx]
+    if (!nextChapter) return
+
+    if (overrideIdx !== undefined) {
+      setScrollChapterErrors(prev => {
+        if (!prev.has(nextIdx)) return prev
+        const next = new Map(prev)
+        next.delete(nextIdx)
+        return next
+      })
+    }
+
+    const preloaded = preloadedContentRef.current.get(nextChapter.url)
+    if (preloaded !== undefined) {
+      upsertScrollChapter(nextIdx, preloaded)
+      setScrollStream(prev => ({ head: prev.head, tail: Math.max(prev.tail, nextIdx) }))
+      return
+    }
+
+    appendingTailRef.current = true
+    setScrollStream(prev => ({ head: prev.head, tail: Math.max(prev.tail, nextIdx) }))
+    void loadChapterText(nextIdx)
+      .then(text => {
         if (text === null) {
-          if (cancelled) return
-          // 取失败不能当成「这一章是空的」：既不给空正文，也不越过它推进 tail（等重试）
-          transient.push(index)
-          continue
-        }
-        const paragraphs = splitParagraphs(text)
-        scrollTextKeysRef.current.add(index)
-        setScrollText(prev => {
-          if (prev.has(index)) return prev
-          const next = new Map(prev)
-          next.set(index, paragraphs)
-          return next
-        })
-      }
-      if (cancelled) return
-      if (transient.length > 0 && transient.length === range.to - range.from + 1) {
-        // 整批都失败：退避重试（上限几次，避免上游永久失败时无限重试）
-        if (scrollRetryRef.current < 4) {
-          scrollRetryRef.current += 1
-          window.setTimeout(() => setScrollAppendSignal(true), 700)
+          setScrollStream(prev => (prev.tail === nextIdx ? { head: prev.head, tail: Math.max(prev.head, nextIdx - 1) } : prev))
+          setScrollChapterErrors(prev => {
+            const next = new Map(prev)
+            next.set(nextIdx, t('reader.cannotReadContent', '无法读取正文'))
+            return next
+          })
           return
         }
-      }
-      scrollRetryRef.current = 0
-      /*
-       * 只推进到「连续成功」的那一段尾部：中间有失败就不越过它，等重试。
-       */
-      let newTail = range.to
-      if (transient.length > 0) newTail = Math.min(...transient) - 1
-      if (newTail >= range.from) {
-        setScrollStream(prev => ({ head: Math.min(prev.head, range.from), tail: Math.max(prev.tail, newTail) }))
-      }
-      // 排障采样：把这一批的失败章数与具体下标记下来
-      if (typeof localStorage !== 'undefined' && localStorage.getItem(SCROLL_DEBUG_KEY) === '1') {
-        const store = ((window as unknown as { __appendDebug?: unknown[] }).__appendDebug ??= [])
-        store.push({ t: Math.round(performance.now()), range: `${range.from}..${range.to}`,
-          ok: range.to - range.from + 1 - transient.length, failed: transient.length,
-          failedIdx: transient.slice(0, 8),
-          tail: newTail, y: Math.round(window.scrollY), sh: document.documentElement.scrollHeight })
-        if (store.length > 60) store.splice(0, store.length - 60)
-      }
-      /**
-       * ⚠️ 追加完一批必须**立刻把背压信号置回 false**。
-       *
-       * 否则信号会一直是 true，而下一次追加更新 `scrollStream.tail` 会让这个 effect 重跑，
-       * 于是又追加一批 —— 级联下去一秒内把整本书 700+ 章全甩进 DOM
-       *（实测：文档高度从 24 万涨到 331 万像素、段数 385）。
-       * 重新放行只能由滚动处理里的哨兵判定（尾部区块接近视口）给出。
-       */
-      setScrollAppendSignal(false)
-    }
-    void run()
-    return () => { cancelled = true }
-  }, [currentBook.chapters.length, loadChapterText, scrollAppendSignal, scrollStream.tail, settings.pageMode])
+        upsertScrollChapter(nextIdx, text)
+        setScrollChapterErrors(prev => {
+          if (!prev.has(nextIdx)) return prev
+          const next = new Map(prev)
+          next.delete(nextIdx)
+          return next
+        })
+      })
+      .finally(() => {
+        appendingTailRef.current = false
+      })
+  }, [currentBook.chapters, loadChapterText, scrollChapterErrors, scrollChapters, scrollPlaceholders, scrollStream.tail, settings.pageMode, t, upsertScrollChapter])
 
   /**
-   * 当前章正文写入流 + **上下各 2 章预载**。
-   *
-   * 用户定调：「章节加载时不要只加载看的这一章节，上下加载 2 章」。
-   * 为什么这样做能治跳动：正文章节在**跨越章界之前**就已经在手里，
-   * 而不是「读到章界那一刻才开始加载」—— 后者会出现空骨架帧，紧接着内容到位、
-   * 文档位移，观感就是跳。
-   *
-   * 顺序很重要：**先写当前章**（立刻可读），再补邻居。
+   * 首章为超短序言/感言（高度不足一屏，尚未产生滚动条）或刚追加完一章仍未填满预看区时，
+   * 在布局完成后自动检查一次是否需要继续向下接上下一章。
    */
   useEffect(() => {
     if (settings.pageMode !== 'scroll') return
-    if (!isCurrentChapterLoaded || !content) return
-    const liveParagraphs = splitParagraphs(content)
-    setScrollText(prev => {
-      const existing = prev.get(chapterIndex)
-      if (existing && existing.length === liveParagraphs.length && existing[0] === liveParagraphs[0]) return prev
-      const next = new Map(prev)
-      next.set(chapterIndex, liveParagraphs)
-      scrollTextKeysRef.current.add(chapterIndex)
-      return next
+    const raf = window.requestAnimationFrame(() => {
+      maybeAppendDownstream()
     })
-    setScrollPlaceholders(prev => {
-      if (!prev.has(chapterIndex)) return prev
-      const next = new Set(prev)
-      next.delete(chapterIndex)
-      return next
-    })
-
-    // 邻居预载：失败静默（下一次章界/滚动还会再试），绝不因为邻居失败影响当前章
-    const buffer = bufferLoadRange(chapterIndex, currentBook.chapters.length)
-    if (!buffer) return
-    let cancelled = false
-    const run = async () => {
-      for (let index = buffer.from; index <= buffer.to; index++) {
-        if (index === chapterIndex) continue
-        if (scrollTextKeysRef.current.has(index)) continue
-        const text = await loadChapterText(index)
-        if (text === null) continue
-        const paragraphs = splitParagraphs(text)
-        scrollTextKeysRef.current.add(index)
-        setScrollText(prev => {
-          if (prev.has(index)) return prev
-          const next = new Map(prev)
-          next.set(index, paragraphs)
-          return next
-        })
-        // 把预载到的章节纳入已渲染区间（否则它们不在 head..tail 内、不会被渲染）
-        setScrollStream(prev => ({
-          head: Math.min(prev.head, index),
-          tail: Math.max(prev.tail, index),
-        }))
-      }
-      if (cancelled) return
-    }
-    void run()
-    return () => { cancelled = true }
-  }, [chapterIndex, content, currentBook.chapters.length, isCurrentChapterLoaded, loadChapterText, settings.pageMode])
+    return () => window.cancelAnimationFrame(raf)
+  }, [maybeAppendDownstream, scrollChapters, scrollStream.tail, settings.pageMode])
 
   /**
-   * 等高占位：把视口上方足够远的章节正文收成「精确高度」的占位块。
-   *
-   * 与旧的回收机制本质不同：
-   * - 旧机制**移除**章节 ⇒ 文档变矮 ⇒ 浏览器钳制滚动位置 ⇒ 必须补偿 + 重试；
-   * - 现在只是把正文换成同高度的占位块（高度取收起前实测值）⇒ `scrollHeight` 恒定，
-   *   既不会被钳制、也不需要任何补偿。
-   *
-   * 结构变化只发生在视口上方 `keepRenderedDistance` 之外，因此永远不会出现在屏幕里。
+   * 已读远端章节的精确等高占位折叠与向上滑回同步展开（零 `scrollTo` 补偿）。
    */
-  useLayoutEffect(() => {
+  const syncScrollPlaceholders = useCallback(() => {
     if (settings.pageMode !== 'scroll') return
     if (scrollStream.tail < scrollStream.head) return
 
@@ -1041,15 +972,9 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       if (!el) continue
       const rect = el.getBoundingClientRect()
       slots.push({ index, top: rect.top, height: rect.height })
-      /**
-       * ⚠️ 只给**有正文**的章节记高度。
-       *
-       * 骨架态区块的高度不是这一章的最终高度（骨架只有一屏左右，正文有几千像素），
-       * 记进去会让「只收起已量高度的章节」这道守卫失效 —— 章节被按骨架高度收成占位，
-       * 文档里就出现整块空洞（实测：`0` 后面直接跳到 `25`，中间 24 章、约 13 万像素凭空消失）。
-       */
-      const hasText = scrollText.has(index) || index === chapterIndex
-      if (hasText && !scrollPlaceholders.has(index)) scrollHeightsRef.current.set(index, rect.height)
+      if (scrollChapters.has(index) && !scrollPlaceholders.has(index) && rect.height > 0) {
+        scrollHeightsRef.current.set(index, rect.height)
+      }
     }
     const firstRendered = computeFirstRenderedIndex(slots, keepDistance)
     if (!Number.isFinite(firstRendered)) return
@@ -1057,43 +982,40 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     const modes: ScrollStreamSlot[] = slots.map(slot => ({
       index: slot.index,
       mode: scrollPlaceholders.has(slot.index) ? 'placeholder' : 'text',
-      height: slot.height,
+      height: scrollHeightsRef.current.get(slot.index) ?? slot.height,
     }))
     const plan = planPlaceholders(modes, firstRendered, new Set(scrollHeightsRef.current.keys()))
-    /**
-     * 换回正文需要正文在手里。
-     *
-     * ⚠️ 这里**优先用同步可得的正文**（`scrollText` → 预加载缓存），而不是「拿不到就继续占位」：
-     * 会话内读过的章节都在预加载缓存里，向上滚回时同一帧就能把正文装回去，
-     * 占位块与正文块高度一致 ⇒ 视觉零位移。只有真的从没加载过的章节才继续当占位。
-     */
-    const restore = new Map<number, string[]>()
+    const toCollapse = plan.toPlaceholder.filter(idx => idx !== chapterIndex)
+
+    const restore = new Map<number, IndexedChapterContent>()
     for (const index of plan.toText) {
-      if (scrollText.has(index)) continue
-      const chapter = currentBook.chapters[index]
-      if (!chapter) continue
-      const cached = preloadedContentRef.current.get(chapter.url)
-      if (cached === undefined) continue
-      restore.set(index, splitParagraphs(cached))
+      if (scrollChapters.has(index)) continue
+      const ch = currentBook.chapters[index]
+      if (!ch) continue
+      const cached = preloadedContentRef.current.get(ch.url)
+      if (cached === undefined) {
+        void loadChapterText(index).then(text => {
+          if (text !== null) upsertScrollChapter(index, text)
+        })
+        continue
+      }
+      restore.set(index, indexChapterParagraphs(cached))
     }
-    const backToText = plan.toText.filter(index => scrollText.has(index) || restore.has(index))
-    if (plan.toPlaceholder.length === 0 && backToText.length === 0) return
+    const backToText = plan.toText.filter(index => scrollChapters.has(index) || restore.has(index))
+    if (toCollapse.length === 0 && backToText.length === 0) return
 
     if (restore.size > 0) {
-      setScrollText(prev => {
+      setScrollChapters(prev => {
         const next = new Map(prev)
-        for (const [index, paragraphs] of restore) {
-          next.set(index, paragraphs)
-          scrollTextKeysRef.current.add(index)
-        }
+        for (const [index, indexed] of restore) next.set(index, indexed)
         return next
       })
     }
 
     setScrollPlaceholders(prev => {
       const next = new Set(prev)
-      for (const index of plan.toPlaceholder) next.add(index)
-      for (const index of backToText) { next.delete(index); scrollTextKeysRef.current.delete(index) }
+      for (const index of toCollapse) next.add(index)
+      for (const index of backToText) next.delete(index)
       if (next.size === prev.size) {
         let same = true
         for (const index of next) if (!prev.has(index)) { same = false; break }
@@ -1101,176 +1023,148 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       }
       return next
     })
-    if (plan.toPlaceholder.length > 0) {
-      setScrollText(prev => {
-        const next = new Map(prev)
-        for (const index of plan.toPlaceholder) {
-          // 当前章永不收起：TTS、进度、标题都依赖它的正文
-          if (index === chapterIndex) continue
-          next.delete(index)
-          scrollTextKeysRef.current.delete(index)
-        }
-        return next.size === prev.size ? prev : next
-      })
-      if (typeof localStorage !== 'undefined' && localStorage.getItem(SCROLL_DEBUG_KEY) === '1') {
-        const store = ((window as unknown as { __trimDebug?: unknown[] }).__trimDebug ??= [])
-        store.push({ kind: 'virtualize', toPlaceholder: plan.toPlaceholder.length,
-          toText: plan.toText.length, firstRendered: Math.round(firstRendered),
-          stream: `${scrollStream.head}..${scrollStream.tail}`,
-          heights: scrollHeightsRef.current.size, y: Math.round(window.scrollY), t: Math.round(performance.now()) })
-        if (store.length > 60) store.splice(0, store.length - 60)
-      }
-    }
-  }, [scrollStream, scrollText, scrollPlaceholders, chapterIndex, settings.pageMode])
+  }, [chapterIndex, currentBook.chapters, loadChapterText, scrollChapters, scrollPlaceholders, scrollStream.head, scrollStream.tail, settings.pageMode, upsertScrollChapter])
 
-  /**
-   * 高度测量 + **几何位移的同帧修正**。
-   *
-   * 每一步做三件事：
-   *   ① 在 DOM 更新**之前**记下「锚点」：scrollY + 各区块在文档中的绝对位置；
-   *   ② 量一遍所有已渲染区块的高度，写进 `scrollLiveHeightsRef`（一个像素都没变时直接返回）；
-   *   ③ 如果高度变化让某个锚点区块的文档位置移动了（上面某章变高/变矮），
-   *      在**同一帧**把 `scrollY` 补回差值 —— 你正看着的那一行纹丝不动。
-   *
-   * 为什么必须有 ③（用户报障：「向上划看上面的章节时总会跳动，本该在上一章末尾却直接跳到上一章开头」）：
-   * 上方那些「还没量过高度」的章节起初只能占位估算，一旦被量到真实高度（约 8500px/章），
-   * 文档会在这一帧整体变长几千像素，而浏览器不会替你保住视口内容 —— 必须自己补。
-   * 等所有上方章节都量过之后，几何就稳定了，这个补偿自然变成 0。
-   */
-  /**
-   * 几何位移的同帧修正（**基于文档高度差**，必然捕获任何上方几何变化）。
-   *
-   * 用户报障的形态（双视角取证确认）：向上划时**没有任何 scrollTo 调用**，
-   * 但文档高度连续暴涨（实测 178327 → 203019 → 211992 → 219857 → 227919，约 5 万像素），
-   * 而 `scrollY` 只微微反向 ⇒ 「上方章节变高把内容整体推下去，却没人补偿」，
-   * 读者看到的就是「本该在上一章末尾，却跳到上一章开头」。
-   *
-   * 为什么用**文档高度差**而不是「锚点区块位移」：上方章节一旦被收成占位块就不再被测量，
-   * 它的高度变化会绕过纯锚点方案，而 `scrollHeight` 的变化必然包含它。
-   *
-   * 补偿方向：只有确认是**视口上方在长高**（与视口相交的锚点区块在文档里的位置下移了）
-   * 才把 `scrollY` 加上该位移；视口下方长高不需要补偿。两条一起看，才不会把读者推走。
-   */
   useLayoutEffect(() => {
-    if (settings.pageMode !== 'scroll') return
-    if (scrollStream.tail < scrollStream.head) return
+    syncScrollPlaceholders()
+  }, [syncScrollPlaceholders, illustrationLayoutTick])
 
-    const height = document.documentElement.scrollHeight
-    const previous = scrollHeightRef.current
-    const tops = new Map<number, number>()
-    for (const [index, el] of scrollSectionRefs.current) {
-      if (!el.isConnected) continue
-      tops.set(index, el.getBoundingClientRect().top + window.scrollY)
-    }
-
-    if (previous !== null && height !== previous && height > previous) {
-      // 找与视口相交的锚点区块：它在文档里的位置下移了多少 = 上方长高了多少
-      for (const [index, docTopBefore] of scrollAnchorTopsRef.current) {
-        const docTopAfter = tops.get(index)
-        if (docTopAfter === undefined) continue
-        const rectTop = docTopAfter - window.scrollY
-        if (rectTop + 160 < 0 || rectTop > window.innerHeight) continue
-        const delta = docTopAfter - docTopBefore
-        if (delta === 0) continue
-        window.scrollTo({ top: Math.max(0, window.scrollY + delta), behavior: 'auto' })
-        lastScrollYRef.current = window.scrollY
-        if (typeof localStorage !== 'undefined' && localStorage.getItem(SCROLL_DEBUG_KEY) === '1') {
-          const store = ((window as unknown as { __anchorFixDebug?: unknown[] }).__anchorFixDebug ??= [])
-          store.push({ t: Math.round(performance.now()), index, delta: Math.round(delta),
-            growth: height - previous, y: Math.round(window.scrollY), sh: height })
-          if (store.length > 80) store.splice(0, store.length - 80)
-        }
-        break
-      }
-    }
-
-    scrollHeightRef.current = height
-    scrollAnchorTopsRef.current = tops
-  }, [scrollEntries, scrollText, scrollPlaceholders, chapterIndex, settings.pageMode, illustrationLayoutTick])
+  const showBoundaryNotice = useCallback((msg: string) => {
+    setBoundaryMessage(msg)
+    if (boundaryTimerRef.current !== null) window.clearTimeout(boundaryTimerRef.current)
+    boundaryTimerRef.current = window.setTimeout(() => {
+      boundaryTimerRef.current = null
+      setBoundaryMessage('')
+    }, 1400)
+  }, [])
 
   /**
-   * 文档高度**只增不减**的兜底。
-   *
-   * 为什么必须有：浏览器在文档变矮时会**钳制** `scrollY`（把读者往回推），
-   * 而且这个钳制发生在引擎内部、发生在任何 layout effect 之前 —— 应用层补偿来不及。
-   * 双视角取证实测到它的签名：向上划时出现 29 次「scrollY 变大」且伴随文档高度突变，
-   * 而应用侧 `scrollTo/scrollBy` 调用次数为 **0**（说明是引擎自己改的）。
-   *
-   * 做法：给滚动容器一个「历史最大高度」的下限。某帧内容变矮时容器不跟着变矮，
-   * 于是不触发钳制；下一帧真实内容补上后自然恢复。多出来的空白在**视口下方**，读者看不到。
+   * 流起点上方显式触发「加载上一章」（仅在点击顶部按钮、键盘激活或触屏顶部下拉松手时运行，
+   * 此时手势已结束、无活跃惯性滚动，同帧精确修正 `scrollY` 露出上一章结尾衔接段）。
    */
-  const [scrollStreamMinHeight, setScrollStreamMinHeight] = useState(0)
-  useLayoutEffect(() => {
+  const handlePrependPrevChapter = useCallback(async () => {
     if (settings.pageMode !== 'scroll') return
-    const height = document.querySelector<HTMLElement>('.reading-scroll-window')?.scrollHeight ?? 0
-    if (height <= scrollStreamMinHeight) return
-    setScrollStreamMinHeight(height)
-  }, [scrollEntries, settings.pageMode, scrollStreamMinHeight, illustrationLayoutTick])
-
-  /**
-   * 向上补齐：从目录直接跳到很后面的章节时，上方章节从未加载过。
-   *
-   * 只在「已经贴到流的顶部」时按批前插；前插会让文档变高（不是变矮），
-   * 因此永远不会触发浏览器的滚动位置钳制 —— 由下面的同帧修正补回位移即可。
-   */
-  useLayoutEffect(() => {
-    if (settings.pageMode !== 'scroll') return
-    if (scrollStream.head <= 0) return
-    const firstEl = scrollSectionRefs.current.get(scrollStream.head)
-    if (!firstEl) return
-    // 只在视口顶部接近流的顶部时前插。原判断只挡了「流顶部在视口下方」，
-    // 当读者已经滚到流内部（firstEl.top 是大负数）时仍会不断前插 12 章 ⇒
-    // 从目录跳到很后的章节时表现为“慢慢滑过去”。必须同时挡住负方向。
-    if (Math.abs(firstEl.getBoundingClientRect().top) > prependDistanceTrigger(window.innerHeight)) return
-
-    const range = previousPrependRange(scrollStream.head)
-    if (!range) return
-    let cancelled = false
-    const run = async () => {
-      for (let index = range.from; index <= range.to; index++) {
-        const text = await loadChapterText(index)
-        // 同「按批追加」：拿到正文就立即写入，不因重渲染取消而丢弃
-        if (text === null) continue
-        const paragraphs = splitParagraphs(text)
-        scrollTextKeysRef.current.add(index)
-        setScrollText(prev => {
-          if (prev.has(index)) return prev
-          const next = new Map(prev)
-          next.set(index, paragraphs)
-          return next
-        })
-      }
-      if (cancelled) return
-      setScrollStream(prev => ({ head: Math.min(prev.head, range.from), tail: Math.max(prev.tail, range.to) }))
-    }
-    void run()
-    return () => { cancelled = true }
-  }, [currentBook.chapters.length, loadChapterText, scrollStream, settings.pageMode])
-
-  /**
-   * 前插后的同帧滚动修正：把插入的高度补回 `scrollY`，视觉位置纹丝不动。
-   *
-   * 只在「流头部下标变小」时执行（真的插入了新章节）。
-   */
-  useLayoutEffect(() => {
-    if (settings.pageMode !== 'scroll') return
-    const prevHead = streamHeadRef.current
-    const head = scrollStream.head
-    if (head >= prevHead) {
-      streamHeadRef.current = head
+    const currentHead = scrollStream.head
+    if (currentHead <= 0) {
+      showBoundaryNotice(t('reader.firstChapter', '已是第一章'))
       return
     }
-    let inserted = 0
-    for (let index = head; index < prevHead; index++) {
-      const el = scrollSectionRefs.current.get(index)
-      if (!el) continue
-      inserted += el.getBoundingClientRect().height
+    if (prependingPrevRef.current) return
+    const targetIdx = currentHead - 1
+    const targetChapter = currentBook.chapters[targetIdx]
+    if (!targetChapter) return
+
+    prependingPrevRef.current = true
+    setPrependingPrev(true)
+    try {
+      const text = await loadChapterText(targetIdx)
+      if (text === null) {
+        toast.error(t('reader.cannotReadContent', '无法读取正文'))
+        return
+      }
+      const headEl = scrollSectionRefs.current.get(currentHead)
+      pendingPrependAnchorRef.current = {
+        anchorIndex: currentHead,
+        anchorTopBefore: headEl ? headEl.getBoundingClientRect().top : 0,
+      }
+      upsertScrollChapter(targetIdx, text)
+      setScrollPlaceholders(prev => {
+        if (!prev.has(targetIdx)) return prev
+        const next = new Set(prev)
+        next.delete(targetIdx)
+        return next
+      })
+      setScrollStream(prev => ({ head: Math.min(prev.head, targetIdx), tail: prev.tail }))
+    } finally {
+      prependingPrevRef.current = false
+      setPrependingPrev(false)
     }
-    streamHeadRef.current = head
-    if (inserted <= 0) return
-    window.scrollTo({ top: window.scrollY + prependScrollFix(inserted), behavior: 'auto' })
-    lastScrollYRef.current = window.scrollY
-  }, [scrollStream.head, settings.pageMode])
+  }, [currentBook.chapters, loadChapterText, scrollStream.head, settings.pageMode, showBoundaryNotice, t, upsertScrollChapter])
+
+  /** 显式前插后的单帧绘制前同步滚动锚定。 */
+  useLayoutEffect(() => {
+    if (settings.pageMode !== 'scroll') return
+    const pending = pendingPrependAnchorRef.current
+    if (!pending) return
+    const anchorEl = scrollSectionRefs.current.get(pending.anchorIndex)
+    pendingPrependAnchorRef.current = null
+    if (!anchorEl) return
+    const nextY = computeExplicitPrependScrollY({
+      currentScrollY: window.scrollY,
+      anchorTopBefore: pending.anchorTopBefore,
+      anchorTopAfter: anchorEl.getBoundingClientRect().top,
+      viewportHeight: window.innerHeight,
+    })
+    lastScrollYRef.current = nextY
+    window.scrollTo({ top: nextY, behavior: 'auto' })
+  }, [scrollStream.head, scrollChapters, settings.pageMode])
+
+  /**
+   * 排版度量或视口宽度变化（改字号、行高、版心宽度、横竖屏旋转、固定侧边目录开关）时：
+   * 裁剪掉上方已失效的旧像素高度占位块，并按当前句子的字符锚点 `chapterPos` 同帧重对齐。
+   */
+  const triggerReflowReanchor = useCallback(() => {
+    if (settings.pageMode !== 'scroll' || loading) return
+    const cur = currentRef.current
+    if (!cur) return
+    scrollHeightsRef.current.clear()
+    setScrollPlaceholders(prev => (prev.size === 0 ? prev : new Set()))
+    setScrollStream(prev =>
+      trimStreamOnReflow(prev, cur.chapter.index, scrollPlaceholders, new Set(scrollChapters.keys())),
+    )
+    targetInitialPageRef.current = null
+    initialChapterPosRef.current = cur.chapterPos
+    initialPagePositionRef.current = cur.position
+    setBookmarkJumpTick(tick => tick + 1)
+  }, [loading, scrollChapters, scrollPlaceholders, settings.pageMode])
+
+  const typographySignature = `${settings.fontSize}|${settings.lineHeight}|${settings.letterSpacing}|${settings.paragraphSpacing}|${settings.contentPadding}|${settings.maxWidth}|${settings.font}|${settings.sidebarPinned}`
+  const prevTypographyRef = useRef(typographySignature)
+  useLayoutEffect(() => {
+    if (prevTypographyRef.current === typographySignature) return
+    prevTypographyRef.current = typographySignature
+    triggerReflowReanchor()
+  }, [triggerReflowReanchor, typographySignature])
+
+  useEffect(() => {
+    if (settings.pageMode !== 'scroll') return
+    const winEl = scrollWindowRef.current
+    if (!winEl || typeof ResizeObserver === 'undefined') return
+    lastScrollContainerWidthRef.current = winEl.clientWidth
+    const observer = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        const w = entry.contentRect.width
+        if (w > 0 && lastScrollContainerWidthRef.current > 0 && Math.abs(w - lastScrollContainerWidthRef.current) > 2) {
+          lastScrollContainerWidthRef.current = w
+          triggerReflowReanchor()
+        } else if (w > 0) {
+          lastScrollContainerWidthRef.current = w
+        }
+      }
+    })
+    observer.observe(winEl)
+    return () => observer.disconnect()
+  }, [settings.pageMode, triggerReflowReanchor])
+
+  /**
+   * `连续滚动 ⇄ 平移分页` 切换时继承当前精确字符锚点 `chapterPos`，杜绝切模式跳回章首或流顶。
+   */
+  const prevPageModeRef = useRef(settings.pageMode)
+  useLayoutEffect(() => {
+    if (prevPageModeRef.current === settings.pageMode) return
+    prevPageModeRef.current = settings.pageMode
+    const cur = currentRef.current
+    if (!cur) return
+    targetInitialPageRef.current = null
+    initialChapterPosRef.current = cur.chapterPos
+    initialPagePositionRef.current = cur.position
+    if (settings.pageMode === 'scroll') {
+      scrollHeightsRef.current.clear()
+      setScrollPlaceholders(new Set())
+      setScrollStream(initAnchorStream(cur.chapter.index, currentBook.chapters.length))
+    }
+    setBookmarkJumpTick(tick => tick + 1)
+  }, [currentBook.chapters.length, settings.pageMode])
 
 
   const playTtsChunk = useCallback((idx: number, mode: TtsSpeakMode = 'replace') => {
@@ -1286,7 +1180,18 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       if (settings.ttsAutoNextChapter && chapterIndex < currentBook.chapters.length - 1) {
         persist()
         autoPlayNextChapterRef.current = true
-        changeChapter(chapterIndex + 1)
+        const nextIdx = chapterIndex + 1
+        if (settings.pageMode === 'scroll' && scrollChapters.has(nextIdx)) {
+          // 连续滚动模式下若下一章已在流中就绪，不重置流也不清屏，平滑演进当前章并连播
+          streamAdvanceRef.current = true
+          const nextChapter = currentBook.chapters[nextIdx]
+          if (nextChapter) {
+            currentRef.current = { chapter: nextChapter, position: 0, chapterPos: 0 }
+          }
+          setChapterIndex(nextIdx)
+        } else {
+          changeChapter(nextIdx)
+        }
         return
       }
       stopTts()
@@ -1361,12 +1266,13 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       viewportBounds = { top: topBarHeight, bottom: window.innerHeight, left: 0, right: window.innerWidth }
     }
 
-    // 1. Check if chapter title <h1> is fully visible on the current screen
-    const h1El = document.querySelector(
-      settings.pageMode === 'paginate'
-        ? '.reader-paginated-column-body h1'
-        : '.reading-content h1'
-    ) as HTMLElement | null
+    // 1. 仅在当前激活章节的容器内拾取标题与段落（避免连续流多章共存时误命中流首章 h1）
+    const activeContainer: ParentNode | null = settings.pageMode === 'paginate'
+      ? bodyRef.current
+      : (scrollSectionRefs.current.get(chapterIndex)
+        ?? document.querySelector<HTMLElement>(`.reading-scroll-window > .reading-content[data-chapter-index="${chapterIndex}"]`))
+
+    const h1El = activeContainer?.querySelector('h1') as HTMLElement | null
 
     if (h1El) {
       const h1Rect = h1El.getBoundingClientRect()
@@ -1381,14 +1287,10 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       }
     }
 
-    // 2. Query all paragraph elements with data-paragraph-index
-    const paragraphEls = Array.from(
-      document.querySelectorAll<HTMLElement>(
-        settings.pageMode === 'paginate'
-          ? '.reader-paginated-column-body [data-paragraph-index]'
-          : '.reading-content [data-paragraph-index]'
-      )
-    )
+    // 2. Query all paragraph elements with data-paragraph-index inside active chapter
+    const paragraphEls = activeContainer
+      ? Array.from(activeContainer.querySelectorAll<HTMLElement>('[data-paragraph-index]'))
+      : []
 
     if (paragraphEls.length === 0) return 0
 
@@ -1405,7 +1307,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
 
     const targetChunk = ttsData.chunks.find(c => c.paragraphIndex === targetPIndex)
     return targetChunk ? targetChunk.globalIndex : 0
-  }, [ttsData.chunks, settings.pageMode])
+  }, [chapterIndex, ttsData.chunks, settings.pageMode])
 
   const toggleTts = useCallback(() => {
     if (!ttsActive) {
@@ -1520,15 +1422,6 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     return rawLine
   }
 
-  const showBoundaryNotice = useCallback((msg: string) => {
-    setBoundaryMessage(msg)
-    if (boundaryTimerRef.current !== null) window.clearTimeout(boundaryTimerRef.current)
-    boundaryTimerRef.current = window.setTimeout(() => {
-      boundaryTimerRef.current = null
-      setBoundaryMessage('')
-    }, 1400)
-  }, [])
-
   const changeChapter = useCallback((nextIndex: number, targetPage: 'first' | 'last' | 'auto' = 'auto') => {
     if (nextIndex < 0 || nextIndex >= currentBook.chapters.length || nextIndex === chapterIndex) {
       if (nextIndex < 0 || nextIndex >= currentBook.chapters.length) {
@@ -1543,6 +1436,13 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       stopAllEngines()
     }
     targetInitialPageRef.current = targetPage === 'auto' ? null : targetPage
+    initialChapterPosRef.current = targetPage === 'first' ? 0 : null
+    // 显式跳章严格重置连续流为目标单章锚点起点，杜绝跨大跨度跳章时在中间挂载数百章空骨架
+    scrollHeightsRef.current.clear()
+    appendingTailRef.current = false
+    setScrollPlaceholders(new Set())
+    setScrollChapterErrors(new Map())
+    setScrollStream(initAnchorStream(nextIndex, currentBook.chapters.length))
     setLoadedChapterUrl('')
     setContent('')
     setLoading(true)
@@ -1601,8 +1501,12 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       if (content) {
         const fraction = bookmarkPositionFraction(bookmark.chapterPos, content.length)
         const current = currentRef.current
-        if (current) current.position = fraction
+        if (current) {
+          current.position = fraction
+          current.chapterPos = bookmark.chapterPos
+        }
         targetInitialPageRef.current = null
+        initialChapterPosRef.current = bookmark.chapterPos
         initialPagePositionRef.current = fraction
         setBookmarkJumpTick(tick => tick + 1)
       } else {
@@ -1790,47 +1694,17 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     preloadedContentRef.current.clear()
     // 0 章不写快照：恢复时会被 `isRestorableReaderSnapshot` 拒绝，但留着坏快照没有意义。
     if (newOpenBook.chapters.length > 0) {
-      sessionStorage.setItem(READER_STORAGE_KEY, JSON.stringify({ book: newOpenBook, index: chosen.targetChapterIndex }))
+      writeReaderSnapshot({ book: newOpenBook, index: chosen.targetChapterIndex })
     }
   }
 
   // Load chapter content
   useEffect(() => {
     let cancelled = false
-    /**
-     * 目录为空时 `chapter` 是 undefined（书源返回 0 章、旧 tocUrl 解析失败、或开书快照里没有章节）。
-     *
-     * 事故（2026-12-08）：`chapter.url` 直接抛 `TypeError: Cannot read properties of undefined (reading 'url')`
-     * （WebKit 报 `undefined is not an object (evaluating '_e.url')`），整屏被 ErrorBoundary 兜成
-     *「页面渲染遇到异常」。所以这里必须先挡掉，空目录的提示由下方 render 的空态接管。
-     */
     if (!chapter) return
-    /**
-     * 本次换章是否来自**连续流滚动**（而不是目录/滑块跳章）。
-     *
-     * 连续流里换章只是「视口滚到了下一章」，正文早就在文档里 ——
-     * 此时必须**保留**现有正文、也不能把滚动位置重置回章首，否则会闪白并跳位。
-     * 标志在此消费一次。
-     */
     const seamlessShift = streamAdvanceRef.current
     streamAdvanceRef.current = false
-    /**
-     * 已经把正文拿在手里的章节**绝不能走「清空 + loading」这条路**。
-     *
-     * 事故（WebKit 实测）：换章时先清空正文会让当前章区块高度从约 8000px 掉到几百像素，
-     * 文档高度同步塌陷，浏览器把 `scrollY` 钳到缩小后的高度上（实测一次性位移 −711px）。
-     * 预加载缓存命中的章节本来就是「同步可用」的，不该有任何清空中间态。
-     */
     const cachedText = preloadedContentRef.current.get(chapter.url)
-    if (typeof localStorage !== 'undefined' && localStorage.getItem(SCROLL_DEBUG_KEY) === '1') {
-      // 排障：把「加载 effect 每次运行时的章节 / 是否走清空路径 / 从哪触发」记下来
-      const store = ((window as unknown as { __loadDebug?: unknown[] }).__loadDebug ??= [])
-      store.push({
-        t: Math.round(performance.now()), chapterIndex, chapterIndexProp: chapter.index, title: chapter.title.slice(0, 14),
-        seamlessShift, fromCache: cachedText !== undefined, stack: (new Error('load').stack || '').split('\n').slice(1, 4).join(' | '),
-      })
-      if (store.length > 120) store.splice(0, store.length - 120)
-    }
     if (cachedText === undefined && !seamlessShift) {
       setLoading(true)
       setContent('')
@@ -1838,29 +1712,51 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     setMessage('')
     const applyContent = (nextContent: string) => {
       if (cancelled) return
+      preloadedContentRef.current.set(chapter.url, nextContent)
       setContent(nextContent)
       setLoadedChapterUrl(chapter.url)
-      let position = !restoredRef.current && chapter.index === startIndex ? currentBook.progress?.scrollPosition ?? 0 : 0
-      /**
-       * 书签跳转：书签里的落点是**章内字符偏移**，换算成滚动比例需要本章正文的真实长度
-       * ⇒ 只能在这一刻算（`changeChapter` 时不掌握目标章的正文）。
-       */
+      upsertScrollChapter(chapter.index, nextContent)
+
+      if (seamlessShift) {
+        // 连续流自然滚过章界：保留滚动采样器维护的实时位置，不触发任何重定位
+        if (!currentRef.current || currentRef.current.chapter.index !== chapter.index) {
+          currentRef.current = { chapter, position: 0, chapterPos: 0 }
+        }
+        initialPagePositionRef.current = null
+        initialChapterPosRef.current = null
+        setLoading(false)
+        return
+      }
+
+      const isInitialOpen = !restoredRef.current && chapter.index === startIndex
+      let position = isInitialOpen ? currentBook.progress?.scrollPosition ?? 0 : 0
+      let resolvedChapterPos: number | null = isInitialOpen && typeof currentBook.progress?.chapterPos === 'number'
+        ? currentBook.progress.chapterPos
+        : (targetInitialPageRef.current === 'last' ? nextContent.length : 0)
+
       const pendingJump = pendingBookmarkJumpRef.current
       if (pendingJump && pendingJump.chapterIndex === chapter.index) {
         position = bookmarkPositionFraction(pendingJump.chapterPos, nextContent.length)
+        resolvedChapterPos = pendingJump.chapterPos
         pendingBookmarkJumpRef.current = null
       } else if (pendingJump) {
-        // 等落点的章不是这一章（读者中途换了章）⇒ 放弃这次跳转，避免以后莫名跳走
         pendingBookmarkJumpRef.current = null
       }
+      if (isInitialOpen && resolvedChapterPos === null && position > 0 && nextContent.length > 0) {
+        // 旧版纯比例记录兼容（无 chapterPos）
+        resolvedChapterPos = null
+      } else if (resolvedChapterPos !== null && nextContent.length > 0 && !isInitialOpen && !pendingJump) {
+        position = bookmarkPositionFraction(resolvedChapterPos, nextContent.length)
+      }
+
       restoredRef.current = true
-      currentRef.current = { chapter, position }
-      // 平移时不设滚动目标：位置由窗口补偿与「当前章」判定接管，设了会被拉回章首
-      initialPagePositionRef.current = seamlessShift ? null : position
+      currentRef.current = { chapter, position, chapterPos: resolvedChapterPos }
+      initialPagePositionRef.current = position
+      initialChapterPosRef.current = resolvedChapterPos
       setLoading(false)
     }
     const preloaded = preloadedContentRef.current.get(chapter.url)
-    if (preloaded) {
+    if (preloaded !== undefined) {
       applyContent(preloaded)
     } else {
       void api.content(currentBook.details.sourceId, chapter.url, currentBook.bookUrl)
@@ -1875,165 +1771,63 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     return () => {
       cancelled = true
     }
-  }, [chapter, currentBook.bookUrl, currentBook.details.sourceId, currentBook.progress?.scrollPosition, startIndex])
+  }, [chapter, currentBook.bookUrl, currentBook.details.sourceId, currentBook.progress?.chapterPos, currentBook.progress?.scrollPosition, startIndex, t, upsertScrollChapter])
 
-  // Scroll mode layout effect to restore position or jump to start/end
+  /**
+   * 连续滚动模式单次同步恢复/跳转落位（零 120 帧 rAF 抢锁循环）：
+   * 由于开书与显式跳章均将流起点干净锚定在目标单章（`head = chapterIndex`），
+   * 目标章上方不存在任何未测骨架块，正文入 DOM 后单次 `useLayoutEffect` 即可精准定位到目标字符行。
+   */
   useLayoutEffect(() => {
     if (settings.pageMode !== 'scroll' || loading || !content) return
-    /**
-     * ⚠️ 这里**不能**把恢复目标取一次就置 null。
-     *
-     * 这个 effect 会因为 `scrollSections` 变化而重跑（相邻章是异步挂载的），
-     * 而重跑时相邻章刚进 DOM、会把目标章往下推 —— 正是最需要重新对齐的时刻。
-     * 早期实现「取一次就清空」，第二次运行拿不到目标（`wanted = null`）⇒ 对齐循环失去目标、
-     * 目标章被推到视口下方而无人纠正（实测：记录第 4 章、视口停在文档顶部、liveTop=16992）。
-     *
-     * 改为：只在「真正对齐到目标」之后才清空，保证重跑期间目标始终可用。
-     */
     const targetMode = targetInitialPageRef.current
     const initialPos = initialPagePositionRef.current
-    const clearRestoreTarget = () => {
+    const initialCharPos = initialChapterPosRef.current
+    if (targetMode === null && initialPos === null && initialCharPos === null) return
+
+    const el = scrollSectionRefs.current.get(chapterIndex)
+      ?? document.querySelector<HTMLElement>(`.reading-scroll-window > .reading-content[data-chapter-index="${chapterIndex}"]`)
+    if (!el) return
+
+    const indexed = scrollChapters.get(chapterIndex) ?? indexChapterParagraphs(content)
+    const sectionRect = el.getBoundingClientRect()
+    const sectionTopDocY = sectionRect.top + window.scrollY
+    const paragraphEls = Array.from(el.querySelectorAll<HTMLElement>('[data-paragraph-index]'))
+    if (indexed.paragraphs.length > 0 && paragraphEls.length === 0) return
+
+    const paragraphDocMetrics: ParagraphDocumentMetric[] = paragraphEls.map(node => {
+      const idx = parseInt(node.getAttribute('data-paragraph-index') || '0', 10)
+      const r = node.getBoundingClientRect()
+      return { index: idx, topDocY: r.top + window.scrollY, height: r.height }
+    })
+
+    const baselineY = computeReadingBaselineY(window.innerHeight)
+    const targetScroll = resolveTargetScrollY({
+      targetMode,
+      chapterPos: initialCharPos,
+      scrollPosition: initialPos,
+      sectionTopDocY,
+      sectionHeight: sectionRect.height,
+      paragraphDocMetrics,
+      indexed,
+      baselineY,
+      viewportHeight: window.innerHeight,
+    })
+
+    lastScrollYRef.current = targetScroll
+    window.scrollTo({ top: targetScroll, behavior: 'auto' })
+
+    // 若目标落点贴近本章末尾、且下一章尚未向下接上导致当前文档总高暂时钳制了 scrollY，
+    // 保留一次恢复目标待下一章立刻接上后补齐最后半屏；否则立即清空恢复目标，绝不与用户手势争抢滚动条。
+    const clampedByUnappendedNext =
+      window.scrollY + 4 < targetScroll &&
+      chapterIndex < currentBook.chapters.length - 1 &&
+      scrollStream.tail <= chapterIndex
+    if (!clampedByUnappendedNext) {
       targetInitialPageRef.current = null
       initialPagePositionRef.current = null
+      initialChapterPosRef.current = null
     }
-
-    /** 目标章区块（ref 未注册时按结构兜底，与注册时机解耦）。 */
-    const liveSectionEl = () => scrollSectionRefs.current.get(chapterIndex)
-      ?? document.querySelector<HTMLElement>(`.reading-scroll-window > .reading-content[data-chapter-index="${chapterIndex}"]`)
-
-    /**
-     * 目标章区块的视口 top 应该是多少（相对当前布局）。
-     *
-     * - `first`：章首对齐视口顶部 ⇒ 0
-     * - `last`：章尾对齐视口底部 ⇒ 区块底部贴住视口底部（等价于把「章尾-视口高」放在视口顶部）
-     * - 按百分比恢复：`-range * position`（区块高度超出视口的那部分按比例滚过）
-     */
-    const computeTargetViewportTop = (): number | null => {
-      const el = liveSectionEl()
-      if (!el) return null
-      const range = el.getBoundingClientRect().height - window.innerHeight
-      if (targetMode === 'first') return 0
-      if (targetMode === 'last') return range > 0 ? -range : 0
-      if (initialPos !== null) return range > 0 ? -Math.round(range * initialPos) : 0
-      return null
-    }
-
-    /**
-     * 把目标章的**视口位置**摆到期望值上。
-     *
-     * ⚠️ 这里刻意不保留「目标 scrollY」做绝对落点：相邻章正文晚进 DOM 时，
-     * 目标章的**绝对位置会变大**，而 `scrollY` 是文档绝对坐标 ⇒
-     * 只比较 `scrollY` 会误判成「已到位」并停止纠正，结果视口停在上一章、进度却记着当前章
-     * （实测就是这样出现「记录第 7 章、视口显示第 5 章」的长期错位，用户一上滑就跳回上一章）。
-     * 因此每帧都重新量一次目标章的视口 top，并按差值重摆。
-     */
-    const alignTargetSection = () => {
-      const el = liveSectionEl()
-      const wanted = computeTargetViewportTop()
-      if (!el || wanted === null) return null
-      const actualTop = el.getBoundingClientRect().top
-      const targetScroll = Math.max(0, window.scrollY + (actualTop - wanted))
-      lastScrollYRef.current = targetScroll
-      window.scrollTo({ top: targetScroll, behavior: 'auto' })
-      return { el, wanted }
-    }
-
-    // ⚠️ 「对齐成功」才算完成：目标章区块还没进 DOM 时 `alignTargetSection()` 返回 null，
-    // 若把 null 当作「已到位」就会立刻停手 —— 而相邻章随后才挂载、把目标章推到更下面，
-    // 结果是视口停在上一章、进度却记着当前章（实测：记录第 4 章、视口显示第 2 章正文）。
-    // 因此用一个显式标志：只有真正摆到期望位置才收工。
-    let aligned = false
-    const initial = alignTargetSection()
-    if (initial !== null) aligned = true
-    if (typeof localStorage !== 'undefined' && localStorage.getItem(SCROLL_DEBUG_KEY) === '1') {
-      const store = ((window as unknown as { __alignDebug?: unknown[] }).__alignDebug ??= [])
-      store.push({
-        t: Math.round(performance.now()), chapterIndex, targetMode, initialPos,
-        hadSection: initial !== null, y: Math.round(window.scrollY),
-        liveTop: initial ? Math.round(initial.el.getBoundingClientRect().top) : null,
-        wanted: initial ? Math.round(initial.wanted) : null,
-        paragraphs: paragraphs.length,
-      })
-      if (store.length > 60) store.splice(0, store.length - 60)
-    }
-    // 恢复位置必须**重试到真正到位**为止：恢复那一次相邻章正文往往还没进 DOM，
-    // 文档高度不够 ⇒ `scrollTo(目标)` 被浏览器**钳制**到 0（实测钩子：参数 0、scrollY 保持 0），
-    // 之后再没人纠正 ⇒ 视口停在文档顶部（= 插入上方的上一章），而进度记着当前章；
-    // 用户一滚动，视口中心落在上一章 ⇒ 窗口回退一章并保存 ⇒ 反复进出就是一路往回跳。
-    // 判据用「还没到目标就继续」：目标会随相邻章入 DOM 而变大，到位即停（上限约 10 秒）。
-    //
-    // 两个边界（维护者评审指出）：
-    // ① 期望段数必须**按首/末章动态算**：首章没有上一章、末章没有下一章，
-    //    写死 3 会让这两种情况永远判为「没铺齐」而空转满 10 秒。
-    // ② 重试期间读者一旦主动操作（滚轮/触摸/按下指针）必须**立刻让路**，
-    //    否则会和用户手势抢夺滚动条。
-    let frames = 0
-    let rafId: number | null = null
-    const cancelRetry = () => {
-      if (rafId !== null) {
-        window.cancelAnimationFrame(rafId)
-        rafId = null
-      }
-    }
-    window.addEventListener('wheel', cancelRetry, { passive: true, once: true })
-    window.addEventListener('touchstart', cancelRetry, { passive: true, once: true })
-    window.addEventListener('pointerdown', cancelRetry, { passive: true, once: true })
-
-    rafId = window.requestAnimationFrame(function retry() {
-      frames += 1
-      /**
-       * 连续流里「能否开始对齐」只有一个条件：**目标章的区块已经在 DOM 里**。
-       *
-       * 旧实现还要判「窗口是否铺齐」（按首/末章动态算期望段数），因为那时的窗口只有 3 段、
-       * 段数不对就意味着落点不可信。现在是一条连续流、每章一块，没有「铺齐」这个概念。
-       */
-      const liveRendered = Boolean(scrollSectionRefs.current.get(chapterIndex))
-        || Boolean(document.querySelector(`.reading-scroll-window > [data-chapter-index="${chapterIndex}"]`))
-      const complete = liveRendered
-      let reached = false
-      if (complete) {
-        const result = alignTargetSection()
-        if (result !== null) {
-          aligned = true
-          // 判据落在「目标章的视口位置」上，而不是「滚动量」：
-          // 这样即使上方章节在滚动之后才挂载（目标章绝对位置变大），也会继续纠正到正确落点。
-          // 浏览器到达文档边界时无法再对齐，此时认账停手，避免空转。
-          const actualTop = result.el.getBoundingClientRect().top
-          const atDocumentEdge = (actualTop - result.wanted) > 0 &&
-            window.scrollY >= document.documentElement.scrollHeight - window.innerHeight - 1
-          reached = Math.abs(actualTop - result.wanted) <= 2 || atDocumentEdge
-        }
-      } else if (!aligned) {
-        // 还没对齐过，而且窗口也没铺齐：继续等（不能因为「没铺齐」就永久停手）
-        reached = false
-      } else {
-        reached = true
-      }
-      // 对齐成功之后仍要多守一段时间：相邻章是**异步**挂载的，它们一进 DOM 就会把目标章推下去，
-      // 若此刻已经收工就再也没人纠正（实测：第一次对齐 liveTop=0 正确，约 150ms 后相邻章挂载，
-      // 目标章被推到 16992，而重试已停手 ⇒ 视口停在上一章、进度却记着当前章）。
-      const MIN_GUARD_FRAMES = 120
-      if (!reached || frames < MIN_GUARD_FRAMES) {
-        if (frames < 600) {
-          rafId = window.requestAnimationFrame(retry)
-        } else {
-          rafId = null
-          clearRestoreTarget()
-        }
-      } else {
-        rafId = null
-        // 真正稳定对齐之后才清空恢复目标（见上方注释：提前清空会让重跑失去目标）。
-        clearRestoreTarget()
-      }
-    })
-    return () => {
-      cancelRetry()
-      window.removeEventListener('wheel', cancelRetry)
-      window.removeEventListener('touchstart', cancelRetry)
-      window.removeEventListener('pointerdown', cancelRetry)
-    }
-    // chapterIndex / scrollStream 入依赖：跳章或流铺开之后都要按**新章区块**重新定位
-    // bookmarkJumpTick 入依赖：同一章内跳书签时内容不变，靠这个 tick 把对齐重跑一遍
   }, [bookmarkJumpTick, chapterIndex, content, loading, scrollStream, settings.pageMode])
 
   // Pagination measurement
@@ -2058,12 +1852,6 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     setIsDoubleColumn(layout.isDoubleColumn)
     setPageCount(layout.pageCount)
 
-    /**
-     * 新章的分页已经量好 ⇒ 内容真的就位了，可以开始「滑入」。
-     *
-     * 刻意用 ref 而不是读 `chapterTurn` state：那样会把 `chapterTurn` 塞进本回调的依赖，
-     * 每次过渡都重建 `measurePagination`，进而让上层 layout effect 重跑一遍排版。
-     */
     const startChapterTurnIn = () => {
       if (!chapterTurnPendingRef.current) return
       chapterTurnPendingRef.current = false
@@ -2073,16 +1861,33 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     if (targetInitialPageRef.current === 'last') {
       targetInitialPageRef.current = null
       initialPagePositionRef.current = null
+      initialChapterPosRef.current = null
       setPageIndex(layout.pageCount - 1)
       startChapterTurnIn()
     } else if (targetInitialPageRef.current === 'first') {
       targetInitialPageRef.current = null
       initialPagePositionRef.current = null
+      initialChapterPosRef.current = null
       setPageIndex(0)
       startChapterTurnIn()
+    } else if (initialChapterPosRef.current !== null && initialChapterPosRef.current > 0) {
+      const charPos = initialChapterPosRef.current
+      initialChapterPosRef.current = null
+      initialPagePositionRef.current = null
+      const indexed = indexChapterParagraphs(content)
+      const { paragraphIndex } = locateParagraphByCharPos(indexed.paragraphs, charPos)
+      const pEl = body.querySelector<HTMLElement>(`[data-paragraph-index="${paragraphIndex}"]`)
+      if (pEl && layout.stride > 0) {
+        const target = Math.min(layout.pageCount - 1, Math.max(0, Math.floor(pEl.offsetLeft / layout.stride)))
+        setPageIndex(target)
+      } else {
+        const ratio = indexed.totalLength > 0 ? clampScrollPosition(charPos / indexed.totalLength) : 0
+        setPageIndex(Math.min(layout.pageCount - 1, Math.max(0, Math.round(ratio * (layout.pageCount - 1)))))
+      }
     } else if (initialPagePositionRef.current !== null) {
       const pos = initialPagePositionRef.current
       initialPagePositionRef.current = null
+      initialChapterPosRef.current = null
       const target = Math.min(layout.pageCount - 1, Math.max(0, Math.round(pos * (layout.pageCount - 1))))
       setPageIndex(target)
     } else {
@@ -2181,10 +1986,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     if (previous && nextIndex === previous.index) return
     const target = currentBook.chapters[nextIndex]
     if (!target) return
-    // 标记「这次换章来自滚动」：加载 effect 里不要清空正文/不要回章首
     streamAdvanceRef.current = true
-    currentRef.current = { chapter: target, position: currentRef.current?.position ?? 0 }
-    // 与手动换章保持同一语义：朗读中换章必须停掉朗读（否则高亮与文本错位）
+    currentRef.current = { chapter: target, position: 0, chapterPos: 0 }
     if (!autoPlayNextChapterRef.current) {
       stopTts()
     } else if (settings.ttsEngine === 'webSpeech') {
@@ -2200,13 +2003,9 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       if (rafId !== null) return
       rafId = window.requestAnimationFrame(() => {
         rafId = null
-        lastScrollEventAtRef.current = Date.now()
-        let current = currentRef.current
-        if (!current) return
+        if (!currentRef.current) return
         const currentY = window.scrollY
         const scrollDelta = currentY - lastScrollYRef.current
-        if (scrollDelta > 0) scrollDirectionRef.current = 1
-        else if (scrollDelta < 0) scrollDirectionRef.current = -1
         if (currentY > 72 && scrollDelta > 12) {
           setToolbarsVisible(false)
         } else if (scrollDelta < -8) {
@@ -2214,65 +2013,61 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         }
         lastScrollYRef.current = currentY
         const clientHeight = window.innerHeight
+        const viewportTopThreshold = computeReadingBaselineY(clientHeight)
 
-        // 正文区间：流里已经渲染出来的章节区块
-        const slots = [...document.querySelectorAll<HTMLElement>('.reading-scroll-window > .reading-content[data-chapter-index]')]
-          .filter(node => node.isConnected)
-          .map(node => ({
-            index: Number(node.dataset.chapterIndex),
-            top: node.getBoundingClientRect().top,
-          }))
-          .filter(slot => Number.isInteger(slot.index))
-
-        const sectionEl = slots.length > 0
-          ? (scrollSectionRefs.current.get(current.chapter.index)
-            ?? document.querySelector<HTMLElement>(`.reading-scroll-window > .reading-content[data-chapter-index="${current.chapter.index}"]`))
-          : null
-        if (sectionEl?.isConnected) {
-          const rect = sectionEl.getBoundingClientRect()
-          const range = rect.height - clientHeight
-          current.position = range > 0 ? Math.min(1, Math.max(0, -rect.top / range)) : 0
-          if (current.position >= 0.7) preloadNextChapter(current.chapter.index)
-          else if (current.position <= 0.3) preloadPrevChapter(current.chapter.index)
-        } else {
-          current.position = scrollPosition(currentY, document.documentElement.scrollHeight, clientHeight)
+        // 1. 先按阅读基准线确定当前激活章节（包含已折叠占位与已渲染区块，确保上下滑动切换单调准确）
+        const slots: Array<{ index: number; top: number }> = []
+        for (let idx = scrollStream.head; idx <= scrollStream.tail; idx++) {
+          const el = scrollSectionRefs.current.get(idx)
+          if (!el || !el.isConnected) continue
+          slots.push({ index: idx, top: el.getBoundingClientRect().top })
         }
 
-        /**
-         * 当前章 = **视口顶部所在的那一章**。
-         *
-         * 连续流里这个判定天然正确（内容就在文档里、坐标就是文档坐标），
-         * 不需要旧实现那套「几何派生 + 单帧最多收敛一章」的收敛逻辑 ——
-         * 那套东西存在的原因是窗口里只有 3 段、视口可能与记录章差好几章。
-         */
-        const viewportTopThreshold = Math.min(clientHeight * 0.25, 240)
         const atTop = chapterIndexAtViewportTop(slots, viewportTopThreshold)
-        if (atTop !== null && atTop !== current.chapter.index) {
-          // 只有滚动方向与章节变化方向一致时才更新当前章：
-          // - 初始对齐 / 图片加载造成的布局位移会触发滚动事件，此时视口可能短暂落在更早的章；
-          // - 若把这个中间值写成进度，退出时就会保存成「上一章」，点第 100 章却记成第 98 章。
-          // - scrollDelta === 0（纯布局位移、无实际滚动）不算逆向变动，否则初始对齐永远落不了章。
-          const movingBackward = atTop < current.chapter.index
+        if (atTop !== null && atTop !== currentRef.current.chapter.index) {
+          // 只有滚动方向与章节变化方向一致时才更新当前章（scrollDelta === 0 的纯布局位移不算逆向）
+          const movingBackward = atTop < currentRef.current.chapter.index
           const wrongDirection = (movingBackward && scrollDelta > 0) || (!movingBackward && scrollDelta < 0)
           if (!wrongDirection) advanceStreamChapter(atTop)
         }
 
-        /**
-         * 背压哨兵：只有「尾部区块已经接近视口」才允许追加下一批（避免级联把整本书甩进 DOM）。
-         *
-         * 判据用**文档绝对位置**（`rect.top + scrollY`），因为这里拿到的是滚动事件的最新 scrollY。
-         * 每次滚动都会重新评估 ⇒ 信号一旦被关闭，读者继续往下滚就会重新打开，
-         * 不会出现「关了就再也没人打开」的死锁（实测踩过：关掉之后往上往下都不再加载、只剩空白）。
-         */
-        const tailEl = scrollSectionRefs.current.get(scrollStreamTailRef.current)
-        if (tailEl) {
-          const tailDocTop = tailEl.getBoundingClientRect().top + window.scrollY
-          const nearTail = tailDocTop < window.scrollY + clientHeight * 2 + SCROLL_APPEND_LOOKAHEAD_PX
-          setScrollAppendSignal(prev => (prev === nearTail ? prev : nearTail))
+        // 2. 在最新激活章节自身区块内采样双轨精确锚点（chapterPos + 校准后的 scrollPosition），杜绝跨章残留上一章 0.99
+        const activeCurrent = currentRef.current
+        const activeIdx = activeCurrent.chapter.index
+        const sectionEl = scrollSectionRefs.current.get(activeIdx)
+          ?? document.querySelector<HTMLElement>(`.reading-scroll-window > .reading-content[data-chapter-index="${activeIdx}"]`)
+
+        if (sectionEl?.isConnected && !scrollPlaceholders.has(activeIdx)) {
+          const rect = sectionEl.getBoundingClientRect()
+          const indexed = scrollChapters.get(activeIdx)
+            ?? (activeIdx === chapterIndex && content ? indexedCurrentChapter : { paragraphs: [], totalLength: 0 })
+          const pNodes = sectionEl.querySelectorAll<HTMLElement>('[data-paragraph-index]')
+          const paragraphMetrics: ParagraphViewportMetric[] = []
+          for (let i = 0; i < pNodes.length; i++) {
+            const node = pNodes[i]
+            const pIdx = parseInt(node.getAttribute('data-paragraph-index') || String(i), 10)
+            const r = node.getBoundingClientRect()
+            paragraphMetrics.push({ index: pIdx, top: r.top, height: r.height })
+          }
+          const sample = sampleViewportReadingAnchor({
+            sectionTop: rect.top,
+            sectionHeight: rect.height,
+            paragraphMetrics,
+            indexed,
+            baselineY: viewportTopThreshold,
+          })
+          activeCurrent.position = sample.scrollPosition
+          activeCurrent.chapterPos = sample.chapterPos
+          if (sample.scrollPosition >= 0.6) preloadNextChapter(activeIdx)
+          else if (sample.scrollPosition <= 0.3) preloadPrevChapter(activeIdx)
         } else {
-          // 尾部区块压根不在 DOM 里（流还没铺开）⇒ 必须放行，否则首次加载就被卡死
-          setScrollAppendSignal(true)
+          activeCurrent.position = scrollPosition(currentY, document.documentElement.scrollHeight, clientHeight)
         }
+
+        // 3. 检查流尾背压追加与远端已读等高占位折叠（全程零 scrollTo 干预原生惯性）
+        maybeAppendDownstream()
+        syncScrollPlaceholders()
+        scheduleSnapshotSync()
 
         if (timerRef.current === null) {
           timerRef.current = window.setTimeout(() => {
@@ -2282,38 +2077,110 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         }
       })
     }
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') persist()
-    }
     window.addEventListener('scroll', onScroll, { passive: true })
-    document.addEventListener('visibilitychange', onVisibilityChange)
     return () => {
       window.removeEventListener('scroll', onScroll)
-      document.removeEventListener('visibilitychange', onVisibilityChange)
       if (rafId !== null) window.cancelAnimationFrame(rafId)
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
-      persist()
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
     }
-  }, [advanceStreamChapter, persist, preloadNextChapter, preloadPrevChapter, settings.pageMode])
+  }, [
+    advanceStreamChapter,
+    chapterIndex,
+    content,
+    indexedCurrentChapter,
+    maybeAppendDownstream,
+    persist,
+    preloadNextChapter,
+    preloadPrevChapter,
+    scheduleSnapshotSync,
+    scrollChapters,
+    scrollPlaceholders,
+    scrollStream.head,
+    scrollStream.tail,
+    settings.pageMode,
+    syncScrollPlaceholders,
+  ])
 
-  // 进度里的「当前章」必须与**正在显示的章**锁死同步，不能等正文加载完再更新。
-  //
-  // 事故（实测 2026-10-03）：切章时 `changeChapter` 先保存旧章、再 `setChapterIndex`，
-  // 而 `currentRef.current.chapter` 只在正文到达后才在 `applyContent` 里更新；
-  // 与此同时翻页/滚动效果是按「正在显示的章」在改 `current.position`。
-  // 于是正文还在路上时一旦触发保存（防抖 1.2s、退出阅读器、页面隐藏），
-  // 写进库里的就是「**旧章节 + 新位置**」的错配 ⇒ 退出再进入会往前跳好几章。
-  // 实测：滑块跳到第 100 章后退出，服务端记的是第 2 章。
-  //
-  // 位置语义：切到新章时位置归 0（新章从头开始）；正文到达后 `applyContent` 再按需
-  // 覆盖成恢复进度。窗口平移那颗路径不受影响 —— 它已经把 current 设成目标章，
-  // 这里判断 index 相同即跳过，保留平移要用的位置。
+  /**
+   * 全生命周期零丢失持久化与切回前台跨端最新进度检测（覆盖 scroll 与 paginate 两种模式）：
+   * - `visibilitychange: hidden` / `pagehide` / 组件卸载：立即同步写快照并发送 `keepalive: true` 直通请求；
+   * - `visibilitychange: visible` / `focus`（带 15s 冷却）：静默查询服务端与 WebDAV 合并进度，
+   *   若检测到其他设备推进到了更新位置，浮现轻量非侵入式接力提示条。
+   */
+  const checkRemoteProgressOnForeground = useCallback(async () => {
+    const now = Date.now()
+    if (now - lastForegroundCheckAtRef.current < FOREGROUND_PROGRESS_CHECK_COOLDOWN_MS) return
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return
+    lastForegroundCheckAtRef.current = now
+    try {
+      let latest = await api.progress(currentBook.details.sourceId, currentBook.bookUrl).catch(() => undefined)
+      if (currentBook.chapters.length > 0) {
+        const merged = await api.mergeProgress({
+          sourceId: currentBook.details.sourceId,
+          bookUrl: currentBook.bookUrl,
+          chapters: currentBook.chapters,
+          bookKind: currentBook.bookKind,
+        }).catch(() => undefined)
+        if (merged?.progress && (!latest || merged.progress.updatedAt >= latest.updatedAt || merged.source === 'file')) {
+          latest = merged.progress
+        }
+      }
+      const cur = currentRef.current
+      if (!cur || !latest) return
+      if (
+        shouldPromptRemoteProgress(
+          {
+            chapterIndex: cur.chapter.index,
+            chapterPos: cur.chapterPos,
+            scrollPosition: cur.position,
+            lastSyncedAt: lastSyncedAtRef.current,
+          },
+          latest,
+          dismissedRemoteUpdatedAtRef.current,
+        )
+      ) {
+        setRemoteProgressBanner(latest)
+      }
+    } catch {
+      // 后台恢复检测失败一律静默，绝不打扰阅读
+    }
+  }, [currentBook.bookKind, currentBook.bookUrl, currentBook.chapters, currentBook.details.sourceId])
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushProgressNow()
+      } else if (document.visibilityState === 'visible') {
+        void checkRemoteProgressOnForeground()
+      }
+    }
+    const onPageHide = () => {
+      flushProgressNow()
+    }
+    const onWindowFocus = () => {
+      void checkRemoteProgressOnForeground()
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('pagehide', onPageHide)
+    window.addEventListener('focus', onWindowFocus)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('pagehide', onPageHide)
+      window.removeEventListener('focus', onWindowFocus)
+      flushProgressNow()
+    }
+  }, [checkRemoteProgressOnForeground, flushProgressNow])
+
   useEffect(() => {
     if (!chapter) return
     const current = currentRef.current
     if (current?.chapter.index === chapter.index) return
-    currentRef.current = { chapter, position: 0 }
-  }, [chapter])
+    currentRef.current = { chapter, position: 0, chapterPos: 0 }
+    syncSnapshotNow()
+  }, [chapter, syncSnapshotNow])
 
   useEffect(() => {
     if (settings.pageMode !== 'paginate') return
@@ -2321,6 +2188,26 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     const current = currentRef.current
     if (current && chapter) {
       current.position = position
+      if (pageIndex === 0) {
+        current.chapterPos = 0
+      } else if (viewportRef.current && bodyRef.current && indexedCurrentChapter.paragraphs.length > 0) {
+        const vRect = viewportRef.current.getBoundingClientRect()
+        const pEls = Array.from(bodyRef.current.querySelectorAll<HTMLElement>('[data-paragraph-index]'))
+        const pItems = pEls.map(el => {
+          const idx = parseInt(el.getAttribute('data-paragraph-index') || '0', 10)
+          const r = el.getBoundingClientRect()
+          return { index: idx, rect: { top: r.top, bottom: r.bottom, left: r.left, right: r.right } }
+        })
+        const firstIdx = findFirstFullyVisibleParagraphIndex(pItems, {
+          top: vRect.top,
+          bottom: vRect.bottom,
+          left: vRect.left,
+          right: vRect.right,
+        })
+        const hitPara = indexedCurrentChapter.paragraphs[firstIdx]
+        if (hitPara) current.chapterPos = hitPara.charStart
+      }
+      scheduleSnapshotSync()
       if (position >= 0.7) {
         preloadNextChapter(chapter.index)
       } else if (position <= 0.3) {
@@ -2333,7 +2220,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         }, 1200)
       }
     }
-  }, [chapter, pageCount, pageIndex, persist, preloadNextChapter, preloadPrevChapter, settings.pageMode])
+  }, [chapter, indexedCurrentChapter.paragraphs, pageCount, pageIndex, persist, preloadNextChapter, preloadPrevChapter, scheduleSnapshotSync, settings.pageMode])
 
   // Stop TTS on unmount
   useEffect(() => () => {
@@ -2415,7 +2302,9 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     if (!ttsActive || activeParagraphIndex < 0) return
 
     if (settings.pageMode === 'scroll') {
-      const el = document.querySelector(`[data-paragraph-index="${activeParagraphIndex}"]`)
+      const sectionEl = scrollSectionRefs.current.get(chapterIndex)
+        ?? document.querySelector(`.reading-scroll-window > .reading-content[data-chapter-index="${chapterIndex}"]`)
+      const el = sectionEl?.querySelector(`[data-paragraph-index="${activeParagraphIndex}"]`)
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' })
       }
@@ -2472,7 +2361,11 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         if (event.key === 'PageDown' || event.key === ' ') {
           event.preventDefault()
           if (isAtBottomBoundary(window.scrollY, document.documentElement.scrollHeight, window.innerHeight)) {
-            changeChapter(chapterIndex + 1, 'first')
+            if (scrollStream.tail < currentBook.chapters.length - 1) {
+              maybeAppendDownstream(scrollStream.tail + 1)
+            } else {
+              showBoundaryNotice(t('reader.lastChapter', '已是最后一章'))
+            }
           } else {
             window.scrollBy({ top: window.innerHeight * 0.85, behavior: 'smooth' })
           }
@@ -2480,7 +2373,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         if (event.key === 'PageUp') {
           event.preventDefault()
           if (isAtTopBoundary(window.scrollY)) {
-            changeChapter(chapterIndex - 1, 'last')
+            void handlePrependPrevChapter()
           } else {
             window.scrollBy({ top: -window.innerHeight * 0.85, behavior: 'smooth' })
           }
@@ -2489,7 +2382,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [activeDrawer, chapterIndex, changeChapter, goNextPage, goPrevPage, settings.pageMode])
+  }, [activeDrawer, chapterIndex, changeChapter, currentBook.chapters.length, goNextPage, goPrevPage, handlePrependPrevChapter, maybeAppendDownstream, scrollStream.tail, settings.pageMode, showBoundaryNotice, t])
 
   const readerStyle = {
     '--reader-font-size': `${settings.fontSize}px`,
@@ -2538,13 +2431,17 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         const zone = scrollTapZone(event.clientY, window.innerHeight)
         if (zone === 'previous') {
           if (isAtTopBoundary(window.scrollY)) {
-            changeChapter(chapterIndex - 1, 'last')
+            void handlePrependPrevChapter()
           } else {
             window.scrollBy({ top: -window.innerHeight * 0.85, behavior: 'smooth' })
           }
         } else if (zone === 'next') {
           if (isAtBottomBoundary(window.scrollY, document.documentElement.scrollHeight, window.innerHeight)) {
-            changeChapter(chapterIndex + 1, 'first')
+            if (scrollStream.tail < currentBook.chapters.length - 1) {
+              maybeAppendDownstream(scrollStream.tail + 1)
+            } else {
+              showBoundaryNotice(t('reader.lastChapter', '已是最后一章'))
+            }
           } else {
             window.scrollBy({ top: window.innerHeight * 0.85, behavior: 'smooth' })
           }
@@ -2552,6 +2449,83 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
           setToolbarsVisible(visible => !visible)
         }
       }
+    }
+  }
+
+  // 触屏在流起点顶部（scrollY <= 4）继续下拉松手时，显式触发「加载上一章」
+  const onScrollWindowTouchStart = (event: ReactTouchEvent<HTMLDivElement>) => {
+    if (settings.pageMode !== 'scroll' || scrollStream.head <= 0 || prependingPrevRef.current) return
+    if (window.scrollY > 4 || event.touches.length !== 1) {
+      topTouchRef.current = null
+      return
+    }
+    const touch = event.touches[0]
+    topTouchRef.current = {
+      startX: touch.clientX,
+      startY: touch.clientY,
+      startScrollY: window.scrollY,
+      rawDy: 0,
+      rawDx: 0,
+    }
+  }
+
+  const onScrollWindowTouchMove = (event: ReactTouchEvent<HTMLDivElement>) => {
+    const tracker = topTouchRef.current
+    if (!tracker || event.touches.length !== 1) return
+    if (window.scrollY > 4) {
+      topTouchRef.current = null
+      if (topPullDistance !== 0) setTopPullDistance(0)
+      return
+    }
+    const touch = event.touches[0]
+    const dy = touch.clientY - tracker.startY
+    const dx = touch.clientX - tracker.startX
+    tracker.rawDy = dy
+    tracker.rawDx = dx
+    if (dy > 6 && dy > Math.abs(dx) * 1.2) {
+      setTopPullDistance(Math.min(72, Math.round(dy * 0.5)))
+    } else if (topPullDistance !== 0) {
+      setTopPullDistance(0)
+    }
+  }
+
+  const onScrollWindowTouchEnd = () => {
+    const tracker = topTouchRef.current
+    topTouchRef.current = null
+    if (topPullDistance !== 0) setTopPullDistance(0)
+    if (!tracker) return
+    if (isTopPullPrependGesture(tracker.startScrollY, tracker.rawDy, tracker.rawDx)) {
+      void handlePrependPrevChapter()
+    }
+  }
+
+  const handleJumpToRemoteProgress = () => {
+    if (!remoteProgressBanner) return
+    const target = Math.max(0, Math.min(currentBook.chapters.length - 1, remoteProgressBanner.chapterIndex))
+    lastSyncedAtRef.current = Math.max(lastSyncedAtRef.current, remoteProgressBanner.updatedAt || Date.now())
+    dismissedRemoteUpdatedAtRef.current = remoteProgressBanner.updatedAt
+    const targetCharPos = typeof remoteProgressBanner.chapterPos === 'number' ? remoteProgressBanner.chapterPos : null
+    const targetRatio = clampScrollPosition(remoteProgressBanner.scrollPosition)
+    setRemoteProgressBanner(null)
+
+    if (target === chapterIndex && content) {
+      const fraction = targetCharPos !== null ? bookmarkPositionFraction(targetCharPos, content.length) : targetRatio
+      if (currentRef.current) {
+        currentRef.current.position = fraction
+        currentRef.current.chapterPos = targetCharPos
+      }
+      targetInitialPageRef.current = null
+      initialChapterPosRef.current = targetCharPos
+      initialPagePositionRef.current = fraction
+      setBookmarkJumpTick(tick => tick + 1)
+      return
+    }
+    if (targetCharPos !== null) {
+      pendingBookmarkJumpRef.current = { chapterIndex: target, chapterPos: targetCharPos }
+    }
+    changeChapter(target, 'auto')
+    if (targetCharPos === null) {
+      initialPagePositionRef.current = targetRatio
     }
   }
 
@@ -2616,7 +2590,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     {/* Floating Header */}
     <header className="reader-header">
       <div className="reader-header-left">
-        <IconButton label={t('reader.backToShelf', '返回书架')} icon="arrowLeft" onClick={() => { persist(); stopTts(); onClose() }} />
+        <IconButton label={t('reader.backToShelf', '返回书架')} icon="arrowLeft" onClick={() => { flushProgressNow(); stopTts(); onClose() }} />
         <IconButton
           label={t('reader.catalog', '目录')}
           icon="list"
@@ -2911,28 +2885,58 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         </div>
       ) : (
         /*
-         * 滚动模式：**一条连续流**（对标 X 时间线的滚动观感）。
+         * 滚动模式：流起点锚定 + 向下无感追加 + 已读等高占位 + 流顶显式前插（PROPOSAL-040 / ADR-039）。
          *
-         * 从头到尾依次渲染已加载的章节区块；离屏很远的章节收成**等高占位**，
-         * 因此文档高度恒定、滚动坐标天然稳定。章界处不再有任何窗口平移或补偿，
-         * 「当前章」由滚动处理按视口顶部判定，正文早就在文档里 ——
-         * 这正是「章末上滑跳回上一章开头」这一类问题的根除方式。
+         * 指针手势统一委托在 `.reading-scroll-window` 上，确保双章同屏时点击任意可视章节都能灵敏切换工具栏；
+         * 可视相邻章不标 `aria-hidden="true"`，仅等高占位块与骨架修饰节点隐藏于无障碍树。
          */
         <div
+          ref={scrollWindowRef}
           className="reading-scroll-window"
-          style={scrollStreamMinHeight > 0 ? { minHeight: `${scrollStreamMinHeight}px` } : undefined}
+          onPointerDown={onPointerDown}
+          onPointerUp={onPointerUp}
+          onTouchStart={onScrollWindowTouchStart}
+          onTouchMove={onScrollWindowTouchMove}
+          onTouchEnd={onScrollWindowTouchEnd}
+          onTouchCancel={onScrollWindowTouchEnd}
         >
+          {scrollStream.head > 0 && (
+            <div
+              className="reader-stream-prepend-zone"
+              style={topPullDistance > 0 ? { transform: `translateY(${Math.round(topPullDistance * 0.35)}px)` } : undefined}
+            >
+              <button
+                type="button"
+                className={`reader-stream-prepend-btn ${topPullDistance >= Math.round(TOP_PULL_PREPEND_THRESHOLD_PX * 0.5) ? 'is-armed' : ''}`}
+                disabled={prependingPrev}
+                onClick={() => void handlePrependPrevChapter()}
+              >
+                {prependingPrev ? (
+                  <>
+                    <ButtonSpinner size={12} />
+                    <span className="prepend-label">{t('reader.loadingPrevChapter', '正在加载上一章...')}</span>
+                  </>
+                ) : (
+                  <>
+                    <i className="reader-stream-prepend-arrow" aria-hidden="true">↑</i>
+                    <span className="prepend-label">
+                      {topPullDistance >= Math.round(TOP_PULL_PREPEND_THRESHOLD_PX * 0.5)
+                        ? t('reader.releaseToLoadPrevChapter', {
+                            title: currentBook.chapters[scrollStream.head - 1]?.title || '',
+                            defaultValue: `松开加载上一章：${currentBook.chapters[scrollStream.head - 1]?.title || ''}`,
+                          })
+                        : t('reader.pullToLoadPrevChapter', {
+                            title: currentBook.chapters[scrollStream.head - 1]?.title || '',
+                            defaultValue: `下拉或点击加载上一章：${currentBook.chapters[scrollStream.head - 1]?.title || ''}`,
+                          })}
+                    </span>
+                  </>
+                )}
+              </button>
+            </div>
+          )}
           {scrollEntries.map(entry => {
             if (entry.paragraphs === null) {
-              /*
-               * 正文不在手里的章节有两种，必须区别对待（⚠️ 这里踩过一个大坑）：
-               *
-               * ① **已经量过高度**的已读章节 ⇒ 收成等高占位块（不渲染正文、撑住精确高度）。
-               * ② **还没量过高度**的章节 ⇒ 必须渲染成正常区块（骨架/正文）。
-               *    绝不能一律用占位块：占位块既不渲染正文、也不会被量到高度，
-               *    于是这些章节**永远停在占位态**、读者看到的就是「往上往下都不加载，只有空白」
-               *   （实测复现：把未加载章节也换成占位块后，整本书只剩当前章有内容）。
-               */
               if (entry.height <= 0) {
                 return (
                   <article
@@ -2940,7 +2944,6 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
                     data-chapter-index={entry.index}
                     className={`reading-content is-scroll-neighbor font-${settings.font}`}
                     ref={getScrollSectionRef(entry.index)}
-                    aria-hidden="true"
                   >
                     {entry.needsDivider && (
                       <div className="reader-chapter-stream-divider" aria-hidden="true">
@@ -2950,7 +2953,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
                       </div>
                     )}
                     <h1>{entry.title}</h1>
-                    <ReaderContentSkeleton />
+                    {entry.isCurrent && message ? <p className="reader-error">{message}</p> : <ReaderContentSkeleton />}
                   </article>
                 )
               }
@@ -2975,9 +2978,6 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
                 key={scrollSectionKey(entry.index)}
                 className={`reading-content font-${settings.font}${entry.isCurrent ? '' : ' is-scroll-neighbor'}`}
                 ref={getScrollSectionRef(entry.index)}
-                aria-hidden={entry.isCurrent ? undefined : 'true'}
-                onPointerDown={entry.isCurrent ? onPointerDown : undefined}
-                onPointerUp={entry.isCurrent ? onPointerUp : undefined}
               >
                 {entry.needsDivider && (
                   <div className="reader-chapter-stream-divider" aria-hidden="true">
@@ -3001,7 +3001,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
                     </p>
                   ))
                   : entry.paragraphs.map((line, index) => (
-                    <p key={index} className="reader-paragraph">
+                    <p key={index} data-paragraph-index={index} className="reader-paragraph">
                       {/* 相邻章：用**它自己的**章节地址拼代理（否则图会被挂到当前章上）+ 不做朗读高亮 */}
                       {renderParagraphLine(
                         line,
@@ -3015,13 +3015,35 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
               </article>
             )
           })}
-          {/*
-            流末尾三态：
-            ① 尾部正文还没接上 ⇒ 「正在加载下一章…」（提示读者继续往下滚不会撞到空白）；
-            ② 已经铺到全书最后一章 ⇒ 「全书完」收尾提示；
-            ③ 还有后续章节但正文已就绪 ⇒ 什么都不显示，继续往下读即可。
-          */}
-          {!scrollTailLoaded ? (
+          {nextFailedChapterIndex !== null ? (
+            <div className="reader-stream-error-card" role="alert">
+              <div className="reader-stream-error-text">
+                <strong>
+                  {t('reader.streamChapterLoadFailed', {
+                    title: currentBook.chapters[nextFailedChapterIndex]?.title || '',
+                    defaultValue: `《${currentBook.chapters[nextFailedChapterIndex]?.title || ''}》正文加载失败`,
+                  })}
+                </strong>
+                <small>{scrollChapterErrors.get(nextFailedChapterIndex)}</small>
+              </div>
+              <div className="reader-stream-error-actions">
+                <button
+                  type="button"
+                  className="subtle-button"
+                  onClick={() => setShowSourceSwitch(true)}
+                >
+                  {t('reader.switchSource', '换源')}
+                </button>
+                <button
+                  type="button"
+                  className="primary-button"
+                  onClick={() => maybeAppendDownstream(nextFailedChapterIndex)}
+                >
+                  {t('reader.retryLoadChapter', '重新加载')}
+                </button>
+              </div>
+            </div>
+          ) : !scrollTailLoaded ? (
             <div className="reader-stream-bottom-loader" role="status">
               <span className="reader-loading-spinner-ring" />
               <span>{t('reader.loadingNextChapter', '正在加载下一章...')}</span>
@@ -3031,6 +3053,42 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
               <span>{t('reader.lastChapterNotice', '— 全书完 · 已读至最后一章 —')}</span>
             </div>
           ) : null}
+        </div>
+      )}
+      {remoteProgressBanner && (
+        <div className="reader-remote-progress-banner" role="status">
+          <span className="reader-remote-progress-text">
+            {t('reader.remoteProgressDetected', {
+              title:
+                remoteProgressBanner.chapterTitle ||
+                currentBook.chapters[remoteProgressBanner.chapterIndex]?.title ||
+                `#${remoteProgressBanner.chapterIndex + 1}`,
+              defaultValue: `检测到其他设备已读至《${
+                remoteProgressBanner.chapterTitle ||
+                currentBook.chapters[remoteProgressBanner.chapterIndex]?.title ||
+                `#${remoteProgressBanner.chapterIndex + 1}`
+              }》`,
+            })}
+          </span>
+          <div className="reader-remote-progress-actions">
+            <button
+              type="button"
+              className="subtle-button"
+              onClick={() => {
+                dismissedRemoteUpdatedAtRef.current = remoteProgressBanner.updatedAt
+                setRemoteProgressBanner(null)
+              }}
+            >
+              {t('reader.stayHere', '留在此处')}
+            </button>
+            <button
+              type="button"
+              className="primary-button"
+              onClick={handleJumpToRemoteProgress}
+            >
+              {t('reader.jumpToRemoteProgress', '跳转过去')}
+            </button>
+          </div>
         </div>
       )}
       {boundaryMessage && <p className="reader-boundary-message" role="status">{boundaryMessage}</p>}
@@ -3189,13 +3247,25 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         currentSourceUrl={currentBook.details.sourceId}
         onRulesChanged={() => {
           if (chapter) {
+            const savedCharPos = currentRef.current?.chapter.index === chapter.index ? currentRef.current.chapterPos : null
+            const savedRatio = currentRef.current?.chapter.index === chapter.index ? currentRef.current.position : 0
+            preloadedContentRef.current.clear()
+            scrollHeightsRef.current.clear()
+            setScrollChapters(new Map())
+            setScrollPlaceholders(new Set())
+            setScrollChapterErrors(new Map())
+            setScrollStream(initAnchorStream(chapter.index, currentBook.chapters.length))
             setLoadedChapterUrl('')
             setContent('')
             setLoading(true)
             api.content(currentBook.details.sourceId, chapter.url, currentBook.bookUrl)
               .then(res => {
+                preloadedContentRef.current.set(chapter.url, res.content)
+                upsertScrollChapter(chapter.index, res.content)
                 setContent(res.content)
                 setLoadedChapterUrl(chapter.url)
+                initialChapterPosRef.current = savedCharPos
+                initialPagePositionRef.current = savedRatio
               })
               .catch(err => {
                 setMessage(err.message || t('reader.chapterLoadFailed', '加载章节内容失败'))

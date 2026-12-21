@@ -4,6 +4,7 @@ import {
   saveShelfSnapshot,
   getShelfSnapshot,
   enqueueOfflineProgress,
+  dequeueOfflineProgress,
   flushOfflineProgress,
 } from './offlineStorage'
 import i18n, { getCurrentLocale } from './i18n'
@@ -36,7 +37,19 @@ export type ExploreSourceItem = { id: string; name: string; group?: string | nul
 export type ExploreCategory = { title: string; url?: string | null; subCategories: ExploreCategory[] }
 export type BookDetails = { sourceId: string; name: string; author?: string; intro?: string; coverUrl?: string; tocUrl: string; bookKind?: string; alternateSources?: SearchResult[]; variables?: Record<string, string> }
 export type Chapter = { index: number; title: string; url: string; tag?: string | null; wordCount?: string | null }
-export type ReadingProgress = { sourceId: string; bookUrl: string; chapterUrl: string; chapterIndex: number; scrollPosition: number; updatedAt: number; positionMs?: number | null; bookKind?: string }
+export type ReadingProgress = {
+  sourceId: string
+  bookUrl: string
+  chapterUrl: string
+  chapterIndex: number
+  scrollPosition: number
+  updatedAt: number
+  chapterTitle?: string | null
+  positionMs?: number | null
+  bookKind?: string
+  chapterPos?: number | null
+  clientUpdatedAt?: number | null
+}
 /**
  * 一条书签（与备份包 `bookmark.json` 同构）。
  *
@@ -208,7 +221,7 @@ export type BulkShelfCacheRunning = {
 }
 export type BulkShelfCacheStatus = { running: BulkShelfCacheRunning[] }
 export type ProgressMergeResponse = { source: 'file' | 'database'; progress?: ReadingProgress; fileFound: boolean; alignedIndex?: number }
-export type BookshelfItem = { sourceId: string; bookUrl: string; name: string; author?: string; tocUrl: string; coverKey?: string; coverUrl?: string; chapterIndex?: number; scrollPosition?: number; lastReadAt: number; cachedChapters: number; totalChapters: number; cacheState: 'idle' | 'caching' | 'ready' | 'failed'; cacheError?: string; completed: boolean; intro?: string; alternateSources?: SearchResult[]; groupName?: string; bookKind?: string; variable?: string; allowUpdate?: boolean; deleteAlert?: boolean }
+export type BookshelfItem = { sourceId: string; bookUrl: string; name: string; author?: string; tocUrl: string; coverKey?: string; coverUrl?: string; chapterIndex?: number; scrollPosition?: number; positionMs?: number | null; chapterPos?: number | null; lastReadAt: number; cachedChapters: number; totalChapters: number; cacheState: 'idle' | 'caching' | 'ready' | 'failed'; cacheError?: string; completed: boolean; intro?: string; alternateSources?: SearchResult[]; groupName?: string; bookKind?: string; variable?: string; allowUpdate?: boolean; deleteAlert?: boolean }
 export type BookshelfWrite = { sourceId: string; bookUrl: string; name: string; author?: string; tocUrl: string; coverUrl?: string; alternateSources?: SearchResult[]; groupName?: string; bookKind?: string; intro?: string }
 
 /** 漫画清单项（P1）：**只有服务端 key**，上游地址留在服务端（防前端绕过缓存直连）。 */
@@ -294,6 +307,8 @@ export type AudioPrefetchStatus = {
 // Safari momentum scrolling can schedule several saves while a production request is still in flight.
 // Serialize saves per book so an older response cannot arrive after a newer position and overwrite it.
 const progressSaveQueues = new Map<string, Promise<void>>()
+// 内存中保留本标签页各书籍最新一次本地进度快照：返回书架瞬间尚未落盘完成时立即乐观叠加以消除旧章号闪烁。
+const latestLocalProgressCache = new Map<string, ReadingProgress>()
 export type BookshelfSourceSwitch = { oldSourceId: string; oldBookUrl: string; book: BookshelfWrite; alternateSources?: SearchResult[] }
 export type BookGroup = { id: number; name: string; sortOrder: number; bookCount: number; isPrivate: boolean }
 export type BookshelfBatchRequest = {
@@ -897,23 +912,94 @@ export const api = {
     }
   },
   progress: (sourceId: string, bookUrl: string, signal?: AbortSignal) => request<ReadingProgress | undefined>(`/api/reading-progress?sourceId=${encodeURIComponent(sourceId)}&bookUrl=${encodeURIComponent(bookUrl)}`, { signal }),
-  saveProgress: async (sourceId: string, bookUrl: string, chapterUrl: string, chapterIndex: number, scrollPosition: number, chapterTitle?: string, positionMs?: number, bookKind?: string) => {
-    const progressItem = { sourceId, bookUrl, chapterUrl, chapterIndex, scrollPosition, positionMs, bookKind, updatedAt: Date.now() }
+  saveProgress: async (
+    sourceId: string,
+    bookUrl: string,
+    chapterUrl: string,
+    chapterIndex: number,
+    scrollPosition: number,
+    chapterTitle?: string,
+    positionMs?: number,
+    bookKind?: string,
+    chapterPos?: number | null,
+    clientUpdatedAt?: number | null,
+  ) => {
+    const now = Date.now()
+    const progressItem = {
+      sourceId,
+      bookUrl,
+      chapterUrl,
+      chapterIndex,
+      scrollPosition,
+      chapterTitle,
+      positionMs,
+      bookKind,
+      chapterPos: chapterPos ?? undefined,
+      updatedAt: clientUpdatedAt ?? now,
+    }
     const queueKey = `${sourceId}\u0000${bookUrl}`
+    if (!clientUpdatedAt) {
+      latestLocalProgressCache.set(queueKey, {
+        sourceId,
+        bookUrl,
+        chapterUrl,
+        chapterIndex,
+        scrollPosition,
+        chapterTitle,
+        positionMs,
+        bookKind,
+        chapterPos: chapterPos ?? null,
+        updatedAt: now,
+      })
+    }
     const previous = progressSaveQueues.get(queueKey) ?? Promise.resolve()
     const operation = previous.catch(() => undefined).then(async () => {
       enqueueOfflineProgress(progressItem)
       try {
         // chapterTitle 一并提交，服务端写 bookProgress 进度文件时直接用，免去回查目录缓存；
         // positionMs 只在有声书里带（服务端 `position_ms`，与手机端 durChapterPos 同语义）；
+        // chapterPos 在小说里带（0-based 字符偏移，与手机端小说 durChapterPos 同语义）；
         // bookKind 用于区分小说/听书/漫画进度文件，避免同名书籍互相覆盖
-        const res = await request<ReadingProgress>('/api/reading-progress', { method: 'PUT', body: JSON.stringify({ sourceId, bookUrl, chapterUrl, chapterIndex, scrollPosition, chapterTitle, positionMs, bookKind }) })
-        void flushOfflineProgress(async (item) => {
-          await request<ReadingProgress>('/api/reading-progress', { method: 'PUT', body: JSON.stringify(item) })
+        const payload: Record<string, unknown> = {
+          sourceId,
+          bookUrl,
+          chapterUrl,
+          chapterIndex,
+          scrollPosition,
+          chapterTitle,
+          positionMs,
+          bookKind,
+        }
+        if (chapterPos !== undefined && chapterPos !== null) payload.chapterPos = chapterPos
+        if (clientUpdatedAt !== undefined && clientUpdatedAt !== null) payload.clientUpdatedAt = clientUpdatedAt
+        const res = await request<ReadingProgress>('/api/reading-progress', {
+          method: 'PUT',
+          body: JSON.stringify(payload),
         })
+        dequeueOfflineProgress(sourceId, bookUrl, progressItem.updatedAt)
+        // 若离线期间还有其他书籍积压的进度（移动端切网有时漏触发 window online 事件），顺带带 clientUpdatedAt 安全补传
+        void flushOfflineProgress(async (item) => {
+          await request<ReadingProgress>('/api/reading-progress', {
+            method: 'PUT',
+            body: JSON.stringify({ ...item, clientUpdatedAt: item.updatedAt }),
+          })
+        })
+        if (res) {
+          latestLocalProgressCache.set(queueKey, res)
+        }
         return res
       } catch {
-        return { sourceId, bookUrl, chapterUrl, chapterIndex, scrollPosition, positionMs, bookKind, updatedAt: progressItem.updatedAt }
+        return {
+          sourceId,
+          bookUrl,
+          chapterUrl,
+          chapterIndex,
+          scrollPosition,
+          positionMs,
+          bookKind,
+          chapterPos: chapterPos ?? null,
+          updatedAt: progressItem.updatedAt,
+        }
       }
     })
     const marker = operation.then(() => undefined, () => undefined)
@@ -922,6 +1008,95 @@ export const api = {
       return await operation
     } finally {
       if (progressSaveQueues.get(queueKey) === marker) progressSaveQueues.delete(queueKey)
+    }
+  },
+  /**
+   * 页面隐藏（`visibilitychange: hidden`）、关闭/刷新（`pagehide`）或退出阅读器时的同步直通持久化。
+   *
+   * 绝不挂载在异步 Promise 队列之后等待：卸载阶段微任务队列随时会被浏览器冻结，
+   * 必须在当前同步栈内写入本地离线兜底队列并直接发出 `keepalive: true` 请求。
+   */
+  flushProgressKeepalive: (payload: {
+    sourceId: string
+    bookUrl: string
+    chapterUrl: string
+    chapterIndex: number
+    scrollPosition: number
+    chapterTitle?: string
+    positionMs?: number
+    bookKind?: string
+    chapterPos?: number | null
+  }): void => {
+    const now = Date.now()
+    const queueKey = `${payload.sourceId}\u0000${payload.bookUrl}`
+    const optimistic: ReadingProgress = {
+      sourceId: payload.sourceId,
+      bookUrl: payload.bookUrl,
+      chapterUrl: payload.chapterUrl,
+      chapterIndex: payload.chapterIndex,
+      scrollPosition: payload.scrollPosition,
+      chapterTitle: payload.chapterTitle,
+      positionMs: payload.positionMs,
+      bookKind: payload.bookKind,
+      chapterPos: payload.chapterPos ?? null,
+      updatedAt: now,
+    }
+    latestLocalProgressCache.set(queueKey, optimistic)
+    enqueueOfflineProgress({
+      sourceId: payload.sourceId,
+      bookUrl: payload.bookUrl,
+      chapterUrl: payload.chapterUrl,
+      chapterIndex: payload.chapterIndex,
+      scrollPosition: payload.scrollPosition,
+      chapterTitle: payload.chapterTitle,
+      positionMs: payload.positionMs,
+      bookKind: payload.bookKind,
+      chapterPos: payload.chapterPos ?? undefined,
+      updatedAt: now,
+    })
+    if (typeof fetch === 'undefined') return
+    const headers = new Headers()
+    headers.set('Content-Type', 'application/json')
+    headers.set('X-CSRF-Token', csrfToken ?? '')
+    headers.set('Accept-Language', getCurrentLocale())
+    const wireBody: Record<string, unknown> = {
+      sourceId: payload.sourceId,
+      bookUrl: payload.bookUrl,
+      chapterUrl: payload.chapterUrl,
+      chapterIndex: payload.chapterIndex,
+      scrollPosition: payload.scrollPosition,
+      chapterTitle: payload.chapterTitle,
+      positionMs: payload.positionMs,
+      bookKind: payload.bookKind,
+    }
+    if (payload.chapterPos !== undefined && payload.chapterPos !== null) {
+      wireBody.chapterPos = payload.chapterPos
+    }
+    const bodyStr = JSON.stringify(wireBody)
+    try {
+      void fetch('/api/reading-progress', {
+        method: 'PUT',
+        headers,
+        credentials: 'same-origin',
+        body: bodyStr,
+        keepalive: true,
+      })
+        .then(res => {
+          if (res.ok) dequeueOfflineProgress(payload.sourceId, payload.bookUrl, now)
+        })
+        .catch(() => undefined)
+    } catch {
+      // 极少数运行环境不支持 keepalive 选项时降级为普通 fetch
+      void fetch('/api/reading-progress', {
+        method: 'PUT',
+        headers,
+        credentials: 'same-origin',
+        body: bodyStr,
+      })
+        .then(res => {
+          if (res.ok) dequeueOfflineProgress(payload.sourceId, payload.bookUrl, now)
+        })
+        .catch(() => undefined)
     }
   },
   /** 某本书的书签（书签按「书名 + 作者」关联，换源后仍能看到）。 */
@@ -959,14 +1134,45 @@ export const api = {
       `/api/covers/candidates?bookName=${encodeURIComponent(bookName)}${bookAuthor ? `&bookAuthor=${encodeURIComponent(bookAuthor)}` : ''}${byAuthor ? '&byAuthor=true' : ''}`,
     ),
   bookshelf: async () => {
+    const applyLocalOverlay = (items: BookshelfItem[]): BookshelfItem[] => {
+      if (latestLocalProgressCache.size === 0) return items
+      let touched = false
+      const merged = items.map(item => {
+        const local = latestLocalProgressCache.get(`${item.sourceId}\u0000${item.bookUrl}`)
+        if (!local || local.updatedAt < item.lastReadAt) return item
+        if (
+          item.chapterIndex === local.chapterIndex &&
+          item.scrollPosition === local.scrollPosition &&
+          (item.chapterPos ?? null) === (local.chapterPos ?? null)
+        ) {
+          return item
+        }
+        touched = true
+        return {
+          ...item,
+          chapterIndex: local.chapterIndex,
+          scrollPosition: local.scrollPosition,
+          positionMs: local.positionMs ?? item.positionMs,
+          chapterPos: local.chapterPos ?? item.chapterPos,
+          lastReadAt: Math.max(item.lastReadAt, local.updatedAt),
+        }
+      })
+      return touched ? merged.sort((a, b) => b.lastReadAt - a.lastReadAt) : items
+    }
+    if (progressSaveQueues.size > 0) {
+      await Promise.race([
+        Promise.allSettled([...progressSaveQueues.values()]),
+        new Promise<void>(resolve => setTimeout(resolve, 300)),
+      ])
+    }
     try {
-      const list = await request<BookshelfItem[]>('/api/bookshelf')
+      const list = applyLocalOverlay(await request<BookshelfItem[]>('/api/bookshelf'))
       saveShelfSnapshot(list)
       return list
     } catch (err) {
       const snapshot = getShelfSnapshot()
       if (snapshot && snapshot.length > 0) {
-        return snapshot as BookshelfItem[]
+        return applyLocalOverlay(snapshot as BookshelfItem[])
       }
       throw err
     }

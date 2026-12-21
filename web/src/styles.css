@@ -1704,6 +1704,125 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   user-select: none;
 }
 
+/* 流起点顶部显式「加载上一章」交互条（点击/键盘激活 + 触屏顶部下拉释放） */
+.reader-stream-prepend-zone {
+  width: min(var(--reader-max-width, 860px), calc(100% - var(--reader-content-padding) * 2));
+  margin: 0 auto;
+  padding: calc(64px + var(--safe-top)) max(0px, var(--safe-right)) 0 max(0px, var(--safe-left));
+  display: flex;
+  justify-content: center;
+}
+.reader-stream-prepend-zone + .reading-content {
+  padding-top: 28px;
+}
+.reader-stream-prepend-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease, transform 0.12s ease;
+}
+.reader-stream-prepend-btn:hover,
+.reader-stream-prepend-btn.is-armed {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.reader-stream-prepend-btn .prepend-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reader-stream-prepend-arrow {
+  display: inline-block;
+  font-style: normal;
+  transition: transform 0.16s ease;
+}
+.reader-stream-prepend-btn.is-armed .reader-stream-prepend-arrow {
+  transform: translateY(-2px) scale(1.1);
+}
+
+/* 流尾部章节加载失败内联重试卡 */
+.reader-stream-error-card {
+  width: min(var(--reader-max-width, 860px), calc(100% - var(--reader-content-padding) * 2));
+  margin: 16px auto 56px;
+  padding: 18px 20px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--line));
+  background: var(--surface-muted);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.reader-stream-error-text {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.reader-stream-error-text small {
+  color: var(--danger);
+  font-size: 12px;
+}
+.reader-stream-error-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 切回前台跨端最新进度接力提示条 */
+.reader-remote-progress-banner {
+  position: fixed;
+  z-index: 26;
+  top: calc(66px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 28px));
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.reader-remote-progress-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reader-remote-progress-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.reader-remote-progress-actions button {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
 /* Paginated Mode Styles (Zero Squeeze) */
 .reader-paginated-wrap { position: relative; width: 100%; height: 100vh; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; }
 .reader-paginated-viewport { position: relative; flex: 1 1 auto; width: min(var(--reader-max-width, 860px), calc(100% - var(--reader-content-padding) * 2)); margin: 40px auto 10px; overflow: hidden; user-select: none; }

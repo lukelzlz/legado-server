@@ -543,6 +543,17 @@ data class SourceLoginStateRecord(
      * 区分 WebDAV 进度镜像文件：小说无后缀，有声带 `_audio`，漫画带 `_comic`，互不覆盖。
      */
     val bookKind: String? = null,
+    /**
+     * 小说/文本的**章内 0-based 字符偏移**（与安卓开源阅读 `durChapterPos` 及 `Bookmark.chapterPos` 同语义）。
+     * 0 是合法章首进度，未携带时为 `null`（回退至 [scrollPosition]）。
+     */
+    val chapterPos: Int? = null,
+    /**
+     * 可选：客户端记录该进度时的毫秒时间戳（离线积压队列重连补交或跨页延迟包使用）。
+     * 非空且早于库内已有 `updated_at` 时，服务端拒绝旧记录回退覆盖并返回最新权威进度；
+     * 在线实时操作不传（为 `null`），允许用户主动回翻跳章。
+     */
+    val clientUpdatedAt: Long? = null,
 )
 
 // ---------------------------------------------------------------------------
@@ -847,6 +858,11 @@ data class CachedBookRequest(
      * 导出备份时它直传成 `durChapterPos`（音频那一类才写），否则换设备后听书得从头开始。
      */
     val positionMs: Long? = null,
+    /**
+     * 小说/文本进度的**章内 0-based 字符偏移**（`reading_progress.chapter_pos`）。
+     * 0 为合法章首位置，未记录时为 `null`。
+     */
+    val chapterPos: Int? = null,
     /**
      * **书籍变量**（Legado `Book.variable`）—— 一个 JSON 对象字符串，键值都是字符串。
      *

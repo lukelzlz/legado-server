@@ -44,6 +44,8 @@ import { SHELF_PAGE_SIZE, shelfPageView, pageSlice, nextPageTarget, prevPageTarg
 import { ButtonSpinner } from './ButtonSpinner'
 import { READER_STORAGE_KEY, readReaderSnapshot } from './readerSnapshot'
 import { toast, ToastContainer } from './Toast'
+import { formatSourceJson } from './sourceFormat'
+import { SourceDebugPanel } from './SourceDebugPanel'
 import './styles.css'
 import './i18n'
 import { changeAppLanguage, normalizeLocale } from './i18n'
@@ -518,8 +520,9 @@ function SourceEditor({
 }) {
   const { t } = useTranslation()
   const [record, setRecord] = useState<SourceRecord | null>(null); const [text, setText] = useState(''); const [status, setStatus] = useState<{ message: string; isError: boolean } | null>(null)
-  useEffect(() => { if (!selected) { setRecord(null); setText(''); return }; void api.source(selected.id).then(value => { setRecord(value); setText(value.json); setStatus(null) }).catch(error => setStatus({ message: error.message, isError: true })) }, [selected])
-  const save = async () => { if (!record || !selected) return; try { const next = await api.save(selected.id, text, record.version); setRecord(next); setStatus({ message: t('source.saved', '已保存'), isError: false }); onSaved() } catch (error) { setStatus({ message: error instanceof Error ? error.message : t('source.saveFailed', '保存失败'), isError: true }) } }
+  const [debugOpen, setDebugOpen] = useState(false)
+  useEffect(() => { if (!selected) { setRecord(null); setText(''); setDebugOpen(false); return }; void api.source(selected.id).then(value => { setRecord(value); setText(formatSourceJson(value.json)); setStatus(null) }).catch(error => setStatus({ message: error.message, isError: true })) }, [selected])
+  const save = async (): Promise<boolean> => { if (!record || !selected) return false; try { const next = await api.save(selected.id, text, record.version); setRecord(next); setText(formatSourceJson(next.json)); setStatus({ message: t('source.saved', '已保存'), isError: false }); onSaved(); return true } catch (error) { setStatus({ message: error instanceof Error ? error.message : t('source.saveFailed', '保存失败'), isError: true }); return false } }
   const validate = async () => { if (!selected) return; try { const result = await api.validate(selected.id); setStatus({ message: result.valid ? result.warnings.join('；') || t('source.validatePass', '结构校验通过') : result.errors.join('；'), isError: !result.valid }) } catch (error) { setStatus({ message: error instanceof Error ? error.message : t('source.validateFailed', '校验失败'), isError: true }) } }
   if (!selected) return <section className="source-editor empty-editor"><Icon name="book" /><h2>{t('source.selectOneSource', '选择一个书源')}</h2><p>{t('source.selectOneSourceDesc', '从列表选择书源，或导入一个 JSON 文件。')}</p></section>
   return (
@@ -543,11 +546,13 @@ function SourceEditor({
               {t('source.loginButton', '登录')}
             </button>
           )}
+          <button type="button" className="debug-btn" onClick={() => setDebugOpen(v => !v)}>{t('source.debugButton', '调试')}</button>
           <button type="button" className="subtle-button" onClick={() => void validate()}>{t('source.validateButton', '校验')}</button>
           <button type="button" className="primary-button" onClick={() => void save()}>{t('source.saveButton', '保存')}</button>
         </div>
       </header>
       <textarea aria-label={t('source.editorAria', '书源 JSON 编辑器')} value={text} onChange={event => setText(event.target.value)} spellCheck={false} />
+      {debugOpen && selected && <SourceDebugPanel sourceId={selected.id} text={text} savedJson={record?.json ?? ''} onSave={() => save()} />}
       {status && <footer className={status.isError ? 'form-error' : ''}>{status.message}</footer>}
     </section>
   )

@@ -1001,6 +1001,7 @@
     "supportLoginAuth": "支持登录鉴权",
     "loginBadge": "登录",
     "loginButton": "登录",
+    "debugButton": "调试",
     "validateButton": "校验",
     "saveButton": "保存",
     "editorAria": "书源 JSON 编辑器",

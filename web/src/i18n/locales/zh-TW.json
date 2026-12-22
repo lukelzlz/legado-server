@@ -1001,6 +1001,7 @@
     "supportLoginAuth": "支援登入鑑權",
     "loginBadge": "登入",
     "loginButton": "登入",
+    "debugButton": "除錯",
     "validateButton": "校驗",
     "saveButton": "儲存",
     "editorAria": "書源 JSON 編輯器",

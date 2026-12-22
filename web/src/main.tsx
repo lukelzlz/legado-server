@@ -552,7 +552,7 @@ function SourceEditor({
         </div>
       </header>
       <textarea aria-label={t('source.editorAria', '书源 JSON 编辑器')} value={text} onChange={event => setText(event.target.value)} spellCheck={false} />
-      {debugOpen && selected && <SourceDebugPanel sourceId={selected.id} text={text} savedJson={record?.json ?? ''} onSave={() => save()} />}
+      {debugOpen && selected && <SourceDebugPanel key={selected.id} sourceId={selected.id} text={text} savedJson={record?.json ?? ''} onSave={() => save()} />}
       {status && <footer className={status.isError ? 'form-error' : ''}>{status.message}</footer>}
     </section>
   )

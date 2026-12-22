@@ -1,4 +1,4 @@
-.debug-btn{background:#eff6ff;border-color:#bfdbfe;color:#2563eb;font-weight:600}
+.debug-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:0 16px;border:1px solid #bfdbfe;border-radius:5px;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;background:#eff6ff;color:#2563eb}
 .dj-panel{margin:0;border-top:1px solid #e3e8ef;background:#fcfdff}
 .dj-head{padding:12px 16px;border-bottom:1px solid #e3e8ef;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .dj-kicker{font-size:11px;letter-spacing:1px;color:#2563eb;font-weight:600}
@@ -39,3 +39,16 @@
 .dj-prose.open{max-height:none}
 .dj-err{background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;border-radius:6px;padding:9px 12px;font:12px/1.6 Consolas,monospace;white-space:pre-wrap;word-break:break-word}
 .dj-ok{background:#ecfdf5;border:1px solid #a7f3d0;color:#047857;border-radius:6px;padding:7px 12px;font-size:13px;margin-bottom:10px}
+/* === 在线调试面板布局修正 2026-12-22 === */
+.debug-btn:hover{border-color:#93c5fd;background:#dbeafe}
+.source-editor>header .editor-actions{width:auto;max-width:100%;flex:0 0 auto;justify-content:flex-end}
+.source-editor>header .editor-actions button{flex:0 0 auto;min-width:80px}
+.source-editor:has(.dj-panel){display:flex;flex-direction:column;overflow:visible;min-height:0}
+.source-editor:has(.dj-panel)>textarea{flex:0 0 auto;height:240px;min-height:200px;max-height:50vh}
+.source-editor:has(.dj-panel) .dj-panel{flex:0 0 auto;height:auto;overflow:visible}
+.source-editor:has(.dj-panel)>footer{flex:0 0 auto}
+.dj-panel .dj-body{padding:14px 16px 22px}
+.dj-panel .dj-mono{max-height:360px}
+.dj-panel .dj-prose{max-height:420px}
+.sources-content:has(.dj-panel){display:flex;flex-direction:column}
+.sources-content:has(.dj-panel) .source-editor{flex:0 0 auto;height:auto}

@@ -186,14 +186,19 @@ export function SourceDebugPanel({ sourceId, text, savedJson, onSave }: Props) {
     )
   }
 
-  const runOne = async (key: StepKey, preset?: string): Promise<unknown> => {
+  // 服务端有 book_toc_cache，加时间戳参数确保调试走最新规则，而不是旧缓存
+  const bust = (url: string) =>
+    url.startsWith('http') ? url + (url.includes('?') ? '&' : '?') + '_ac=' + Date.now() : url
+
+  const runOne = async (key: StepKey, target?: string, bookForContent?: string): Promise<unknown> => {
     const t0 = Date.now()
     try {
       let p: Promise<unknown>
+      // target 是本次链路刚拿到的地址，优先于组件里的旧状态，避免串到上一本书
       if (key === 'search') p = api.search(keyword || '测试', [sourceId])
-      else if (key === 'details') p = api.details(sourceId, bookUrl || preset || '')
-      else if (key === 'chapters') p = api.chapters(sourceId, bookUrl || preset || '')
-      else p = api.content(sourceId, chapterUrl || preset || '', bookUrl || undefined, undefined, true)
+      else if (key === 'details') p = api.details(sourceId, bust(target ?? bookUrl))
+      else if (key === 'chapters') p = api.chapters(sourceId, bust(target ?? bookUrl))
+      else p = api.content(sourceId, target ?? chapterUrl, bookForContent ?? (bookUrl || undefined), undefined, true)
       const result = await p
       setData(prev => ({ ...prev, [key]: { result, ms: ((Date.now() - t0) / 1000).toFixed(2) } }))
       return result
@@ -216,19 +221,36 @@ export function SourceDebugPanel({ sourceId, text, savedJson, onSave }: Props) {
   }
 
   const runAll = async () => {
+    setMsg('')
     if (!await ensureSaved()) return
-    setBusy(true); setData({}); setMsg(''); setProseOpen(false)
+    setBusy(true); setData({}); setProseOpen(false)
     try {
       const s = await runOne('search')
       const list = Array.isArray(s) ? (s as SearchResult[]) : []
       if (!list.length) { setMsg('搜索没有结果，后续步骤未执行'); return }
-      const b = list[0].bookUrl || ''
+      // 搜索首条可能是已下架的书，自动换下一条继续，避免整条链因单本失效而误判
+      let b = ''
+      let tried = 0
+      for (const item of list.slice(0, 5)) {
+        if (!item.bookUrl) continue
+        tried++
+        try { await runOne('details', item.bookUrl); b = item.bookUrl; break } catch { /* 试下一条 */ }
+      }
+      if (!b) { setMsg(`前 ${tried} 条搜索结果的详情均失败，后续步骤未执行（报错见详情卡片）`); return }
+      if (tried > 1) setMsg(`首条结果不可用，已自动改用第 ${tried} 条搜索结果继续调试`)
       setBookUrl(b)
-      await runOne('details', b)
       const chapters = await runOne('chapters', b)
-      const c = Array.isArray(chapters) && chapters[0] ? chapters[0].url : ''
+      const arr = Array.isArray(chapters) ? (chapters as Chapter[]) : []
+      if (!arr.length) { setMsg('目录为空（0 章），正文未执行'); return }
+      let c = ''
+      let conTried = 0
+      for (const ch of arr.slice(0, 3)) {
+        if (!ch.url) continue
+        conTried++
+        try { await runOne('content', ch.url, b); c = ch.url; break } catch { /* 试下一章 */ }
+      }
+      if (!c) { setMsg(`正文请求失败（已尝试 ${conTried} 章），报错见正文卡片`); return }
       setChapterUrl(c)
-      await runOne('content', c)
     } catch {
       // 错误已显示在对应步骤卡片中
     } finally {
@@ -240,7 +262,9 @@ export function SourceDebugPanel({ sourceId, text, savedJson, onSave }: Props) {
     if (!await ensureSaved()) return
     if ((key === 'details' || key === 'chapters') && !bookUrl) { setMsg('请先填 bookUrl，或运行一次搜索'); return }
     if (key === 'content' && !chapterUrl) { setMsg('请先填 chapterUrl，或运行一次目录调试'); return }
-    setBusy(true); setMsg(''); setProseOpen(false)
+    setMsg('')
+    if (!await ensureSaved()) return
+    setBusy(true); setProseOpen(false)
     try { await runOne(key) } catch { /* 错误已显示在卡片中 */ }
     finally { setBusy(false) }
   }

@@ -3786,16 +3786,63 @@ internal fun resolveProxyScheme(remoteAddress: String?, forwardedProto: String?,
     return if (isLoopbackPeer(remoteAddress)) proto else directScheme
 }
 
-/** 直连对端是否本机（回环）。只做字面量判定，不做 DNS 反解。 */
+/** 直连对端是否本机（回环）。只认数字 IP 字面量，不做任何 DNS 解析。 */
 internal fun isLoopbackPeer(remoteAddress: String?): Boolean {
     val host = remoteAddress?.trim().orEmpty()
     if (host.isEmpty()) return false
-    if (host.equals("localhost", ignoreCase = true)) return true
     val literal = host.removePrefix("[").removeSuffix("]")
-    // 只接受带点/冒号的地址字面量，避免把主机名丢进 InetAddress 触发 DNS 查询。
-    if (!literal.contains('.') && !literal.contains(':')) return false
+    // 只能把严格的数字字面量交给 InetAddress：`a.example.com`、`127.0.0.1.evil.tld`
+    // 这类「含点」的主机名能骗过粗检查，进了 getByName 就是一次真实的 DNS 查询。
+    if (!isStrictIpLiteral(literal)) return false
     return runCatching { java.net.InetAddress.getByName(literal).isLoopbackAddress }.getOrDefault(false)
 }
+
+/**
+ * 严格的数字 IP 字面量判定：IPv4 四段十进制（无前导零），或 IPv6（允许 `::` 压缩与内嵌 IPv4）。
+ *
+ * 只做字符串结构校验，不碰 DNS；调用方拿到 true 后再交给 [java.net.InetAddress] 是安全的，
+ * 因为解析器会直接按字面量解析，不会回退成名字查询。
+ */
+internal fun isStrictIpLiteral(value: String): Boolean {
+    if (value.isEmpty() || value.length > MAX_IP_LITERAL_LENGTH) return false
+    return if (value.contains(':')) isStrictIpv6Literal(value) else IPV4_LITERAL.matches(value)
+}
+
+private const val MAX_IP_LITERAL_LENGTH = 45
+
+private val IPV4_LITERAL = Regex("""(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}""")
+
+private fun isStrictIpv6Literal(value: String): Boolean {
+    if (!value.all { isIpLiteralChar(it) }) return false
+    var normalized = value
+    if (normalized.contains('.')) {
+        // 内嵌 IPv4（`::ffff:127.0.0.1`）只允许出现在结尾，且本身必须是严格 IPv4 字面量。
+        val lastColon = normalized.lastIndexOf(':')
+        if (lastColon < 0) return false
+        if (!IPV4_LITERAL.matches(normalized.substring(lastColon + 1))) return false
+        normalized = normalized.substring(0, lastColon + 1) + "0:0"
+    }
+    val halves = normalized.split("::")
+    if (halves.size > 2) return false
+    val head = ipGroups(halves[0]) ?: return false
+    val tail = if (halves.size == 2) ipGroups(halves[1]) ?: return false else emptyList()
+    val groups = head.size + tail.size
+    // 出现 `::` 时至少要压缩掉一个分组，所以显式分组最多 7 个；没有 `::` 就必须正好 8 个。
+    return if (halves.size == 2) groups <= 7 else groups == 8
+}
+
+private fun ipGroups(part: String): List<String>? {
+    if (part.isEmpty()) return emptyList()
+    val groups = part.split(':')
+    for (group in groups) {
+        if (group.isEmpty() || group.length > 4 || !group.all { isHexChar(it) }) return null
+    }
+    return groups
+}
+
+private fun isIpLiteralChar(c: Char): Boolean = isHexChar(c) || c == ':' || c == '.'
+
+private fun isHexChar(c: Char): Boolean = c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
 
 /** 只有经过 [allowedProxyOrigin] 校验的 Origin 才回显；没有 Origin 的请求保持通配。 */
 private fun ApplicationCall.applyProxyCors(allowedOrigin: String? = allowedProxyOrigin()) {

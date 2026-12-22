@@ -14,6 +14,7 @@ import java.nio.file.StandardOpenOption
 import java.time.Duration
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
 
@@ -37,6 +38,15 @@ internal class UpstreamBudget(private var remaining: Int) {
     fun consume() {
         if (remaining <= 0) throw IllegalStateException("图片上游请求次数超过限制")
         remaining--
+    }
+
+    /**
+     * 先扣格再执行 [check]（强制 DNS 复核）：预算已经用尽时直接抛错，
+     * 不再为了「反正要拒绝」多打一次 DNS 查询。
+     */
+    fun consumeThen(check: () -> Unit) {
+        consume()
+        check()
     }
 }
 
@@ -89,6 +99,10 @@ class ImageProxyCache(
 ) {
     private val gate = Semaphore(max(1, maxConcurrentFetches), true)
     private val lastGcAt = AtomicLong(0)
+
+    /** 清扫互斥（同一时刻只允许一个 GC 在跑）。 */
+    private val gcRunning = AtomicBoolean(false)
+
     private val client = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(8))
         .followRedirects(HttpClient.Redirect.NEVER)
@@ -217,8 +231,8 @@ class ImageProxyCache(
         // DNS rebinding TOCTOU：解析校验与真正建立连接之间隔着 DNS 缓存窗口（最长 5 分钟）。
         // 每次发包前强制重解一次并重新校验，把「校验的地址」和「要连的地址」尽量对齐。
         // 无法做到连接层 IP 固定（那样会破坏 TLS SNI 与证书校验），这里只能收紧窗口。
-        NetworkSecurity.resolveAndValidateSafeHttpTarget(uri, "图片", forceRefresh = true)
-        budget.consume()
+        // 顺序要紧：先扣预算再解析，超预算时不该再多做一次 DNS 查询。
+        budget.consumeThen { NetworkSecurity.resolveAndValidateSafeHttpTarget(uri, "图片", forceRefresh = true) }
         return client.send(request, HttpResponse.BodyHandlers.ofInputStream())
     }
 
@@ -283,14 +297,30 @@ class ImageProxyCache(
         }.onFailure { log("image proxy cache write failed: ${it.message}") }
     }
 
-    /** 至少隔 [gcIntervalMs] 才跑一次清扫；用 CAS 保证只有一个调用方进入。 */
+    /** 至少隔 [gcIntervalMs] 才跑一次清扫。 */
     private fun maybeGc() {
-        if (gcIntervalMs <= 0) return
         val now = clock()
-        val last = lastGcAt.get()
-        if (now - last < gcIntervalMs) return
-        if (!lastGcAt.compareAndSet(last, now)) return
-        runCatching { runGc(now) }.onFailure { log("image proxy cache gc failed: ${it.message}") }
+        runGcIfDue(now) { runGc(now) }
+    }
+
+    /**
+     * 扫帚的调度闸门：过了拍频、且同一时刻只有一个清扫在跑时才执行 [gc]。
+     *
+     * [lastGcAt] 只在清扫**成功**后推进 —— 否则一次异常会让缓存整整 [gcIntervalMs] 不再回收
+     * （默认 10 分钟），盘上垃圾在最需要清理的时候反而清不掉。
+     */
+    internal fun runGcIfDue(now: Long, gc: () -> Unit) {
+        if (gcIntervalMs <= 0) return
+        if (now - lastGcAt.get() < gcIntervalMs) return
+        if (!gcRunning.compareAndSet(false, true)) return
+        try {
+            gc()
+            lastGcAt.set(now)
+        } catch (error: Throwable) {
+            log("image proxy cache gc failed: ${error.message}")
+        } finally {
+            gcRunning.set(false)
+        }
     }
 
     /**

@@ -425,6 +425,7 @@ class BackupImporter(
                 // 只有有声书会用它（音频的 durChapterPos 就是毫秒）；文本/漫画刻意不用，见 BackupShelfEntry
                 chapterPos = book.number("durChapterPos")?.toInt() ?: 0,
                 kind = kind,
+                sourceKind = book.text("kind")?.trim()?.takeIf { it.isNotEmpty() },
                 // 落库类型**由类别显式映射**：听书 ⇒ audio、漫画 ⇒ comic。
                 // 漫画若按小说入库会直接进文字阅读器（用户视角就是"打不开"），所以这里
                 // 绝不能只写一个 null 交给兜底。

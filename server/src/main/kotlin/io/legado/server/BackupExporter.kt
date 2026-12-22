@@ -253,7 +253,9 @@ class BackupExporter(private val database: Database) {
         put("durChapterPos", JsonPrimitive(if (book.bookKind == "audio") book.positionMs ?: 0L else 0L))
         put("durChapterTime", JsonPrimitive(book.lastReadAt))
         put("group", JsonPrimitive(book.groupName?.lowercase()?.let { groupIdByName[it] } ?: 0L))
-        put("kind", JsonPrimitive(if (book.completed) "已完结" else "连载中"))
+        // 优先导出手机端同源的 source_kind（完整标签串）；旧数据没有时才退回状态词。
+        val sourceKind = database.getShelfSourceKind(book.sourceId, book.bookUrl)
+        put("kind", JsonPrimitive(sourceKind ?: if (book.completed) "已完结" else "连载中"))
         put("lastCheckCount", JsonPrimitive(0))
         put("lastCheckTime", JsonPrimitive(0L))
         put("latestChapterTime", JsonPrimitive(0L))

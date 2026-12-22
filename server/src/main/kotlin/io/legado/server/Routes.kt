@@ -49,6 +49,9 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 private const val MAX_LOCAL_BOOK_BYTES = 20L * 1024 * 1024
 
+/** 旧网页导出/无 kind 数据时 `source_kind` 可能只有一个状态词，不能作为完整标签使用。 */
+private val BOOK_STATUS_TAGS = setOf("连载中", "已完结", "完本", "完结", "全本", "连载", "已完", "更新中")
+
 /** 手动触发封面自愈时的单轮上限硬顶（防止一次管理请求把整架书都丢给上游）。 */
 private const val MAX_SELF_HEAL_LIMIT = 500
 
@@ -3672,9 +3675,25 @@ internal fun fetchBookDetails(database: Database, runner: RuleRunner, sourceId: 
     val book = database.bookContext(sourceId, bookUrl)
     val details = runner.details(source.json, bookUrl, book)
     database.persistBookVariables(book)
+    // 标签优先用手机端同源的 source_kind（加入书架/搜索/备份导入时保存的 Android Book.kind）；
+    // 详情规则里的 tags 往往只有分类，缺「穿越/玄幻」等来源 kind 标签。旧数据没有 source_kind
+    // 时保留详情规则生成的 tags。`source_kind` 若只有一个状态词（旧网页导出）也退回详情标签。
+    val storedKind = database.getShelfSourceKind(sourceId, bookUrl)
+    val kindTokens = storedKind
+        ?.split(Regex("[,，\\r\\n]+"))
+        ?.map { it.trim() }
+        ?.filter { it.isNotEmpty() }
+        .orEmpty()
+    val hasRichSourceKind = kindTokens.isNotEmpty() &&
+        !(kindTokens.size == 1 && kindTokens[0] in BOOK_STATUS_TAGS)
+    val tags = if (hasRichSourceKind) {
+        buildBookTagsFromSourceKind(storedKind, details.wordCount)
+    } else {
+        details.tags
+    }
     // 详情页也要吐出变量表：前端「编辑书籍信息」的书籍变量设置栏据此回显当前音色。
     // 取落库后的值（而不是 `book.variables`）：规则里刚写过的变量也要一并可见。
-    return details.copy(variables = database.getBookVariables(sourceId, bookUrl))
+    return details.copy(tags = tags, variables = database.getBookVariables(sourceId, bookUrl))
 }
 
 /**

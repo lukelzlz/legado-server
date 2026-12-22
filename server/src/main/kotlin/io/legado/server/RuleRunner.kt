@@ -158,6 +158,7 @@ class RuleRunner(
                     coverUrl = item.value(rule.string("coverUrl"), jsSandbox, body, sourceUrl)?.absolute(sourceUrl),
                     intro = item.value(rule.string("intro"), jsSandbox, body, sourceUrl),
                     bookKind = resolveBookKind(source, url),
+                    kind = item.value(rule.string("kind"), jsSandbox, body, sourceUrl),
                 )
             }
         }
@@ -343,6 +344,7 @@ class RuleRunner(
                     coverUrl = item.value(rule.string("coverUrl"), jsSandbox, body, sourceUrl)?.absolute(sourceUrl),
                     intro = item.value(rule.string("intro"), jsSandbox, body, sourceUrl),
                     bookKind = resolveBookKind(source, url),
+                    kind = item.value(rule.string("kind"), jsSandbox, body, sourceUrl),
                 )
             }
         }
@@ -448,13 +450,20 @@ class RuleRunner(
         fun fallback(path: String): String? = runCatching { root.value(path, jsSandbox, body, bookUrl) }
             .getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
         // 很多聚合源（如大灰狼）没有配置 ruleBookInfo.kind/status/score，但详情 JSON 根里自带
-        // `tags` / `status` / `score`；允许退回读取，否则详情页的标签永远不全（用户要求标签来自书源）。
-        val kind = value("kind")?.trim()?.takeIf { it.isNotEmpty() } ?: fallback("$.tags")
+        // `tags` / `category` / `status` / `score` / `source` / `last_chapter_update_time`；
+        // 允许退回读取，否则详情页的标签永远不全（用户要求标签来自书源）。
+        // 这些字段正是大灰狼 ruleSearch.kind / ruleExplore.kind 模板里列出的内容。
+        val kind = value("kind")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: mergeBookKind(fallback("$.category"), fallback("$.tags"))
         val wordCount = formatBookWordCount(value("wordCount"))
         val status = value("status")?.trim()?.takeIf { it.isNotEmpty() }
             ?: fallback("$.status") ?: fallback("$.book_status")
         val score = value("score")?.trim()?.takeIf { it.isNotEmpty() }
             ?: fallback("$.score") ?: fallback("$.rating")
+        val dataSource = fallback("$.source")
+        val updateTime = fallback("$.last_chapter_update_time")
+            ?: fallback("$.lastChapterUpdateTime")
+            ?: fallback("$.update_time")
         val name = sanitizeBookName(value("name"))
         return BookDetails(
             sourceId = sourceKey,
@@ -464,7 +473,7 @@ class RuleRunner(
             tocUrl = value("tocUrl")?.absolute(bookUrl) ?: bookUrl,
             kind = kind,
             wordCount = wordCount,
-            tags = buildBookTags(kind, wordCount, status, score),
+            tags = buildBookTags(kind, wordCount, status, score, dataSource, updateTime),
             bookKind = resolveBookKind(source, bookUrl, book),
         )
     }
@@ -1484,16 +1493,21 @@ private class JsSourceRunner(private val runner: RuleRunner, private val source:
             coverUrl = book.string("coverUrl"),
             intro = book.string("intro"),
             bookKind = resolveBookKind(source, url),
+            kind = book.string("kind"),
         )
     }
     fun details(bookUrl: String, book: BookContext? = null): BookDetails {
         val value = callOptional("getBookInfo", arrayOf(bookObject(bookUrl, book)))?.jsonObjectOrEmpty() ?: JsonObject(emptyMap())
         val name = sanitizeBookName(value.string("name"))
         val kind = value.string("kind")?.trim()?.takeIf { it.isNotBlank() }
-            ?: value.string("tags")?.trim()?.takeIf { it.isNotBlank() }
+            ?: mergeBookKind(value.string("category"), value.string("tags"))
         val wordCount = formatBookWordCount(value.string("wordCount"))
         val status = value.string("status")?.trim()?.takeIf { it.isNotBlank() }
         val score = value.string("score")?.trim()?.takeIf { it.isNotBlank() }
+        val dataSource = value.string("source")
+        val updateTime = value.string("last_chapter_update_time")
+            ?: value.string("lastChapterUpdateTime")
+            ?: value.string("update_time")
         return BookDetails(
             sourceId = source.string("bookSourceUrl")!!,
             name = name.ifBlank { "未命名书籍" },
@@ -1503,7 +1517,7 @@ private class JsSourceRunner(private val runner: RuleRunner, private val source:
             tocUrl = value.string("tocUrl") ?: bookUrl,
             kind = kind,
             wordCount = wordCount,
-            tags = buildBookTags(kind, wordCount, status, score),
+            tags = buildBookTags(kind, wordCount, status, score, dataSource, updateTime),
             bookKind = resolveBookKind(source, bookUrl, book),
         )
     }
@@ -1619,16 +1633,21 @@ private fun formatBookWordCount(raw: String?): String? {
 }
 
 /**
- * 详情页属性标签：按「字数 → 状态 → 评分 → 分类标签」的顺序去重。
+ * 详情页属性标签：按「字数 → 状态 → 评分 → 分类/标签 → 数据来源 → 更新时间」的顺序去重。
  *
  * 分类串可能由逗号/换行分隔（Android 的 `Book.getSourceTagList()` 同口径）；
  * 评分是纯数字时补上「分」用于展示（如 `7.9` → `7.9分`）。
+ * 聚合源（大灰狼）的 `kind` 实际来自 ruleSearch/ruleExplore 模板：
+ * 搜索含 status/score/tags/last_chapter_update_time，探索含 category/score/status/source/tags；
+ * 详情根里没有 ruleBookInfo.kind，必须把这些散字段补回标签，否则会少标签。
  */
 private fun buildBookTags(
     kind: String?,
     wordCount: String?,
     status: String?,
     score: String?,
+    dataSource: String? = null,
+    updateTime: String? = null,
 ): List<String> {
     val tags = LinkedHashSet<String>()
     fun add(raw: String?) {
@@ -1641,8 +1660,25 @@ private fun buildBookTags(
         add(if (raw.matches(Regex("\\d+(?:\\.\\d+)?"))) "${raw}分" else raw)
     }
     kind?.split(Regex("[,，\\r\\n]+"))?.forEach(::add)
+    add(dataSource)
+    add(updateTime)
     return tags.toList()
 }
+
+/** 由 Android `Book.kind` 同源的原始标签串生成详情标签（字数 + kind 内的全部 token）。 */
+internal fun buildBookTagsFromSourceKind(sourceKind: String?, wordCount: String?): List<String> =
+    buildBookTags(sourceKind, wordCount, status = null, score = null, dataSource = null, updateTime = null)
+
+/** 合并 kind/category/tags 并按 token 去重，避免「西方奇幻,西方奇幻」这类重复。 */
+private fun mergeBookKind(vararg values: String?): String? =
+    values.asSequence()
+        .filterNotNull()
+        .flatMap { it.split(Regex("[,，\\r\\n]+")).asSequence() }
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .distinct()
+        .joinToString(",")
+        .takeIf { it.isNotEmpty() }
 
 internal fun looksLikeJsonPath(raw: String): Boolean {
     val path = raw.trim()

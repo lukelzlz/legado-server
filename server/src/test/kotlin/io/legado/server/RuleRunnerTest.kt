@@ -378,7 +378,7 @@ class RuleRunnerTest {
         val runner = RuleRunner { url ->
             when (url) {
                 "https://source.example/book/tags" ->
-                    """{"data":{"name":"聚合书","word_number":"132万","status":"连载中","score":"7.9","tags":"动漫衍生,穿越"}}"""
+                    """{"data":{"name":"聚合书","word_number":"132万","status":"连载中","score":"7.9","tags":"动漫衍生,穿越","category":"动漫衍生","source":"番茄","last_chapter_update_time":"2026-12-22 11:24:06"}}"""
                 else -> error("unexpected URL: $url")
             }
         }
@@ -386,6 +386,36 @@ class RuleRunnerTest {
         val details = runner.details(source, "https://source.example/book/tags")
         assertEquals("动漫衍生,穿越", details.kind)
         assertEquals("132万", details.wordCount)
-        assertEquals(listOf("132万", "连载中", "7.9分", "动漫衍生", "穿越"), details.tags)
+        assertEquals(
+            listOf("132万", "连载中", "7.9分", "动漫衍生", "穿越", "番茄", "2026-12-22 11:24:06"),
+            details.tags,
+        )
+    }
+
+    @Test
+    fun `search result exposes the source kind string`() {
+        val source = """{
+            "bookSourceUrl":"https://source.example",
+            "searchUrl":"https://source.example/search?q={{key}}",
+            "ruleSearch":{
+                "bookList":"$.data",
+                "name":"$.name",
+                "bookUrl":"$.url",
+                "kind":"{{$.status}},{{$.score}},{{$.tags}},{{$.last_chapter_update_time}}"
+            }
+        }"""
+        val runner = RuleRunner { url ->
+            if (url.contains("/search")) {
+                """{"data":[{"name":"测试书","url":"https://source.example/book/1","status":"连载中","score":"7.9分","tags":"动漫衍生,穿越","last_chapter_update_time":"2026-03-13 12:17:02"}]}"""
+            } else error("unexpected URL: $url")
+        }
+
+        val results = runner.search(source, "关键词")
+        assertEquals(1, results.size)
+        assertEquals("连载中,7.9分,动漫衍生,穿越,2026-03-13 12:17:02", results.single().kind)
+        assertEquals(
+            listOf("140万", "连载中", "7.9分", "动漫衍生", "穿越", "2026-03-13 12:17:02"),
+            buildBookTagsFromSourceKind(results.single().kind, "140万"),
+        )
     }
 }

@@ -704,9 +704,19 @@ class DatabaseTest {
         try {
             val database = Database(path)
             database.initialize("password-for-test")
-            database.saveBookshelf(BookshelfWriteRequest("s", "https://b", "书", "作", "https://b/toc"), null)
+            database.saveBookshelf(
+                BookshelfWriteRequest(
+                    "s", "https://b", "书", "作", "https://b/toc",
+                    sourceKind = "连载中,7.9分,动漫衍生,穿越,2026-03-13 12:17:02",
+                ),
+                null,
+            )
             val tags = listOf("132万", "连载中", "7.9分", "动漫衍生", "穿越")
             assertTrue(database.saveShelfSourceTags("s", "https://b", tags))
+            assertEquals(
+                "连载中,7.9分,动漫衍生,穿越,2026-03-13 12:17:02",
+                database.getShelfSourceKind("s", "https://b"),
+            )
 
             assertEquals(tags, database.listBookshelf().single().sourceTags)
             assertEquals(tags, database.getShelfBookByUrl("https://b")!!.sourceTags)
@@ -789,6 +799,54 @@ class DatabaseTest {
             val item = database.listBookshelf().single()
             assertEquals(1, item.cachedChapters)
             assertEquals("failed", item.cacheState)
+            database.close()
+        } finally {
+            Files.deleteIfExists(java.nio.file.Path.of(path))
+        }
+    }
+
+    @Test
+    fun `fetchBookDetails prefers stored Android source kind over detail tags`() {
+        val path = temporaryDatabase()
+        try {
+            val database = Database(path)
+            database.initialize("password-for-test")
+            val sourceId = "https://source.example"
+            database.importSources(
+                listOf(
+                    """{
+                        "bookSourceUrl":"$sourceId",
+                        "bookSourceName":"测试源",
+                        "ruleBookInfo":{
+                            "init":"$.data",
+                            "name":"$.name",
+                            "wordCount":"$.word_number",
+                            "tags":"$.tags",
+                            "status":"$.status",
+                            "score":"$.score"
+                        }
+                    }""",
+                ),
+            )
+            val storedKind = "连载中,7.9分,动漫衍生,穿越,2026-03-13 12:17:02"
+            database.saveBookshelf(
+                BookshelfWriteRequest(
+                    sourceId, "https://source.example/book/1", "测试书", "作者", "https://source.example/book/1",
+                    sourceKind = storedKind,
+                ),
+                null,
+            )
+            val runner = RuleRunner { url ->
+                if (url == "https://source.example/book/1") {
+                    """{"data":{"name":"测试书","word_number":"140万","tags":"动漫衍生","status":"连载中","score":"8.5"}}"""
+                } else error("unexpected URL: $url")
+            }
+
+            val details = fetchBookDetails(database, runner, sourceId, "https://source.example/book/1")!!
+            assertEquals(
+                listOf("140万", "连载中", "7.9分", "动漫衍生", "穿越", "2026-03-13 12:17:02"),
+                details.tags,
+            )
             database.close()
         } finally {
             Files.deleteIfExists(java.nio.file.Path.of(path))

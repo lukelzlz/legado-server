@@ -205,6 +205,7 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
         tocUrl: details.tocUrl,
         coverUrl: details.coverUrl || book.coverUrl,
         intro: details.intro,
+        sourceKind: book.kind,
       })
       setShelfBooks(prev => [...prev, saved])
       toast.success(t('shelf.addedToShelfToast', { name: book.name, defaultValue: `《${book.name}》已加入书架` }))

@@ -699,9 +699,9 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             //
             // cover_key 反过来改成「已有副本优先」：重复加入书架（例如再次从书源页打开）不该顶掉
             // 已经物化好的封面，手动选好的封面同理。
-            db.prepareStatement("""insert into book_shelf(source_id,book_url,name,author,toc_url,cover_url,cover_key,last_read_at,alternate_sources,group_name,book_kind) values(?,?,?,?,?,?,?,?,?,?,?)
-                on conflict(source_id,book_url) do update set name=excluded.name,author=excluded.author,toc_url=excluded.toc_url,cover_url=coalesce(excluded.cover_url,book_shelf.cover_url),cover_key=coalesce(book_shelf.cover_key,excluded.cover_key),last_read_at=excluded.last_read_at,alternate_sources=coalesce(excluded.alternate_sources,book_shelf.alternate_sources),group_name=coalesce(excluded.group_name,book_shelf.group_name),book_kind=coalesce(excluded.book_kind,book_shelf.book_kind)""").use {
-                it.setString(1, request.sourceId); it.setString(2, request.bookUrl); it.setString(3, cleanName); it.setString(4, request.author); it.setString(5, request.tocUrl); it.setString(6, request.coverUrl?.trim()?.takeIf { u -> u.isNotEmpty() && !isSelfCoverReference(u, cover?.key) }); it.setString(7, cover?.key); it.setLong(8, now); it.setString(9, altJson); it.setString(10, cleanGroup); it.setString(11, request.bookKind); it.executeUpdate()
+            db.prepareStatement("""insert into book_shelf(source_id,book_url,name,author,toc_url,cover_url,cover_key,last_read_at,alternate_sources,group_name,book_kind,source_kind) values(?,?,?,?,?,?,?,?,?,?,?,?)
+                on conflict(source_id,book_url) do update set name=excluded.name,author=excluded.author,toc_url=excluded.toc_url,cover_url=coalesce(excluded.cover_url,book_shelf.cover_url),cover_key=coalesce(book_shelf.cover_key,excluded.cover_key),last_read_at=excluded.last_read_at,alternate_sources=coalesce(excluded.alternate_sources,book_shelf.alternate_sources),group_name=coalesce(excluded.group_name,book_shelf.group_name),book_kind=coalesce(excluded.book_kind,book_shelf.book_kind),source_kind=coalesce(excluded.source_kind,book_shelf.source_kind)""").use {
+                it.setString(1, request.sourceId); it.setString(2, request.bookUrl); it.setString(3, cleanName); it.setString(4, request.author); it.setString(5, request.tocUrl); it.setString(6, request.coverUrl?.trim()?.takeIf { u -> u.isNotEmpty() && !isSelfCoverReference(u, cover?.key) }); it.setString(7, cover?.key); it.setLong(8, now); it.setString(9, altJson); it.setString(10, cleanGroup); it.setString(11, request.bookKind); it.setString(12, request.sourceKind?.trim()?.takeIf { it.isNotEmpty() }); it.executeUpdate()
             }
             db.commit(); getBookshelf(db, request.sourceId, request.bookUrl)!!
         } catch (error: Throwable) { db.rollback(); throw error } finally { db.autoCommit = true }
@@ -1851,6 +1851,27 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
     }
 
     /**
+     * 书源搜索/发现规则产出的 `kind` 原始标签串（Android `Book.kind`）。
+     * 加入书架/备份导入时落库；详情标签优先用它，保证手机端与网页端标签一致。
+     */
+    fun getShelfSourceKind(sourceId: String, bookUrl: String): String? = connect { db ->
+        db.prepareStatement("select source_kind from book_shelf where source_id=? and book_url=?").use { stmt ->
+            stmt.setString(1, sourceId); stmt.setString(2, bookUrl)
+            stmt.executeQuery().use { rs ->
+                if (rs.next()) rs.getString(1)?.trim()?.takeIf { it.isNotEmpty() } else null
+            }
+        }
+    }
+
+    fun saveShelfSourceKind(sourceId: String, bookUrl: String, kind: String?): Boolean = write { db ->
+        val value = kind?.trim()?.takeIf { it.isNotEmpty() }
+        db.prepareStatement("update book_shelf set source_kind=? where source_id=? and book_url=?").use { stmt ->
+            stmt.setString(1, value); stmt.setString(2, sourceId); stmt.setString(3, bookUrl)
+            stmt.executeUpdate() > 0
+        }
+    }
+
+    /**
      * 按**码点**截断：`String.take(n)` 按 UTF-16 Char 截，碰上 emoji 等代理对边界会留下半个字符。
      */
     private fun truncateByCodePoints(value: String, maxCodePoints: Int): String {
@@ -2073,9 +2094,9 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             db.prepareStatement("delete from book_chapter_index where source_id=? and book_url=?").use { it.setString(1, oldSourceId); it.setString(2, oldBookUrl); it.executeUpdate() }
             cover?.let { value -> db.prepareStatement("insert into cover_cache(cache_key,content_type) values(?,?) on conflict(cache_key) do update set content_type=excluded.content_type").use { it.setString(1, value.key); it.setString(2, value.contentType); it.executeUpdate() } }
             val newCoverKey = cover?.key ?: oldCover
-            db.prepareStatement("""insert into book_shelf(source_id,book_url,name,author,toc_url,cover_url,cover_key,last_read_at,alternate_sources,group_name,book_kind) values(?,?,?,?,?,?,?,?,?,?,?)
-                on conflict(source_id,book_url) do update set name=excluded.name,author=excluded.author,toc_url=excluded.toc_url,cover_url=coalesce(excluded.cover_url,book_shelf.cover_url),cover_key=coalesce(excluded.cover_key,book_shelf.cover_key),last_read_at=excluded.last_read_at,alternate_sources=excluded.alternate_sources,group_name=coalesce(excluded.group_name,book_shelf.group_name),book_kind=coalesce(excluded.book_kind,book_shelf.book_kind)""").use {
-                it.setString(1, request.sourceId); it.setString(2, request.bookUrl); it.setString(3, request.name); it.setString(4, request.author); it.setString(5, request.tocUrl); it.setString(6, request.coverUrl); it.setString(7, newCoverKey); it.setLong(8, now); it.setString(9, altJson); it.setString(10, cleanGroup); it.setString(11, request.bookKind); it.executeUpdate()
+            db.prepareStatement("""insert into book_shelf(source_id,book_url,name,author,toc_url,cover_url,cover_key,last_read_at,alternate_sources,group_name,book_kind,source_kind) values(?,?,?,?,?,?,?,?,?,?,?,?)
+                on conflict(source_id,book_url) do update set name=excluded.name,author=excluded.author,toc_url=excluded.toc_url,cover_url=coalesce(excluded.cover_url,book_shelf.cover_url),cover_key=coalesce(excluded.cover_key,book_shelf.cover_key),last_read_at=excluded.last_read_at,alternate_sources=excluded.alternate_sources,group_name=coalesce(excluded.group_name,book_shelf.group_name),book_kind=coalesce(excluded.book_kind,book_shelf.book_kind),source_kind=coalesce(excluded.source_kind,book_shelf.source_kind)""").use {
+                it.setString(1, request.sourceId); it.setString(2, request.bookUrl); it.setString(3, request.name); it.setString(4, request.author); it.setString(5, request.tocUrl); it.setString(6, request.coverUrl); it.setString(7, newCoverKey); it.setLong(8, now); it.setString(9, altJson); it.setString(10, cleanGroup); it.setString(11, request.bookKind); it.setString(12, request.sourceKind?.trim()?.takeIf { it.isNotEmpty() }); it.executeUpdate()
             }
             val orphan = oldCover?.takeIf { value -> value != newCoverKey && db.prepareStatement("select 1 from book_shelf where cover_key=?").use { it.setString(1, value); !it.executeQuery().next() } }
             orphan?.let { value -> db.prepareStatement("delete from cover_cache where cache_key=?").use { it.setString(1, value); it.executeUpdate() } }
@@ -3583,15 +3604,17 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             try {
                 db.prepareStatement("select 1 from book_shelf where source_id = ? and book_url = ?").use { existing ->
                     db.prepareStatement("""
-                        insert into book_shelf(source_id,book_url,name,author,toc_url,cover_url,cover_key,last_read_at,completed,alternate_sources,book_kind,variable)
-                        values(?,?,?,?,?,?,null,?,?,null,?,?)
+                        insert into book_shelf(source_id,book_url,name,author,toc_url,cover_url,cover_key,last_read_at,completed,alternate_sources,book_kind,variable,source_kind)
+                        values(?,?,?,?,?,?,null,?,?,null,?,?,?)
                         on conflict(source_id,book_url) do update set
                           name=excluded.name, author=excluded.author, toc_url=excluded.toc_url,
                           cover_url=coalesce(excluded.cover_url,book_shelf.cover_url),
                           last_read_at=excluded.last_read_at, completed=book_shelf.completed,
                           book_kind=coalesce(excluded.book_kind,book_shelf.book_kind),
                           -- 书籍变量：备份里没有就**保留本机已有的**（用户可能刚在这台机器上改过音色）
-                          variable=coalesce(excluded.variable,book_shelf.variable)
+                          variable=coalesce(excluded.variable,book_shelf.variable),
+                          -- 备份的 source kind 是手机端标签表的权威来源；备份没有才保留旧值
+                          source_kind=coalesce(excluded.source_kind,book_shelf.source_kind)
                     """.trimIndent()).use { save ->
                         entries.forEach { entry ->
                             existing.setString(1, entry.sourceId); existing.setString(2, entry.bookUrl)
@@ -3602,6 +3625,7 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
                             save.setInt(8, if (entry.completed) 1 else 0)
                             save.setString(9, entry.bookKind)
                             save.setString(10, entry.variable?.takeIf { it.isNotBlank() })
+                            save.setString(11, entry.sourceKind?.trim()?.takeIf { it.isNotBlank() })
                             save.addBatch()
                         }
                         save.executeBatch()
@@ -5144,6 +5168,7 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
         if ("details" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column details text") }
         // 详情页标签（字数 / 状态 / 评分 / 分类）：刷新详情时从书源详情更新，随书架一起读出。
         if ("source_tags" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column source_tags text") }
+        if ("source_kind" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column source_kind text") }
         if ("allow_update" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column allow_update integer not null default 1") }
         if ("delete_alert" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column delete_alert integer not null default 1") }
         if ("remote_path" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column remote_path text") }

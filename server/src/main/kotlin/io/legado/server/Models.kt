@@ -398,6 +398,11 @@ data class SourceLoginStateRecord(
     val intro: String? = null,
     /** `novel` / `comic` / `audio`；搜索结果直接进入阅读器时用于选择正确屏幕。 */
     val bookKind: String? = null,
+    /**
+     * 书源搜索/发现规则 `kind` 的原始标签串（例如 `连载中,7.9分,动漫衍生,穿越,2026-03-13 ...`）。
+     * 与 Android `Book.kind` 同源；加入书架时落库 `book_shelf.source_kind`，详情标签优先它。
+     */
+    val kind: String? = null,
 )
 @Serializable data class BookRequest(val sourceId: String, val bookUrl: String)
 @Serializable data class BookDetails(
@@ -412,7 +417,7 @@ data class SourceLoginStateRecord(
     /** 书源 `ruleBookInfo.wordCount` 的字数展示（纯数字会格式化成「N万字」/「N字」）。 */
     val wordCount: String? = null,
     /**
-     * 详情页属性标签（字数 / 状态 / 评分 / 分类，按展示顺序去重）。
+     * 详情页属性标签（字数 / 状态 / 评分 / 分类 / 数据来源 / 更新时间，按展示顺序去重）。
      *
      * 由书源详情规则（或聚合源详情 JSON 的 tags/status/score/word_number 字段）生成，
      * 服务端落库到 `book_shelf.source_tags`，前端直接展示，不再每次自己拼。
@@ -748,6 +753,8 @@ data class AutoCacheMediaRequest(
     val bookKind: String? = null,
     /** 加入书架时一并带来的简介；缺省时服务端会在后台补抓一次（仅在线书）。 */
     val intro: String? = null,
+    /** 书源搜索/发现结果里的 `kind` 标签串；加入书架后作为标签的首选来源。 */
+    val sourceKind: String? = null,
 )
 @Serializable data class BookshelfSourceSwitchRequest(
     val oldSourceId: String,
@@ -1444,6 +1451,8 @@ data class BackupShelfEntry(
     val chapterPos: Int = 0,
     /** 类别判定结果，用于导入时过滤本地图书（见 [ShelfKind]）。 */
     val kind: ShelfKind = ShelfKind.ONLINE,
+    /** 备份里的书源 `kind` 原始标签串（Android `Book.kind`）；用于详情页标签保真。 */
+    val sourceKind: String? = null,
     /**
      * 分组名（已由 `bookGroup.json` 的 `groupId` 解析而来）。
      *

@@ -344,6 +344,7 @@ function BookDetailModal({
         toast.info(t('shelf.removedFromShelfToast', { name: book.details.name, defaultValue: `《${book.details.name}》已移出书架` }))
       } else {
         const fallbackCover = book.details.coverUrl || choices.find(c => c.result.coverUrl?.trim())?.result.coverUrl?.trim()
+        const sourceKind = choices.find(c => c.result.sourceId === book.details.sourceId && c.result.bookUrl === book.bookUrl)?.result.kind
         await api.addToBookshelf({
           sourceId: book.details.sourceId,
           bookUrl: book.bookUrl,
@@ -353,6 +354,7 @@ function BookDetailModal({
           coverUrl: fallbackCover || undefined,
           alternateSources: choices.map(c => c.result).filter(s => s.sourceId !== book.details.sourceId || s.bookUrl !== book.bookUrl),
           intro: book.details.intro,
+          sourceKind,
         })
         setInShelf(true)
         toast.success(t('shelf.addedToShelfToast', { name: book.details.name, defaultValue: `《${book.details.name}》已加入书架` }))
@@ -1333,7 +1335,10 @@ function BookInfoEditModal({
       .filter((el): el is HTMLTextAreaElement => el !== null)
     const grow = (el: HTMLTextAreaElement) => {
       el.style.height = 'auto'
-      el.style.height = `${el.scrollHeight}px`
+      // scrollHeight 不含边框；border-box 下直接设 height=scrollHeight 会永远少 2px，
+      // 最后一行底部被裁掉（用户报「还是不全」）。补上边框高度。
+      const border = el.offsetHeight - el.clientHeight
+      el.style.height = `${el.scrollHeight + border}px`
     }
     fields.forEach(grow)
     // 弹窗 body 出现滚动条后，textarea 的可用宽度会变窄、内容重新折行；
@@ -3634,6 +3639,7 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
         tocUrl: details.tocUrl,
         coverUrl: fallbackCover || undefined,
         groupName: switchingItem.groupName,
+        sourceKind: chosen.result.kind,
       },
       alternateSources: switchingItem.alternateSources,
     })

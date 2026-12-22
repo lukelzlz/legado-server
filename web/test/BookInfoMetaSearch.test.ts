@@ -164,5 +164,6 @@ test('BookInfoMetaSearch - 编辑/简介弹窗作为详情页兄弟节点，遮�
 test('BookInfoMetaSearch - autoGrow 文本域必须在宽度变化后重算高度', () => {
   assert.match(source, /new ResizeObserver\(/, '弹窗出现滚动条后 textarea 宽度会变窄，必须用 ResizeObserver 重新量高度')
   assert.ok(source.includes('lastWidths'), 'ResizeObserver 只应在宽度变化时重算，避免高度变化造成循环')
+  assert.ok(source.includes('el.offsetHeight - el.clientHeight'), 'autoGrow 必须补上边框高度，否则最后一行底部被裁 2px')
   assert.match(styles, /\.book-info-edit-body\.edit-body > \* \{ flex-shrink: 0; \}/, '可滚动表单分区不能被 flex 压扁')
 })

@@ -2952,6 +2952,10 @@ fun Route.apiRoutes(
                 withContext(Dispatchers.IO) { proxy.load(normalized) }
             } catch (error: CancellationException) {
                 throw error
+            } catch (error: ImageProxyBusyException) {
+                call.response.headers.append(HttpHeaders.RetryAfter, "1")
+                call.respond(HttpStatusCode.ServiceUnavailable, ApiError("image_proxy_busy", "图片代理繁忙，请稍后重试"))
+                return@get
             } catch (error: Exception) {
                 application.log.debug("image proxy failed: ${error.message}")
                 call.respond(HttpStatusCode.BadGateway, ApiError("image_fetch_failed", "图片加载失败"))
@@ -3744,9 +3748,10 @@ private fun ApplicationCall.allowedProxyOrigin(): String? {
     val origin = request.headers["Origin"]?.trim().orEmpty()
     if (origin.isEmpty()) return null
     if (origin == "null") return origin
-    // TLS 常在反代终止；只在值可识别时采用 X-Forwarded-Proto。
-    val forwardedProto = request.headers["X-Forwarded-Proto"]?.substringBefore(',')?.trim()?.lowercase()
-    val scheme = forwardedProto?.takeIf { it == "http" || it == "https" } ?: request.origin.scheme
+    // TLS 常在反代终止（本机 nginx / cloudflared），但 X-Forwarded-Proto 是**客户端能直接写的头**：
+    // 只有直连对端是本机反代时才采信，否则任意 HTTP 调用者都能把自己的 Origin 说成同源。
+    val remoteAddress = runCatching { request.local.remoteAddress }.getOrNull()
+    val scheme = resolveProxyScheme(remoteAddress, request.headers["X-Forwarded-Proto"], request.origin.scheme)
     fun defaultPort(schemeName: String?): Int = if (schemeName.equals("https", ignoreCase = true)) 443 else 80
     val originUri = runCatching { java.net.URI(origin) }.getOrNull() ?: return null
     if (!originUri.scheme.equals(scheme, ignoreCase = true)) return null
@@ -3766,6 +3771,30 @@ private fun ApplicationCall.allowedProxyOrigin(): String? {
     return origin.takeIf {
         originUri.host?.equals(expectedHost, ignoreCase = true) == true && originPort == expectedPort
     }
+}
+
+/**
+ * 同源判定用的请求协议（scheme）。
+ *
+ * `X-Forwarded-Proto` 只有在直连对端是本机反代（回环地址）时才采信；
+ * 直连 HTTP 的调用者能随意伪造这个头，采信它等于把 CORS 同源检查交给对方决定。
+ */
+internal fun resolveProxyScheme(remoteAddress: String?, forwardedProto: String?, directScheme: String): String {
+    if (forwardedProto == null) return directScheme
+    val proto = forwardedProto.substringBefore(',').trim().lowercase()
+    if (proto != "http" && proto != "https") return directScheme
+    return if (isLoopbackPeer(remoteAddress)) proto else directScheme
+}
+
+/** 直连对端是否本机（回环）。只做字面量判定，不做 DNS 反解。 */
+internal fun isLoopbackPeer(remoteAddress: String?): Boolean {
+    val host = remoteAddress?.trim().orEmpty()
+    if (host.isEmpty()) return false
+    if (host.equals("localhost", ignoreCase = true)) return true
+    val literal = host.removePrefix("[").removeSuffix("]")
+    // 只接受带点/冒号的地址字面量，避免把主机名丢进 InetAddress 触发 DNS 查询。
+    if (!literal.contains('.') && !literal.contains(':')) return false
+    return runCatching { java.net.InetAddress.getByName(literal).isLoopbackAddress }.getOrDefault(false)
 }
 
 /** 只有经过 [allowedProxyOrigin] 校验的 Origin 才回显；没有 Origin 的请求保持通配。 */

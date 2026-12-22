@@ -2,11 +2,19 @@ package io.legado.server
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.attribute.FileTime
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.zip.GZIPOutputStream
 
 class ImageProxyCacheTest {
     private fun pngBytes(): ByteArray = byteArrayOf(
@@ -105,6 +113,167 @@ class ImageProxyCacheTest {
         } finally {
             deleteRecursively(directory)
         }
+    }
+
+    @Test
+    fun `gc evicts the oldest entries when the file count quota is exceeded`() {
+        val directory = Files.createTempDirectory("legado-image-proxy")
+        try {
+            val cache = ImageProxyCache(
+                directory,
+                injectedFetcher = { "image/png" to pngBytes() },
+                maxCacheFiles = 2,
+                gcIntervalMs = 0,
+            )
+            for (index in 1..3) cache.load("https://img.example.com/$index.png")
+            val now = System.currentTimeMillis()
+            val files = listFiles(directory)
+            assertEquals(3, files.size)
+            // 明确指定 mtime，避免文件系统时间戳精度影响「最旧优先」的顺序。
+            val oldest = directory.resolve(cachePathFor("https://img.example.com/1.png"))
+            val middle = directory.resolve(cachePathFor("https://img.example.com/2.png"))
+            val newest = directory.resolve(cachePathFor("https://img.example.com/3.png"))
+            Files.setLastModifiedTime(oldest, FileTime.fromMillis(now - 3_000))
+            Files.setLastModifiedTime(middle, FileTime.fromMillis(now - 2_000))
+            Files.setLastModifiedTime(newest, FileTime.fromMillis(now - 1_000))
+
+            assertEquals(1, cache.runGc(now))
+            assertFalse(Files.exists(oldest))
+            assertTrue(Files.exists(middle))
+            assertTrue(Files.exists(newest))
+        } finally {
+            deleteRecursively(directory)
+        }
+    }
+
+    @Test
+    fun `gc evicts entries when the byte quota is exceeded`() {
+        val directory = Files.createTempDirectory("legado-image-proxy")
+        try {
+            val imageSize = pngBytes().size.toLong()
+            val cache = ImageProxyCache(
+                directory,
+                injectedFetcher = { "image/png" to pngBytes() },
+                maxCacheBytes = imageSize + 1,
+                gcIntervalMs = 0,
+            )
+            val now = System.currentTimeMillis()
+            for (index in 1..3) {
+                cache.load("https://img.example.com/$index.png")
+                val target = directory.resolve(cachePathFor("https://img.example.com/$index.png"))
+                Files.setLastModifiedTime(target, FileTime.fromMillis(now - (4L - index) * 1_000))
+            }
+
+            cache.runGc(now)
+            val remaining = listFiles(directory)
+            assertEquals(1, remaining.size)
+            assertTrue(Files.exists(directory.resolve(cachePathFor("https://img.example.com/3.png"))))
+        } finally {
+            deleteRecursively(directory)
+        }
+    }
+
+    @Test
+    fun `gc drops expired entries and orphaned part files but keeps live partials`() {
+        val directory = Files.createTempDirectory("legado-image-proxy")
+        try {
+            val cache = ImageProxyCache(directory, injectedFetcher = { "image/png" to pngBytes() }, gcIntervalMs = 0)
+            cache.load("https://img.example.com/old.png")
+            val now = System.currentTimeMillis()
+            val expired = directory.resolve(cachePathFor("https://img.example.com/old.png"))
+            Files.setLastModifiedTime(expired, FileTime.fromMillis(now - 8L * 24 * 3600 * 1000))
+
+            val shard = directory.resolve("ab")
+            Files.createDirectories(shard)
+            val orphan = shard.resolve(".image-dead.part")
+            Files.write(orphan, byteArrayOf(1, 2, 3))
+            Files.setLastModifiedTime(orphan, FileTime.fromMillis(now - 2L * 3600 * 1000))
+            val live = shard.resolve(".image-live.part")
+            Files.write(live, byteArrayOf(1))
+
+            assertEquals(2, cache.runGc(now))
+            assertFalse(Files.exists(expired))
+            assertFalse(Files.exists(orphan))
+            assertTrue(Files.exists(live))
+        } finally {
+            deleteRecursively(directory)
+        }
+    }
+
+    @Test
+    fun `fails fast with a busy exception when the concurrency gate times out`() {
+        val directory = Files.createTempDirectory("legado-image-proxy")
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        try {
+            val cache = ImageProxyCache(
+                directory,
+                injectedFetcher = {
+                    entered.countDown()
+                    release.await(5, TimeUnit.SECONDS)
+                    "image/png" to pngBytes()
+                },
+                maxConcurrentFetches = 1,
+                gateTimeoutMs = 100,
+            )
+            val worker = Thread { cache.load("https://img.example.com/slow.png") }
+            worker.start()
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+
+            assertThrows(ImageProxyBusyException::class.java) {
+                cache.load("https://img.example.com/second.png")
+            }
+            release.countDown()
+            worker.join(5_000)
+        } finally {
+            release.countDown()
+            deleteRecursively(directory)
+        }
+    }
+
+    @Test
+    fun `caps upstream requests per load`() {
+        val budget = UpstreamBudget(2)
+        budget.consume()
+        budget.consume()
+        assertThrows(IllegalStateException::class.java) { budget.consume() }
+    }
+
+    @Test
+    fun `falls back to a plain move when the filesystem rejects ATOMIC_MOVE`() {
+        var plainUsed = false
+        val moved = moveWithAtomicFallback(
+            atomicMove = { throw AtomicMoveNotSupportedException("tmp", "target", "atomic move unsupported") },
+            plainMove = { plainUsed = true; "plain" },
+        )
+        assertEquals("plain", moved)
+        assertTrue(plainUsed)
+
+        var fallbackUsed = false
+        assertEquals("atomic", moveWithAtomicFallback({ "atomic" }, { fallbackUsed = true; "plain" }))
+        assertFalse(fallbackUsed)
+    }
+
+    @Test
+    fun `decompression stops at the byte limit instead of expanding a gzip bomb`() {
+        val payload = ByteArray(200_000) { 0x41 }
+        val compressed = ByteArrayOutputStream().also { out ->
+            GZIPOutputStream(out).use { it.write(payload) }
+        }.toByteArray()
+
+        assertEquals(payload.size, ImageBytes.decompressIfNeeded(compressed, 1_000_000).size)
+        // 上限小于解压结果时放弃解压，原样返回 gzip 字节（后续魔数校验会拒掉）。
+        assertArrayEquals(compressed, ImageBytes.decompressIfNeeded(compressed, 1024))
+    }
+
+    /** 与 [ImageProxyCache] 的缓存路径规则一致：`<目录>/<sha256 前两位>/<剩余>`。 */
+    private fun cachePathFor(url: String): String {
+        val key = ImageBytes.sha256(url)
+        return key.substring(0, 2) + "/" + key.substring(2)
+    }
+
+    private fun listFiles(directory: Path): List<Path> = Files.walk(directory).use { stream ->
+        stream.filter { Files.isRegularFile(it) }.toList()
     }
 
     private fun deleteRecursively(directory: java.nio.file.Path) {

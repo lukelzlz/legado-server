@@ -71,7 +71,7 @@ object AudioBytes {
     fun sha256(value: String): String = ImageBytes.sha256(value)
 
     /** 与图片同源：按魔数兜底解压（对流式路径不适用，见 `AudioFetcher` 的流式解压）。 */
-    fun decompressIfNeeded(raw: ByteArray): ByteArray = ImageBytes.decompressIfNeeded(raw)
+    fun decompressIfNeeded(raw: ByteArray): ByteArray = ImageBytes.decompressIfNeeded(raw, MAX_SEGMENT_BYTES.toInt())
 
     /** `true` 表示这段字节看起来是 gzip（上游谎报/无视 `Accept-Encoding` 时用）。 */
     fun looksGzip(bytes: ByteArray): Boolean =

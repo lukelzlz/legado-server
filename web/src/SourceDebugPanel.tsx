@@ -200,6 +200,10 @@ export function SourceDebugPanel({ sourceId, text, savedJson, onSave }: Props) {
       else if (key === 'chapters') p = api.chapters(sourceId, bust(target ?? bookUrl))
       else p = api.content(sourceId, target ?? chapterUrl, bookForContent ?? (bookUrl || undefined), undefined, true)
       const result = await p
+      // 站点偶发返回空正文时不算成功，让全链路自动换下一章重试
+      if (key === 'content' && !String((result as { content?: string } | null)?.content || '').trim()) {
+        throw new Error('服务端返回的正文为空（站点偶发或该章需翻页），请重试或换一章')
+      }
       setData(prev => ({ ...prev, [key]: { result, ms: ((Date.now() - t0) / 1000).toFixed(2) } }))
       return result
     } catch (error) {

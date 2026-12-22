@@ -824,6 +824,20 @@ fun Route.apiRoutes(
                     }
                     call.respondProxied { webView.openResource(sourceId, token, target) }
                 }
+                post("/res") {
+                    val sourceId = call.parameters["id"]!!
+                    val token = call.request.queryParameters["t"]
+                    val target = call.request.queryParameters["u"]
+                    if (token.isNullOrBlank() || target.isNullOrBlank()) {
+                        call.respond(HttpStatusCode.BadRequest, ApiError("missing_parameter", "缺少 token 或 u 参数"))
+                        return@post
+                    }
+                    val body = call.receiveStream().readBytes()
+                    val contentType = call.request.headers[HttpHeaders.ContentType]
+                    call.respondProxied { webView.submitForm(sourceId, token, target, "POST", contentType, body) }
+                }
+                options("/res") { call.respondProxiedPreflight() }
+                options("/submit") { call.respondProxiedPreflight() }
                 get("/submit") {
                     val sourceId = call.parameters["id"]!!
                     val token = call.request.queryParameters["t"]
@@ -3638,10 +3652,38 @@ private fun jsonEvent(message: String): String = Json.encodeToString(message)
 /**
  * 把代理结果写回响应；失败时返回一张可读的 HTML 错误页（因为它会被渲染进内置浏览器 iframe）。
  */
+/** 内置浏览器 iframe（不透明源）发起的 fetch/XHR 预检；允许带 credentials 的跨源调用。 */
+private suspend fun ApplicationCall.respondProxiedPreflight() {
+    val origin = request.headers["Origin"]
+    if (!origin.isNullOrBlank()) {
+        response.headers.append(HttpHeaders.AccessControlAllowOrigin, origin)
+        response.headers.append("Access-Control-Allow-Credentials", "true")
+        response.headers.append("Vary", "Origin")
+    } else {
+        response.headers.append(HttpHeaders.AccessControlAllowOrigin, "*")
+    }
+    response.headers.append(HttpHeaders.AccessControlAllowMethods, "GET, POST, OPTIONS")
+    response.headers.append(
+        HttpHeaders.AccessControlAllowHeaders,
+        "Content-Type, Cache-Control, X-Requested-With, Authorization, X-CSRF-Token",
+    )
+    response.headers.append("Access-Control-Max-Age", "600")
+    respond(HttpStatusCode.OK)
+}
+
 private suspend fun ApplicationCall.respondProxied(block: () -> ProxiedPayload) {
     // iframe 处于 sandbox 不透明源下，页面内 JS 发起的请求需要 CORS 放行；
     // 这些端点本身由一次性令牌鉴权，不依赖管理会话，因此放开 * 不会泄露权限。
-    response.headers.append(HttpHeaders.AccessControlAllowOrigin, "*")
+    // 注意：页面 fetch 带 credentials:'include' 时浏览器不接受 `*`，必须回显 Origin
+    // 并允许 credentials（不透明源时 Origin 就是字符串 `null`）。
+    val origin = request.headers["Origin"]
+    if (!origin.isNullOrBlank()) {
+        response.headers.append(HttpHeaders.AccessControlAllowOrigin, origin)
+        response.headers.append("Access-Control-Allow-Credentials", "true")
+        response.headers.append("Vary", "Origin")
+    } else {
+        response.headers.append(HttpHeaders.AccessControlAllowOrigin, "*")
+    }
     try {
         val payload = withContext(Dispatchers.IO) { block() }
         // 透传上游的缓存元数据：此前一个都不转发，浏览器什么都缓存不了，

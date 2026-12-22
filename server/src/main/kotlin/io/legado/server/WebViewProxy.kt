@@ -127,7 +127,7 @@ class WebViewProxy(private val database: Database) {
             return ProxiedPayload(response.statusCode(), sanitizeContentType(contentType), raw)
         }
         val charset = detectCharset(contentType, raw)
-        val rewritten = rewriteHtml(String(raw, charset), uri, sourceId, token)
+        val rewritten = rewriteHtml(String(raw, charset), uri, sourceId, token, database.getSourceCookie(sourceId, uri.toString()))
         return ProxiedPayload(response.statusCode(), "text/html; charset=utf-8", rewritten.toByteArray(Charsets.UTF_8))
     }
 
@@ -143,7 +143,7 @@ class WebViewProxy(private val database: Database) {
         if (mime.contains("html")) {
             // 某些资源实际返回了 HTML（例如防盗链跳转页），同样重写以便站内跳转可用
             val charset = detectCharset(contentType, raw)
-            return ProxiedPayload(response.statusCode(), "text/html; charset=utf-8", rewriteHtml(String(raw, charset), uri, sourceId, token).toByteArray(Charsets.UTF_8), cache)
+            return ProxiedPayload(response.statusCode(), "text/html; charset=utf-8", rewriteHtml(String(raw, charset), uri, sourceId, token, database.getSourceCookie(sourceId, uri.toString())).toByteArray(Charsets.UTF_8), cache)
         }
         if (mime.contains("css")) {
             val charset = detectCharset(contentType, raw)
@@ -176,7 +176,7 @@ class WebViewProxy(private val database: Database) {
             return ProxiedPayload(response.statusCode(), sanitizeContentType(responseContentType), raw)
         }
         val charset = detectCharset(responseContentType, raw)
-        return ProxiedPayload(response.statusCode(), "text/html; charset=utf-8", rewriteHtml(String(raw, charset), uri, sourceId, token).toByteArray(Charsets.UTF_8))
+        return ProxiedPayload(response.statusCode(), "text/html; charset=utf-8", rewriteHtml(String(raw, charset), uri, sourceId, token, database.getSourceCookie(sourceId, uri.toString())).toByteArray(Charsets.UTF_8))
     }
 
     /** 当前书源已捕获到的 Cookie（按域名分组），用于前端展示登录结果。 */
@@ -209,7 +209,7 @@ class WebViewProxy(private val database: Database) {
         val base = ticket.domains.firstOrNull()
             ?.let { runCatching { URI("https://$it/") }.getOrNull() }
             ?: URI("about:blank")
-        val rewritten = rewriteHtml(html, base, sourceId, token)
+        val rewritten = rewriteHtml(html, base, sourceId, token, runCatching { database.getSourceCookie(sourceId, base.toString()) }.getOrNull())
         return ProxiedPayload(200, "text/html; charset=utf-8", rewritten.toByteArray(Charsets.UTF_8))
     }
 
@@ -553,7 +553,7 @@ class WebViewProxy(private val database: Database) {
         private fun enc(value: String): String = URLEncoder.encode(value, Charsets.UTF_8)
 
         /** 重写 HTML，使全部导航与子资源都指回代理路径。 */
-        fun rewriteHtml(html: String, base: URI, sourceId: String, token: String): String {
+        fun rewriteHtml(html: String, base: URI, sourceId: String, token: String, cookie: String? = null): String {
             val document: Document = Jsoup.parse(html, base.toString())
             document.select("base").remove()
             document.select("meta[http-equiv]").forEach { meta ->
@@ -621,7 +621,7 @@ class WebViewProxy(private val database: Database) {
                 replaceRawContent(element, rewriteCss(original, base, sourceId, token))
             }
 
-            injectBootstrap(document, base, sourceId, token)
+            injectBootstrap(document, base, sourceId, token, cookie)
             injectSettingsCollector(document, html)
             return document.outerHtml()
         }
@@ -668,7 +668,7 @@ class WebViewProxy(private val database: Database) {
          * 2. 把页面内 JS 发起的 fetch / XHR / window.open 也改写到代理路径上；
          * 3. 用真实宿主回报地址变化（地址栏与前进/后退）。
          */
-        private fun injectBootstrap(document: Document, base: URI, sourceId: String, token: String) {
+        private fun injectBootstrap(document: Document, base: URI, sourceId: String, token: String, cookie: String?) {
             // Jsoup 的 head() 在缺失时会自动补建，因此必定非空
             val host = document.head()
             val script = document.createElement("script")
@@ -684,12 +684,31 @@ class WebViewProxy(private val database: Database) {
                   try{Object.defineProperty(window,'parent',{get:function(){return window},configurable:true})}catch(e){}
                   try{Object.defineProperty(window,'frameElement',{get:function(){return null},configurable:true})}catch(e){}
                   try{
-                    var _ck='';
+                    var _ck=${jsString(cookie ?: "")};
                     Object.defineProperty(document,'cookie',{
                       get:function(){return _ck},
                       set:function(v){_ck=String(v||'')},
                       configurable:true
                     });
+                  }catch(e){}
+                  // iframe 是 sandbox 不透明源（无 allow-same-origin）：直接访问 localStorage/
+                  // sessionStorage 会抛 SecurityError，很多书源后台脚本会在初始化阶段读取它
+                  // ⇒ 整页脚本中断（表现为白屏/一直 loading）。这里改为内存版 Storage。
+                  try{
+                    function _legadoStore(){
+                      var m={};
+                      return {
+                        getItem:function(k){var key=String(k);return Object.prototype.hasOwnProperty.call(m,key)?m[key]:null},
+                        setItem:function(k,v){m[String(k)]=String(v)},
+                        removeItem:function(k){delete m[String(k)]},
+                        clear:function(){m={}},
+                        key:function(i){var ks=Object.keys(m);return i>=0&&i<ks.length?ks[i]:null},
+                        get length(){return Object.keys(m).length}
+                      };
+                    }
+                    var _ls=_legadoStore(), _ss=_legadoStore();
+                    Object.defineProperty(window,'localStorage',{get:function(){return _ls},configurable:true});
+                    Object.defineProperty(window,'sessionStorage',{get:function(){return _ss},configurable:true});
                   }catch(e){}
                   var BASE=${jsString(base.toString())};
                   var PREFIX=${jsString(proxyPrefix(sourceId))};

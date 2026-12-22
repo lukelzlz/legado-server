@@ -16,6 +16,15 @@ test('Sanitize Image URL - validates safe protocols and rejects dangerous ones',
   assert.equal(sanitizeImageUrl('http://example.com/cover.png'), 'http://example.com/cover.png')
   assert.equal(sanitizeImageUrl('/api/covers/abc-123'), '/api/covers/abc-123')
   assert.equal(sanitizeImageUrl('  https://example.com/spaced.jpg  '), 'https://example.com/spaced.jpg')
+  // 书源规则偶尔会把两张封面拼在一个字段里：取第一行合法地址
+  assert.equal(
+    sanitizeImageUrl('https://example.com/one.jpg\nhttps://example.com/two.jpg'),
+    'https://example.com/one.jpg',
+  )
+  assert.equal(
+    sanitizeImageUrl('javascript:alert(1)\nhttps://example.com/ok.jpg'),
+    'https://example.com/ok.jpg',
+  )
 
   // Dangerous / invalid schemes
   assert.equal(sanitizeImageUrl('javascript:alert(1)'), null)

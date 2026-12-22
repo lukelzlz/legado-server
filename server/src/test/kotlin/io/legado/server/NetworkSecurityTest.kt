@@ -37,6 +37,8 @@ class NetworkSecurityTest {
             "http://10.0.0.1/admin",
             "http://192.168.1.1/secret",
             "http://172.16.0.1/status",
+            "http://100.64.0.1/cgnat",
+            "http://[fd00::1]/ipv6-ula",
             "http://169.254.169.254/latest/meta-data"
         )
         for (uriStr in blockedUris) {

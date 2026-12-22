@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { api, rssBrowserId, type RssSourceSummary, type SourceSubscription } from './api'
 import { ButtonSpinner } from './ButtonSpinner'
 import { Icon } from './icons'
+import { rssIconCandidates } from './imageUrls'
 import { useOnlineImport } from './onlineImport'
 import { SourceWebViewModal } from './SourceWebViewModal'
 import { toast } from './Toast'
@@ -11,16 +12,33 @@ import { toast } from './Toast'
 export const SUBSCRIPTION_KINDS = ['bookSource', 'rssSource', 'replaceRule'] as const
 
 /**
- * 订阅源图标只接受 http(s) 地址与**位图** data URI。
- * 刻意不放行 `data:image/svg+xml`：SVG 可内嵌脚本，而图标来自第三方订阅源文件。
+ * 订阅源图标：优先位图 data URI，其次同源图片代理，最后原始 HTTPS 外链。
+ * 仍然拒绝 `data:image/svg+xml`（SVG 可内嵌脚本，图标来自第三方订阅源文件）。
  */
 export function rssIconSrc(icon: string | null | undefined): string | null {
-  const value = (icon ?? '').trim()
-  if (/^data:image\/(png|jpe?g|gif|webp);base64,[a-z0-9+/=\s]+$/i.test(value)) return value
-  if (/^https?:\/\//i.test(value)) {
-    try { return new URL(value).href } catch { return null }
+  return rssIconCandidates(icon)[0] ?? null
+}
+
+function RssSourceIcon({ icon, name }: { icon?: string | null; name: string }) {
+  const sources = rssIconCandidates(icon)
+  const [index, setIndex] = useState(0)
+  const iconKey = icon ?? ''
+  useEffect(() => {
+    setIndex(0)
+  }, [iconKey])
+  if (index >= sources.length) {
+    return <span className="rss-source-icon is-letter" aria-hidden="true">{name.trim().charAt(0) || '?'}</span>
   }
-  return null
+  return (
+    <img
+      className="rss-source-icon"
+      src={sources[index]}
+      alt=""
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={() => setIndex(current => current + 1)}
+    />
+  )
 }
 
 const notify = (message: string, type?: 'info' | 'success' | 'error') => {
@@ -116,14 +134,11 @@ function RssSourceSection({ onSourcesChange, reloadKey }: { onSourcesChange: () 
       ) : (
         <div className="rss-source-grid">
           {visible.map(item => {
-            const icon = rssIconSrc(item.icon)
             const enabled = item.enabled ?? true
             return (
               <article key={item.id} className={`rss-source-card ${enabled ? '' : 'is-disabled'}`}>
                 <button type="button" className="rss-source-open" title={item.openUrl ?? item.id} onClick={() => open(item)}>
-                  {icon
-                    ? <img className="rss-source-icon" src={icon} alt="" loading="lazy" referrerPolicy="no-referrer" />
-                    : <span className="rss-source-icon is-letter" aria-hidden="true">{item.name.trim().charAt(0) || '?'}</span>}
+                  <RssSourceIcon icon={item.icon} name={item.name} />
                   <span className="rss-source-name">{item.name}</span>
                 </button>
                 {managing && (

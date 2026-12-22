@@ -410,11 +410,12 @@ function BookDetailModal({
       >
         <header className="book-detail-modal-header">
           <div className="book-detail-heading">
-            {sanitizeImageUrl(book.details.coverUrl) ? (
-              <img className="book-detail-cover" src={sanitizeImageUrl(book.details.coverUrl)!} alt="" referrerPolicy="no-referrer" />
-            ) : (
-              <div className="book-detail-cover-placeholder">{book.details.name.slice(0, 1)}</div>
-            )}
+            <BookCover
+              coverUrl={book.details.coverUrl}
+              name={book.details.name}
+              className="book-detail-cover"
+              fallbackClassName="book-detail-cover-placeholder"
+            />
             <div className="book-detail-info">
               <span className="section-kicker">{t('shelf.bookDetail', '书籍详情')}</span>
               <h2>{book.details.name}</h2>
@@ -1608,18 +1609,15 @@ function BookInfoEditModal({
                   {searchResults.length > 0 ? (
                     <div className="meta-search-results-list">
                       {searchResults.map((cand, idx) => {
-                        const candCover = sanitizeImageUrl(cand.coverUrl)
                         const isChosen = (coverUrl === cand.coverUrl) && (author === cand.author)
                         return (
                           <div key={`${cand.sourceId}_${cand.bookUrl}_${idx}`} className={`meta-search-card ${isChosen ? 'chosen' : ''}`}>
                             <div className="meta-search-card-cover">
-                              {candCover ? (
-                                <img src={candCover} alt={t('shelf.coverPreview', '封面')} referrerPolicy="no-referrer" />
-                              ) : (
-                                <div className="meta-cover-fallback">
-                                  <span>{cand.name.slice(0, 1) || t('common.bookChar', '书')}</span>
-                                </div>
-                              )}
+                              <BookCover
+                                coverUrl={cand.coverUrl}
+                                name={cand.name}
+                                fallbackClassName="meta-cover-fallback"
+                              />
                             </div>
                             <div className="meta-search-card-info">
                               <div className="meta-search-card-title-row">
@@ -1661,8 +1659,12 @@ function BookInfoEditModal({
             {/* Cover Preview & Options */}
             <div className="edit-cover-section">
               <div className="edit-cover-preview-box">
-                {previewSrc && sanitizeImageUrl(previewSrc) ? (
-                  <img src={sanitizeImageUrl(previewSrc)!} alt={t('shelf.coverPreview', '封面预览')} referrerPolicy="no-referrer" />
+                {previewSrc ? (
+                  <BookCover
+                    coverUrl={previewSrc}
+                    name={name}
+                    fallbackClassName="edit-cover-fallback"
+                  />
                 ) : (
                   <div className="edit-cover-fallback">
                     <span>{name.trim().slice(0, 1) || t('common.bookChar', '书')}</span>
@@ -1753,13 +1755,11 @@ function BookInfoEditModal({
                             }}
                             title={t('shelf.useSourceCoverTitle', '使用来自【{{source}}】的封面', { source: c.sourceId })}
                           >
-                            {sanitizeImageUrl(c.coverUrl) ? (
-                              <img src={sanitizeImageUrl(c.coverUrl)!} alt={c.sourceId} referrerPolicy="no-referrer" />
-                            ) : (
-                              <div className="candidate-cover-fallback">
-                                <span>{(c.sourceId || t('common.bookChar', '书')).slice(0, 1)}</span>
-                              </div>
-                            )}
+                            <BookCover
+                              coverUrl={c.coverUrl}
+                              name={c.sourceId || t('common.bookChar', '书')}
+                              fallbackClassName="candidate-cover-fallback"
+                            />
                             <small>{c.sourceId}</small>
                           </button>
                         )

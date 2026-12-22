@@ -112,6 +112,12 @@ fun Route.apiRoutes(
      * 为 null 时（老测试自己构造路由）就地新建一份，功能照旧。
      */
     bulkShelfCacheService: BulkShelfCacheService? = null,
+    /**
+     * 通用外链图片代理（搜索封面、RSS 图标等）。
+     *
+     * 为 null ⇒ 路由返回 503（老测试不必关心它）；正式服务在 `Application` 中注入。
+     */
+    imageProxyCache: ImageProxyCache? = null,
 ) {
     val webView = WebViewProxy(database)
 
@@ -2894,6 +2900,38 @@ fun Route.apiRoutes(
             // 注：直接写头值，避免依赖 Ktor 版本里 CacheControl 的 immutable 支持差异。
             call.response.headers.append(HttpHeaders.CacheControl, "private, max-age=31536000, immutable")
             call.respond(LocalFileContent(file.toFile(), type))
+        }
+        /**
+         * 第三方图片的同源代理（搜索/发现/详情封面 + RSS 图标）。
+         *
+         * 页面是 HTTPS，而书源给的图片大量是 HTTP 或带防盗链/证书问题 ⇒ 浏览器直连会直接失败。
+         * 这里由服务端抓取并按 URL 缓存，前端用 `/api/image-proxy?url=...` 作为候选链中的第一档；
+         * 代理失败时前端仍会回退到原始外链或文字占位。
+         */
+        get("/image-proxy") {
+            if (auth.requireSession(call) == null) return@get
+            val proxy = imageProxyCache
+            if (proxy == null) {
+                call.respond(HttpStatusCode.ServiceUnavailable, ApiError("image_proxy_disabled", "图片代理未启用"))
+                return@get
+            }
+            val normalized = normalizeProxyImageUrl(call.request.queryParameters["url"].orEmpty())
+            if (normalized == null) {
+                call.respond(HttpStatusCode.BadRequest, ApiError("invalid_image_url", "图片地址无效"))
+                return@get
+            }
+            val image = try {
+                withContext(Dispatchers.IO) { proxy.load(normalized) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                application.log.debug("image proxy failed: ${error.message}")
+                call.respond(HttpStatusCode.BadGateway, ApiError("image_fetch_failed", "图片加载失败"))
+                return@get
+            }
+            call.response.headers.append(HttpHeaders.CacheControl, "private, max-age=${ImageProxyCache.CLIENT_CACHE_SECONDS}")
+            call.response.headers.append("X-Content-Type-Options", "nosniff")
+            call.respondBytes(image.bytes, ContentType.parse(image.contentType))
         }
         get("/reading-progress") {
             if (auth.requireSession(call) == null) return@get

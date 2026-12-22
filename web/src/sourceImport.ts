@@ -9,20 +9,5 @@
  * （见 `SourceCodec.parseLineDelimited`），而不是继续维护两份会漂移的实现。
  */
 
-export function sanitizeImageUrl(url: string | null | undefined): string | null {
-  if (!url) return null
-  const trimmed = url.trim()
-  if (!trimmed) return null
-  if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.includes('\\')) {
-    return encodeURI(trimmed)
-  }
-  try {
-    const parsed = new URL(trimmed)
-    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-      return parsed.href
-    }
-  } catch {
-    return null
-  }
-  return null
-}
+// 图片地址的清洗逻辑已收敛到 `imageUrls.ts`（封面、图标、候选链共用一份）。
+export { sanitizeImageUrl } from './imageUrls'

@@ -1144,6 +1144,8 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   gap: 14px;
   padding: 14px 16px 24px;
 }
+/* 可滚动表单里的分区不能被 flex 压扁，否则长简介只显示到 textarea 的截断高度 */
+.book-info-edit-body.edit-body > * { flex-shrink: 0; }
 .edit-title { margin: 0; padding: 2px 2px 0; font-size: 22px; font-weight: 700; color: var(--ink); }
 .edit-cover-row { display: flex; gap: 14px; align-items: flex-start; }
 .edit-cover-row .edit-cover-preview-box img,
@@ -1212,7 +1214,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   overflow: hidden;
 }
 .edit-textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.edit-intro-textarea { min-height: 170px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.edit-intro-textarea { min-height: 170px; font-size: 13px; }
 
 /* Meta Search Completion (In Book Info Edit Modal) */
 .meta-search-container { display: grid; gap: 10px; border-bottom: 1px solid var(--line); padding-bottom: 16px; }

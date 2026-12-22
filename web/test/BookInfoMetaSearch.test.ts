@@ -142,3 +142,27 @@ test('BookInfoMetaSearch - 搜索结果卡片不得横向溢出（选用按钮�
   assert.match(styles, /\.meta-search-card\s*\{[^}]*min-width:\s*0/)
   assert.match(styles, /\.meta-search-card-name\s*\{[^}]*min-width:\s*0/)
 })
+
+test('BookInfoMetaSearch - 简介编辑框使用界面字体而非等宽字体', () => {
+  const rule = /\.edit-intro-textarea\s*\{([^}]*)\}/.exec(styles)
+  assert.ok(rule, '缺少 .edit-intro-textarea 规则')
+  assert.equal(/font-family\s*:/.test(rule[1]), false, '简介是正文，不能沿用 monospace 代码字体')
+  assert.match(rule[1], /font-size:\s*13px/)
+})
+
+test('BookInfoMetaSearch - 编辑/简介弹窗作为详情页兄弟节点，遮罩后详情页仍可见', () => {
+  const start = source.indexOf('function BookManageModal')
+  const end = source.indexOf('function ClearCacheScopeModal', start)
+  assert.ok(start >= 0 && end > start, '未找到 BookManageModal')
+  const body = source.slice(start, end)
+  assert.equal(/if \(introOpen\)\s*\{\s*return/.test(body), false, '简介弹窗不能提前 return 掉详情页')
+  assert.equal(/if \(editingInfo\)\s*\{\s*return/.test(body), false, '编辑弹窗不能提前 return 掉详情页')
+  assert.ok(body.includes('{introOpen && ('), '简介弹窗必须与详情页同级渲染')
+  assert.ok(body.includes('{editingInfo && ('), '编辑弹窗必须与详情页同级渲染')
+})
+
+test('BookInfoMetaSearch - autoGrow 文本域必须在宽度变化后重算高度', () => {
+  assert.match(source, /new ResizeObserver\(/, '弹窗出现滚动条后 textarea 宽度会变窄，必须用 ResizeObserver 重新量高度')
+  assert.ok(source.includes('lastWidths'), 'ResizeObserver 只应在宽度变化时重算，避免高度变化造成循环')
+  assert.match(styles, /\.book-info-edit-body\.edit-body > \* \{ flex-shrink: 0; \}/, '可滚动表单分区不能被 flex 压扁')
+})

@@ -1329,11 +1329,35 @@ function BookInfoEditModal({
   }, [])
 
   useEffect(() => {
-    for (const el of [coverTextareaRef.current, introTextareaRef.current]) {
-      if (!el) continue
+    const fields = [coverTextareaRef.current, introTextareaRef.current]
+      .filter((el): el is HTMLTextAreaElement => el !== null)
+    const grow = (el: HTMLTextAreaElement) => {
       el.style.height = 'auto'
       el.style.height = `${el.scrollHeight}px`
     }
+    fields.forEach(grow)
+    // 弹窗 body 出现滚动条后，textarea 的可用宽度会变窄、内容重新折行；
+    // 只在挂载时量一次 scrollHeight 会把最后几行永久裁掉（测试/截图复现）。
+    if (typeof ResizeObserver === 'undefined') {
+      const onResize = () => fields.forEach(grow)
+      window.addEventListener('resize', onResize)
+      return () => window.removeEventListener('resize', onResize)
+    }
+    const lastWidths = new WeakMap<Element, number>()
+    const observer = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        const el = entry.target as HTMLTextAreaElement
+        const width = el.clientWidth
+        if (lastWidths.get(el) === width) continue
+        lastWidths.set(el, width)
+        grow(el)
+      }
+    })
+    fields.forEach(el => {
+      lastWidths.set(el, el.clientWidth)
+      observer.observe(el)
+    })
+    return () => observer.disconnect()
   }, [coverUrl, intro])
 
   const handleStartSearch = useCallback((overrideKeyword?: string) => {
@@ -2415,33 +2439,12 @@ function BookManageModal({
   const percent = Math.min(100, Math.round((item.cachedChapters / Math.max(1, item.totalChapters || 1)) * 100))
 
 
-  // 两级弹窗互斥挂载（AGENTS.md：严禁在 modal-backdrop 里再嵌一层）
-  if (introOpen) {
-    return (
-      <BookIntroModal
-        item={item}
-        onClose={() => setIntroOpen(false)}
-        onIntroUpdated={intro => onUpdateInfo({ ...item, intro: intro ?? undefined })}
-      />
-    )
-  }
-
-  if (editingInfo) {
-    return (
-      <BookInfoEditModal
-        item={item}
-        groups={groups}
-        onSaved={updated => {
-          onUpdateInfo(updated)
-          setEditingInfo(false)
-        }}
-        onClose={() => setEditingInfo(false)}
-      />
-    )
-  }
-
+  // 编辑 / 简介弹窗不能提前 return 掉详情页：它们必须作为详情页的兄弟节点挂载，
+  // 这样遮罩是半透明的，后面的详情页仍然可见（与书架页其它二级弹窗一致）。
+  // 严禁把 modal-backdrop 嵌在另一个 modal-backdrop 内部。
   return (
-    <div className="book-detail-page" role="dialog" aria-modal="true" aria-label={t('shelf.bookManageWithTitle', '书籍管理: {{name}}', { name: item.name })}>
+    <>
+      <div className="book-detail-page" role="dialog" aria-modal="true" aria-label={t('shelf.bookManageWithTitle', '书籍管理: {{name}}', { name: item.name })}>
       <header className="book-detail-topbar">
         <button type="button" className="subtle-button close-btn" onClick={onClose} aria-label={t('common.back', '返回')}>
           <Icon name="arrowLeft" />
@@ -2922,6 +2925,25 @@ function BookManageModal({
         )}
       </div>
     </div>
+    {introOpen && (
+      <BookIntroModal
+        item={item}
+        onClose={() => setIntroOpen(false)}
+        onIntroUpdated={intro => onUpdateInfo({ ...item, intro: intro ?? undefined })}
+      />
+    )}
+    {editingInfo && (
+      <BookInfoEditModal
+        item={item}
+        groups={groups}
+        onSaved={updated => {
+          onUpdateInfo(updated)
+          setEditingInfo(false)
+        }}
+        onClose={() => setEditingInfo(false)}
+      />
+    )}
+    </>
   )
 }
 

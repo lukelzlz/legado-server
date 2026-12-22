@@ -11,7 +11,7 @@ import i18n, { getCurrentLocale } from './i18n'
 
 export type SourceSummary = { id: string; name: string; url: string; group?: string; enabled: boolean; isJsSource: boolean; hasLogin: boolean; updatedAt: number; version: number }
 export type SourceRecord = { id: string; json: string; version: number; updatedAt: number }
-export type SearchResult = { sourceId: string; name: string; author?: string; bookUrl: string; coverUrl?: string; intro?: string; bookKind?: string }
+export type SearchResult = { sourceId: string; name: string; author?: string; bookUrl: string; coverUrl?: string; intro?: string; bookKind?: string; kind?: string }
 /**
  * 全局搜索的三种模式：书架 / 目录 / 正文。
  *
@@ -35,7 +35,7 @@ export type LocalSearchHit = {
 export type LocalSearchResponse = { items: LocalSearchHit[]; total: number; truncated: boolean }
 export type ExploreSourceItem = { id: string; name: string; group?: string | null; enabled: boolean }
 export type ExploreCategory = { title: string; url?: string | null; subCategories: ExploreCategory[] }
-export type BookDetails = { sourceId: string; name: string; author?: string; intro?: string; coverUrl?: string; tocUrl: string; bookKind?: string; alternateSources?: SearchResult[]; variables?: Record<string, string> }
+export type BookDetails = { sourceId: string; name: string; author?: string; intro?: string; coverUrl?: string; tocUrl: string; kind?: string; wordCount?: string; tags?: string[]; bookKind?: string; alternateSources?: SearchResult[]; variables?: Record<string, string> }
 export type Chapter = { index: number; title: string; url: string; tag?: string | null; wordCount?: string | null }
 export type ReadingProgress = {
   sourceId: string
@@ -221,8 +221,8 @@ export type BulkShelfCacheRunning = {
 }
 export type BulkShelfCacheStatus = { running: BulkShelfCacheRunning[] }
 export type ProgressMergeResponse = { source: 'file' | 'database'; progress?: ReadingProgress; fileFound: boolean; alignedIndex?: number }
-export type BookshelfItem = { sourceId: string; bookUrl: string; name: string; author?: string; tocUrl: string; coverKey?: string; coverUrl?: string; chapterIndex?: number; scrollPosition?: number; positionMs?: number | null; chapterPos?: number | null; lastReadAt: number; cachedChapters: number; totalChapters: number; cacheState: 'idle' | 'caching' | 'ready' | 'failed'; cacheError?: string; completed: boolean; intro?: string; alternateSources?: SearchResult[]; groupName?: string; bookKind?: string; variable?: string; allowUpdate?: boolean; deleteAlert?: boolean }
-export type BookshelfWrite = { sourceId: string; bookUrl: string; name: string; author?: string; tocUrl: string; coverUrl?: string; alternateSources?: SearchResult[]; groupName?: string; bookKind?: string; intro?: string }
+export type BookshelfItem = { sourceId: string; bookUrl: string; name: string; author?: string; tocUrl: string; coverKey?: string; coverUrl?: string; chapterIndex?: number; chapterTitle?: string; scrollPosition?: number; positionMs?: number | null; chapterPos?: number | null; lastReadAt: number; cachedChapters: number; totalChapters: number; cacheState: 'idle' | 'caching' | 'ready' | 'failed'; cacheError?: string; completed: boolean; intro?: string; sourceTags?: string[]; alternateSources?: SearchResult[]; groupName?: string; bookKind?: string; variable?: string; allowUpdate?: boolean; deleteAlert?: boolean }
+export type BookshelfWrite = { sourceId: string; bookUrl: string; name: string; author?: string; tocUrl: string; coverUrl?: string; alternateSources?: SearchResult[]; groupName?: string; bookKind?: string; intro?: string; sourceKind?: string }
 
 /** 漫画清单项（P1）：**只有服务端 key**，上游地址留在服务端（防前端绕过缓存直连）。 */
 export type MangaImageStatus = 'pending' | 'ready' | 'failed'
@@ -1205,7 +1205,7 @@ export const api = {
     request<LocalReparseResponse>('/api/bookshelf/reparse-local', { method: 'POST', body: JSON.stringify(filter ?? {}) }),
   // customVariable：书籍变量里的 `custom` 键（Legado 的 `putCustomVariable`）。
   // 省略 = 不动已有变量；传字符串 = 写入。有声书用它切换朗读者/音色。
-  updateBookshelfInfo: (data: { sourceId: string; bookUrl: string; name: string; author?: string; coverUrl?: string; coverKey?: string; groupName?: string; alternateSources?: SearchResult[]; customVariable?: string }) => request<BookshelfItem>('/api/bookshelf/info', { method: 'PUT', body: JSON.stringify(data) }),
+  updateBookshelfInfo: (data: { sourceId: string; bookUrl: string; name: string; author?: string; coverUrl?: string; coverKey?: string; groupName?: string; alternateSources?: SearchResult[]; customVariable?: string; bookKind?: string; intro?: string }) => request<BookshelfItem>('/api/bookshelf/info', { method: 'PUT', body: JSON.stringify(data) }),
   updateBookshelfFlags: (data: { sourceId: string; bookUrl: string; allowUpdate?: boolean; deleteAlert?: boolean }) => request<BookshelfItem>('/api/bookshelf/flags', { method: 'PUT', body: JSON.stringify(data) }),
   topBookshelfBook: (sourceId: string, bookUrl: string) => request<BookshelfItem>('/api/bookshelf/top', { method: 'POST', body: JSON.stringify({ sourceId, bookUrl }) }),
   syncRemoteBook: (sourceId: string, bookUrl: string) => request<{ status: string; chapters: number }>('/api/bookshelf/sync-remote', { method: 'POST', body: JSON.stringify({ sourceId, bookUrl }) }),

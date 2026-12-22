@@ -473,6 +473,7 @@ export async function switchBookSource(
       author: safeDetails.author,
       tocUrl: safeDetails.tocUrl,
       coverUrl: safeDetails.coverUrl,
+      sourceKind: chosen.result.kind,
     },
     alternateSources: current.details.alternateSources,
   })

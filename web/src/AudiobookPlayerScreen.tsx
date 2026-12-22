@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, type AudioCacheStats, type AudioTrackItem, type Chapter, type SearchResult } from './api'
 import { Icon } from './icons'
+import { BookCover } from './BookCover'
+import { imageCandidates } from './imageUrls'
 import { clearAudioManifests, getAudioManifest, putAudioManifest, warmChapterAudio } from './audioOffline'
 import { OfflineCacheModal } from './OfflineCacheModal'
 import { useBackdropWheelForward } from './useBackdropWheel'
@@ -668,7 +670,8 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
     const session = navigator.mediaSession
     try {
-      const artwork = activeBook.details.coverUrl ? [{ src: activeBook.details.coverUrl }] : []
+      const artworkSrc = imageCandidates(activeBook.details.coverUrl)[0]
+      const artwork = artworkSrc ? [{ src: artworkSrc }] : []
       if (typeof MediaMetadata !== 'undefined') {
         session.metadata = new MediaMetadata({
           title: chapter?.title ?? activeBook.details.name,
@@ -772,15 +775,16 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
   }, [chapterIndex, persist, onClose])
 
   const coverUrl = activeBook.details.coverUrl
+  const coverCandidate = imageCandidates(coverUrl)[0]
   const rateLabel = `${Number.isInteger(settings.rate) ? settings.rate.toFixed(1) : settings.rate}x`
   const sleepLabel = sleepRemainingMs > 0 ? formatTime(sleepRemainingMs) : stopAtChapterEnd ? t('audiobook.sleepChapterShort', '本章') : ''
 
   return (
     <main className={`audiobook-workspace theme-${theme}`}>
       {/* 封面模糊底衬：独立图层 + `filter: blur()`，**不用** backdrop-filter（会破坏 fixed 包含块） */}
-      {coverUrl && (
+      {coverCandidate && (
         <div className="audiobook-backdrop" aria-hidden="true">
-          <img src={coverUrl} alt="" />
+          <img src={coverCandidate} alt="" />
         </div>
       )}
 
@@ -805,9 +809,12 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
       <section className="audiobook-body">
         <div className="audiobook-cover-section">
           <div className="audiobook-cover-wrapper">
-            {coverUrl
-              ? <img className="audiobook-cover" src={coverUrl} alt={activeBook.details.name} />
-              : <div className="audiobook-cover audiobook-cover-fallback">{activeBook.details.name.slice(0, 1)}</div>}
+            <BookCover
+              coverUrl={coverUrl}
+              name={activeBook.details.name}
+              className="audiobook-cover"
+              fallbackClassName="audiobook-cover audiobook-cover-fallback"
+            />
             <div className="audiobook-cover-overlay" />
             <div className={`audiobook-playing ${playing ? 'active' : ''}`} aria-hidden="true">
               <i className="bar" /><i className="bar" /><i className="bar" /><i className="bar" />

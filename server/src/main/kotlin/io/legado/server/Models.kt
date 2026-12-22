@@ -398,6 +398,11 @@ data class SourceLoginStateRecord(
     val intro: String? = null,
     /** `novel` / `comic` / `audio`；搜索结果直接进入阅读器时用于选择正确屏幕。 */
     val bookKind: String? = null,
+    /**
+     * 书源搜索/发现规则 `kind` 的原始标签串（例如 `连载中,7.9分,动漫衍生,穿越,2026-03-13 ...`）。
+     * 与 Android `Book.kind` 同源；加入书架时落库 `book_shelf.source_kind`，详情标签优先它。
+     */
+    val kind: String? = null,
 )
 @Serializable data class BookRequest(val sourceId: String, val bookUrl: String)
 @Serializable data class BookDetails(
@@ -407,6 +412,17 @@ data class SourceLoginStateRecord(
     val intro: String? = null,
     val coverUrl: String? = null,
     val tocUrl: String,
+    /** 书源 `ruleBookInfo.kind` 的分类/标签串（可能由逗号或换行分隔多个标签）。 */
+    val kind: String? = null,
+    /** 书源 `ruleBookInfo.wordCount` 的字数展示（纯数字会格式化成「N万字」/「N字」）。 */
+    val wordCount: String? = null,
+    /**
+     * 详情页属性标签（字数 / 状态 / 评分 / 分类 / 数据来源 / 更新时间，按展示顺序去重）。
+     *
+     * 由书源详情规则（或聚合源详情 JSON 的 tags/status/score/word_number 字段）生成，
+     * 服务端落库到 `book_shelf.source_tags`，前端直接展示，不再每次自己拼。
+     */
+    val tags: List<String> = emptyList(),
     /**
      * 书籍变量（Legado `Book.variable` 解析后的键值表）。
      *
@@ -737,6 +753,8 @@ data class AutoCacheMediaRequest(
     val bookKind: String? = null,
     /** 加入书架时一并带来的简介；缺省时服务端会在后台补抓一次（仅在线书）。 */
     val intro: String? = null,
+    /** 书源搜索/发现结果里的 `kind` 标签串；加入书架后作为标签的首选来源。 */
+    val sourceKind: String? = null,
 )
 @Serializable data class BookshelfSourceSwitchRequest(
     val oldSourceId: String,
@@ -774,6 +792,10 @@ data class AutoCacheMediaRequest(
      * 让服务端做合并（而不是信任前端拼的 JSON）才能保证"编辑音色"永远不会误删别的键。
      */
     val customVariable: String? = null,
+    /** 书籍类型：`novel` / `comic` / `audio`（编辑页的「书籍类型」下拉）。 */
+    val bookKind: String? = null,
+    /** 简介（`book_shelf.details`）；null = 不改，空串 = 清空。 */
+    val intro: String? = null,
 )
 @Serializable data class CoverUploadResponse(
     val coverKey: String,
@@ -835,6 +857,11 @@ data class CachedBookRequest(
     val coverUrl: String? = null,
     val chapterIndex: Int? = null,
     val scrollPosition: Double? = null,
+    /**
+     * 当前阅读章节的实际标题（从 `book_chapter_index` 按章节地址/索引回查）。
+     * 没有目录索引的历史书或尚未读到章节时为 null，前端回退到「第 N 章」。
+     */
+    val chapterTitle: String? = null,
     val lastReadAt: Long,
     val cachedChapters: Int = 0,
     val totalChapters: Int = 0,
@@ -848,6 +875,8 @@ data class CachedBookRequest(
      * 详情页/列表/管理弹窗读它即可，不必每次重新跑书源规则。
      */
     val intro: String? = null,
+    /** 详情页标签（字数/状态/评分/分类）——落库在 `book_shelf.source_tags`，刷新详情时同步。 */
+    val sourceTags: List<String> = emptyList(),
     val alternateSources: List<SearchResult> = emptyList(),
     val groupName: String? = null,
     val bookKind: String = "novel",
@@ -1422,6 +1451,8 @@ data class BackupShelfEntry(
     val chapterPos: Int = 0,
     /** 类别判定结果，用于导入时过滤本地图书（见 [ShelfKind]）。 */
     val kind: ShelfKind = ShelfKind.ONLINE,
+    /** 备份里的书源 `kind` 原始标签串（Android `Book.kind`）；用于详情页标签保真。 */
+    val sourceKind: String? = null,
     /**
      * 分组名（已由 `bookGroup.json` 的 `groupId` 解析而来）。
      *

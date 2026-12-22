@@ -2,6 +2,7 @@ import React, { CSSProperties, PointerEvent as ReactPointerEvent, TouchEvent as 
 import { useTranslation } from 'react-i18next'
 import { api, BookDetails, BookmarkRecord, Chapter, ReadingProgress, SearchResult } from './api'
 import { Icon } from './icons'
+import { imageCandidates } from './imageUrls'
 import { bookmarkOffsetFromPosition, bookmarkPositionFraction, bookmarkSnippet } from './bookmarkPos'
 import { BookmarkListModal } from './BookmarkListModal'
 import { GlobalSearchModal } from './GlobalSearchModal'
@@ -2263,11 +2264,12 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   useEffect(() => {
     if (!('mediaSession' in navigator) || !ttsActive) return
     try {
+      const artworkSrc = imageCandidates(currentBook.details.coverUrl)[0]
       navigator.mediaSession.metadata = new MediaMetadata({
         title: chapter?.title || t('reader.listen', '正文朗读'),
         artist: currentBook.details.author || currentBook.details.name,
         album: bookName,
-        artwork: currentBook.details.coverUrl ? [{ src: currentBook.details.coverUrl }] : undefined,
+        artwork: artworkSrc ? [{ src: artworkSrc }] : undefined,
       })
       navigator.mediaSession.playbackState = ttsPlayState === 'playing' ? 'playing' : 'paused'
 

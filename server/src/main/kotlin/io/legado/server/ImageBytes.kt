@@ -1,5 +1,6 @@
 package io.legado.server
 
+import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
 
@@ -34,11 +35,40 @@ object ImageBytes {
      * 也会返回 `Content-Encoding: gzip`。若直接落盘，磁盘上就是「Content-Type 是 image/jpeg、
      * 内容却是 gzip」的坏文件：接口 HTTP 200、字节数正常，`<img>` 却空白/裂图。
      */
-    fun decompressIfNeeded(raw: ByteArray): ByteArray {
+    fun decompressIfNeeded(raw: ByteArray, maxBytes: Int = MAX_BYTES): ByteArray {
         if (raw.size < 2) return raw
         val gzipMagic = (raw[0].toInt() and 0xff) == 0x1f && (raw[1].toInt() and 0xff) == 0x8b
         if (!gzipMagic) return raw
-        return runCatching { GZIPInputStream(raw.inputStream()).use { it.readAllBytes() } }.getOrDefault(raw)
+        return decompressBounded(raw, maxBytes) ?: raw
+    }
+
+    /**
+     * 有界流式解压：边读边计数，解压结果超过 [maxBytes] 立即放弃。
+     *
+     * 为什么不能用 `readAllBytes()`：gzip 炸弹可以把很小的请求体在堆上展开到几 GB，
+     * 「解压完再检查长度」救不了 OOM（小内存机器直接挂进程），也限制不住内存占用。
+     * 返回 `null` 表示不是可解压内容 / 解压失败 / 超过上限，调用方保留原始字节自行判定。
+     */
+    private fun decompressBounded(raw: ByteArray, maxBytes: Int): ByteArray? = try {
+        GZIPInputStream(raw.inputStream()).use { input ->
+            val output = ByteArrayOutputStream(minOf(maxBytes, maxOf(raw.size * 4, 1024), 1 shl 20))
+            val buffer = ByteArray(16 * 1024)
+            var total = 0
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                if (read == 0) continue
+                total += read
+                if (total > maxBytes) return null
+                output.write(buffer, 0, read)
+            }
+            output.toByteArray()
+        }
+    } catch (_: Exception) {
+        null
+    } catch (_: OutOfMemoryError) {
+        // 极端情况下堆已经保不住，只能放弃这次解压，不能把进程拖下水。
+        null
     }
 
     /** 图片魔数校验（JPEG / PNG / GIF / WebP / BMP）。 */

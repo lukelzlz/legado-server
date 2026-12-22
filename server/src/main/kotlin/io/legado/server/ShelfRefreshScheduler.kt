@@ -114,6 +114,10 @@ class ShelfRefreshScheduler(
                 val saved = runCatching { database.saveShelfDetails(item.sourceId, item.bookUrl, intro) }.getOrDefault(false)
                 if (saved) introUpdated.incrementAndGet()
             }
+            // 标签与简介一起刷新（详情抓取失败时 details 为 null，保留旧标签）。
+            details?.let { fetched ->
+                runCatching { database.saveShelfSourceTags(item.sourceId, item.bookUrl, fetched.tags) }
+            }
 
             val tocUrlHint = details?.tocUrl?.takeIf { it.isNotBlank() } ?: item.tocUrl
             val chapters = try {

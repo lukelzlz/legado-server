@@ -3,6 +3,7 @@ package io.legado.server
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.http.content.LocalFileContent
+import io.ktor.server.plugins.origin
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
@@ -47,6 +48,9 @@ import java.util.concurrent.atomic.AtomicInteger
  * 正常 TXT（几 MB）与图文 EPUB；同时挡住「误把几百 MB 的压缩包按 TXT 硬解析」。
  */
 private const val MAX_LOCAL_BOOK_BYTES = 20L * 1024 * 1024
+
+/** 旧网页导出/无 kind 数据时 `source_kind` 可能只有一个状态词，不能作为完整标签使用。 */
+private val BOOK_STATUS_TAGS = setOf("连载中", "已完结", "完本", "完结", "全本", "连载", "已完", "更新中")
 
 /** 手动触发封面自愈时的单轮上限硬顶（防止一次管理请求把整架书都丢给上游）。 */
 private const val MAX_SELF_HEAL_LIMIT = 500
@@ -112,6 +116,12 @@ fun Route.apiRoutes(
      * 为 null 时（老测试自己构造路由）就地新建一份，功能照旧。
      */
     bulkShelfCacheService: BulkShelfCacheService? = null,
+    /**
+     * 通用外链图片代理（搜索封面、RSS 图标等）。
+     *
+     * 为 null ⇒ 路由返回 503（老测试不必关心它）；正式服务在 `Application` 中注入。
+     */
+    imageProxyCache: ImageProxyCache? = null,
 ) {
     val webView = WebViewProxy(database)
 
@@ -824,6 +834,30 @@ fun Route.apiRoutes(
                     }
                     call.respondProxied { webView.openResource(sourceId, token, target) }
                 }
+                post("/res") {
+                    val sourceId = call.parameters["id"]!!
+                    val token = call.request.queryParameters["t"]
+                    val target = call.request.queryParameters["u"]
+                    if (token.isNullOrBlank() || target.isNullOrBlank()) {
+                        call.respond(HttpStatusCode.BadRequest, ApiError("missing_parameter", "缺少 token 或 u 参数"))
+                        return@post
+                    }
+                    // 先校验票据再读请求体：未授权调用不能靠一个超大 body 把内存打满。
+                    if (!webView.hasTicket(sourceId, token)) {
+                        call.respondProxied { throw WebViewException("登录会话已失效，请重新打开内置浏览器") }
+                        return@post
+                    }
+                    val body = call.readProxyFormBody()
+                    if (body == null) {
+                        call.applyProxyCors()
+                        call.respond(HttpStatusCode.PayloadTooLarge, ApiError("payload_too_large", "表单内容过大"))
+                        return@post
+                    }
+                    val contentType = call.request.headers[HttpHeaders.ContentType]
+                    call.respondProxied { webView.submitForm(sourceId, token, target, "POST", contentType, body) }
+                }
+                options("/res") { call.respondProxiedPreflight() }
+                options("/submit") { call.respondProxiedPreflight() }
                 get("/submit") {
                     val sourceId = call.parameters["id"]!!
                     val token = call.request.queryParameters["t"]
@@ -846,7 +880,16 @@ fun Route.apiRoutes(
                         call.respond(HttpStatusCode.BadRequest, ApiError("missing_parameter", "缺少 token 或 u 参数"))
                         return@post
                     }
-                    val body = call.receiveStream().readBytes()
+                    if (!webView.hasTicket(sourceId, token)) {
+                        call.respondProxied { throw WebViewException("登录会话已失效，请重新打开内置浏览器") }
+                        return@post
+                    }
+                    val body = call.readProxyFormBody()
+                    if (body == null) {
+                        call.applyProxyCors()
+                        call.respond(HttpStatusCode.PayloadTooLarge, ApiError("payload_too_large", "表单内容过大"))
+                        return@post
+                    }
                     val contentType = call.request.headers[HttpHeaders.ContentType]
                     call.respondProxied { webView.submitForm(sourceId, token, target, "POST", contentType, body) }
                 }
@@ -1089,6 +1132,8 @@ fun Route.apiRoutes(
                     details.intro?.trim()?.takeIf { it.isNotEmpty() }?.let { intro ->
                         database.saveShelfDetails(request.sourceId, request.bookUrl, intro)
                     }
+                    // 标签与简介一起刷新落库（只对书架里的书生效；source_tags 是 JSON 数组）。
+                    database.saveShelfSourceTags(request.sourceId, request.bookUrl, details.tags)
                 }.onFailure { error ->
                     call.application.log.warn(
                         "save shelf details failed for {} {}: {}",
@@ -2075,8 +2120,11 @@ fun Route.apiRoutes(
                         val details = withTimeoutOrNull(15_000) {
                             fetchBookDetails(database, runner, request.sourceId, request.bookUrl)
                         }
-                        details?.intro?.trim()?.takeIf { it.isNotEmpty() }?.let { text ->
-                            database.saveShelfDetails(request.sourceId, request.bookUrl, text)
+                        details?.let { fetched ->
+                            database.saveShelfSourceTags(request.sourceId, request.bookUrl, fetched.tags)
+                            fetched.intro?.trim()?.takeIf { it.isNotEmpty() }?.let { text ->
+                                database.saveShelfDetails(request.sourceId, request.bookUrl, text)
+                            }
                         }
                     }
                 }
@@ -2881,6 +2929,42 @@ fun Route.apiRoutes(
             call.response.headers.append(HttpHeaders.CacheControl, "private, max-age=31536000, immutable")
             call.respond(LocalFileContent(file.toFile(), type))
         }
+        /**
+         * 第三方图片的同源代理（搜索/发现/详情封面 + RSS 图标）。
+         *
+         * 页面是 HTTPS，而书源给的图片大量是 HTTP 或带防盗链/证书问题 ⇒ 浏览器直连会直接失败。
+         * 这里由服务端抓取并按 URL 缓存，前端用 `/api/image-proxy?url=...` 作为候选链中的第一档；
+         * 代理失败时前端仍会回退到原始外链或文字占位。
+         */
+        get("/image-proxy") {
+            if (auth.requireSession(call) == null) return@get
+            val proxy = imageProxyCache
+            if (proxy == null) {
+                call.respond(HttpStatusCode.ServiceUnavailable, ApiError("image_proxy_disabled", "图片代理未启用"))
+                return@get
+            }
+            val normalized = normalizeProxyImageUrl(call.request.queryParameters["url"].orEmpty())
+            if (normalized == null) {
+                call.respond(HttpStatusCode.BadRequest, ApiError("invalid_image_url", "图片地址无效"))
+                return@get
+            }
+            val image = try {
+                withContext(Dispatchers.IO) { proxy.load(normalized) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: ImageProxyBusyException) {
+                call.response.headers.append(HttpHeaders.RetryAfter, "1")
+                call.respond(HttpStatusCode.ServiceUnavailable, ApiError("image_proxy_busy", "图片代理繁忙，请稍后重试"))
+                return@get
+            } catch (error: Exception) {
+                application.log.debug("image proxy failed: ${error.message}")
+                call.respond(HttpStatusCode.BadGateway, ApiError("image_fetch_failed", "图片加载失败"))
+                return@get
+            }
+            call.response.headers.append(HttpHeaders.CacheControl, "private, max-age=${ImageProxyCache.CLIENT_CACHE_SECONDS}")
+            call.response.headers.append("X-Content-Type-Options", "nosniff")
+            call.respondBytes(image.bytes, ContentType.parse(image.contentType))
+        }
         get("/reading-progress") {
             if (auth.requireSession(call) == null) return@get
             val sourceId = call.request.queryParameters["sourceId"]
@@ -3595,9 +3679,25 @@ internal fun fetchBookDetails(database: Database, runner: RuleRunner, sourceId: 
     val book = database.bookContext(sourceId, bookUrl)
     val details = runner.details(source.json, bookUrl, book)
     database.persistBookVariables(book)
+    // 标签优先用手机端同源的 source_kind（加入书架/搜索/备份导入时保存的 Android Book.kind）；
+    // 详情规则里的 tags 往往只有分类，缺「穿越/玄幻」等来源 kind 标签。旧数据没有 source_kind
+    // 时保留详情规则生成的 tags。`source_kind` 若只有一个状态词（旧网页导出）也退回详情标签。
+    val storedKind = database.getShelfSourceKind(sourceId, bookUrl)
+    val kindTokens = storedKind
+        ?.split(Regex("[,，\\r\\n]+"))
+        ?.map { it.trim() }
+        ?.filter { it.isNotEmpty() }
+        .orEmpty()
+    val hasRichSourceKind = kindTokens.isNotEmpty() &&
+        !(kindTokens.size == 1 && kindTokens[0] in BOOK_STATUS_TAGS)
+    val tags = if (hasRichSourceKind) {
+        buildBookTagsFromSourceKind(storedKind, details.wordCount)
+    } else {
+        details.tags
+    }
     // 详情页也要吐出变量表：前端「编辑书籍信息」的书籍变量设置栏据此回显当前音色。
     // 取落库后的值（而不是 `book.variables`）：规则里刚写过的变量也要一并可见。
-    return details.copy(variables = database.getBookVariables(sourceId, bookUrl))
+    return details.copy(tags = tags, variables = database.getBookVariables(sourceId, bookUrl))
 }
 
 /**
@@ -3638,10 +3738,109 @@ private fun jsonEvent(message: String): String = Json.encodeToString(message)
 /**
  * 把代理结果写回响应；失败时返回一张可读的 HTML 错误页（因为它会被渲染进内置浏览器 iframe）。
  */
+/**
+ * 内置浏览器 iframe（不透明源）的允许来源：
+ * - `Origin: null`：sandbox iframe 是 opaque origin，正常 fetch/XHR 就是它；
+ * - 同源：宿主页面自身发起的请求。
+ * 其余外部 Origin 一律不回显（预检直接 403），避免任意站点带 credentials 读代理响应。
+ */
+private fun ApplicationCall.allowedProxyOrigin(): String? {
+    val origin = request.headers["Origin"]?.trim().orEmpty()
+    if (origin.isEmpty()) return null
+    if (origin == "null") return origin
+    // TLS 常在反代终止（本机 nginx / cloudflared），但 X-Forwarded-Proto 是**客户端能直接写的头**：
+    // 只有直连对端是本机反代时才采信，否则任意 HTTP 调用者都能把自己的 Origin 说成同源。
+    val remoteAddress = runCatching { request.local.remoteAddress }.getOrNull()
+    val scheme = resolveProxyScheme(remoteAddress, request.headers["X-Forwarded-Proto"], request.origin.scheme)
+    fun defaultPort(schemeName: String?): Int = if (schemeName.equals("https", ignoreCase = true)) 443 else 80
+    val originUri = runCatching { java.net.URI(origin) }.getOrNull() ?: return null
+    if (!originUri.scheme.equals(scheme, ignoreCase = true)) return null
+    // 优先用 Host 头（反代会保留）；测试引擎不设置 Host 时退回 request.origin。
+    val hostHeader = request.headers[HttpHeaders.Host]?.substringBefore(',')?.trim()
+    val expectedHost: String?
+    val expectedPort: Int
+    if (!hostHeader.isNullOrEmpty()) {
+        val hostUri = runCatching { java.net.URI("$scheme://$hostHeader") }.getOrNull() ?: return null
+        expectedHost = hostUri.host
+        expectedPort = if (hostUri.port >= 0) hostUri.port else defaultPort(scheme)
+    } else {
+        expectedHost = request.origin.serverHost
+        expectedPort = request.origin.serverPort.takeIf { it > 0 } ?: defaultPort(scheme)
+    }
+    val originPort = if (originUri.port >= 0) originUri.port else defaultPort(originUri.scheme)
+    return origin.takeIf {
+        originUri.host?.equals(expectedHost, ignoreCase = true) == true && originPort == expectedPort
+    }
+}
+
+/**
+ * 同源判定用的请求协议（scheme）。
+ *
+ * `X-Forwarded-Proto` 只有在直连对端是本机反代（回环地址）时才采信；
+ * 直连 HTTP 的调用者能随意伪造这个头，采信它等于把 CORS 同源检查交给对方决定。
+ */
+internal fun resolveProxyScheme(remoteAddress: String?, forwardedProto: String?, directScheme: String): String {
+    if (forwardedProto == null) return directScheme
+    val proto = forwardedProto.substringBefore(',').trim().lowercase()
+    if (proto != "http" && proto != "https") return directScheme
+    return if (isLoopbackPeer(remoteAddress)) proto else directScheme
+}
+
+/** 直连对端是否本机（回环）。只做字面量判定，不做 DNS 反解。 */
+internal fun isLoopbackPeer(remoteAddress: String?): Boolean {
+    val host = remoteAddress?.trim().orEmpty()
+    if (host.isEmpty()) return false
+    if (host.equals("localhost", ignoreCase = true)) return true
+    val literal = host.removePrefix("[").removeSuffix("]")
+    // 只接受带点/冒号的地址字面量，避免把主机名丢进 InetAddress 触发 DNS 查询。
+    if (!literal.contains('.') && !literal.contains(':')) return false
+    return runCatching { java.net.InetAddress.getByName(literal).isLoopbackAddress }.getOrDefault(false)
+}
+
+/** 只有经过 [allowedProxyOrigin] 校验的 Origin 才回显；没有 Origin 的请求保持通配。 */
+private fun ApplicationCall.applyProxyCors(allowedOrigin: String? = allowedProxyOrigin()) {
+    val origin = request.headers["Origin"]
+    if (origin.isNullOrBlank()) {
+        response.headers.append(HttpHeaders.AccessControlAllowOrigin, "*")
+        return
+    }
+    response.headers.append("Vary", "Origin")
+    if (allowedOrigin != null) {
+        response.headers.append(HttpHeaders.AccessControlAllowOrigin, allowedOrigin)
+        response.headers.append("Access-Control-Allow-Credentials", "true")
+    }
+}
+
+/** 表单体读取上限：未鉴权/已鉴权的 POST 都不能把超大 body 读进内存。 */
+private suspend fun ApplicationCall.readProxyFormBody(): ByteArray? {
+    val body = receiveStream().readNBytes(WebViewProxy.MAX_FORM_BODY_BYTES + 1)
+    return body.takeIf { it.size <= WebViewProxy.MAX_FORM_BODY_BYTES }
+}
+
+/** 内置浏览器 iframe（不透明源）发起的 fetch/XHR 预检；允许带 credentials 的跨源调用。 */
+private suspend fun ApplicationCall.respondProxiedPreflight() {
+    val requestOrigin = request.headers["Origin"]
+    val allowedOrigin = allowedProxyOrigin()
+    if (!requestOrigin.isNullOrBlank() && allowedOrigin == null) {
+        response.headers.append("Vary", "Origin")
+        respond(HttpStatusCode.Forbidden, ApiError("forbidden_origin", "不允许的跨源来源"))
+        return
+    }
+    applyProxyCors(allowedOrigin)
+    response.headers.append(HttpHeaders.AccessControlAllowMethods, "GET, POST, OPTIONS")
+    response.headers.append(
+        HttpHeaders.AccessControlAllowHeaders,
+        "Content-Type, Cache-Control, X-Requested-With, Authorization, X-CSRF-Token",
+    )
+    response.headers.append("Access-Control-Max-Age", "600")
+    respond(HttpStatusCode.OK)
+}
+
 private suspend fun ApplicationCall.respondProxied(block: () -> ProxiedPayload) {
     // iframe 处于 sandbox 不透明源下，页面内 JS 发起的请求需要 CORS 放行；
-    // 这些端点本身由一次性令牌鉴权，不依赖管理会话，因此放开 * 不会泄露权限。
-    response.headers.append(HttpHeaders.AccessControlAllowOrigin, "*")
+    // 这些端点本身由一次性令牌鉴权，不依赖管理会话。只允许 null / 同源 Origin，
+    // 不能原样回显任意外部站点并带 credentials。
+    applyProxyCors()
     try {
         val payload = withContext(Dispatchers.IO) { block() }
         // 透传上游的缓存元数据：此前一个都不转发，浏览器什么都缓存不了，

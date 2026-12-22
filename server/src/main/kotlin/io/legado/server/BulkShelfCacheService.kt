@@ -33,6 +33,8 @@ class BulkShelfCacheService(
         val total: Int,
         val processed: AtomicInteger = AtomicInteger(0),
         @Volatile var current: String? = null,
+        /** 取消标记：配合取消后立刻清除下层队列，堵住「刚入队就被取消」的竞态。 */
+        @Volatile var cancelled: Boolean = false,
     )
 
     private val jobs = ConcurrentHashMap<String, Job>()
@@ -118,19 +120,22 @@ class BulkShelfCacheService(
 
     fun cancel(rawAction: String): BulkShelfCacheResponse {
         val action = rawAction.trim().lowercase()
+        val state = states[action]
         val job = jobs[action]
-        if (job == null || job.isCompleted) {
-            return BulkShelfCacheResponse(action, states[action]?.total ?: 0, 0, "idle")
+        val total = state?.total ?: 0
+        // 先打标记再取消：run() 在入队后立刻能看到，避免取消与入队竞态时又起一个新任务。
+        state?.cancelled = true
+        val wasRunning = job != null && !job.isCompleted
+        job?.cancel()
+        // 只取消当前书不够：启动续做队列 / 同类型其他任务也要一起停，否则后台还会一本本继续缓。
+        val downstream = when (action) {
+            "novel" -> bookCache.cancelAll() > 0
+            "comic" -> (mangaPrefetch?.cancelAll() ?: 0) > 0
+            "audio" -> (audioPrefetch?.cancelAll() ?: 0) > 0
+            else -> false
         }
-        val current = currentItems[action]
-        val total = states[action]?.total ?: 0
-        job.cancel()
-        if (current != null) {
-            when (action) {
-                "novel" -> bookCache.cancel(current.sourceId, current.bookUrl)
-                "comic" -> mangaPrefetch?.cancel(current.sourceId, current.bookUrl)
-                "audio" -> audioPrefetch?.cancel(current.sourceId, current.bookUrl)
-            }
+        if (!wasRunning && !downstream) {
+            return BulkShelfCacheResponse(action, total, 0, "idle")
         }
         return BulkShelfCacheResponse(action, total, 0, "cancelled")
     }
@@ -138,6 +143,7 @@ class BulkShelfCacheService(
     private suspend fun run(action: String, targets: List<BookshelfItem>, state: State) {
         var done = 0
         for (item in targets) {
+            if (state.cancelled) return
             state.current = item.name
             currentItems[action] = item
             try {
@@ -149,16 +155,28 @@ class BulkShelfCacheService(
                             item.sourceId, item.bookUrl, item.tocUrl,
                             chapterConcurrency = CHAPTER_CONCURRENCY,
                         ))
+                        if (state.cancelled) {
+                            bookCache.cancel(item.sourceId, item.bookUrl)
+                            return
+                        }
                         bookCache.waitUntilIdle(item.sourceId, item.bookUrl)
                     }
                     "comic" -> {
                         val service = mangaPrefetch ?: return
                         service.enqueue(item.sourceId, item.bookUrl, 0, Int.MAX_VALUE, true, CHAPTER_CONCURRENCY)
+                        if (state.cancelled) {
+                            service.cancel(item.sourceId, item.bookUrl)
+                            return
+                        }
                         service.waitUntilIdle(item.sourceId, item.bookUrl)
                     }
                     "audio" -> {
                         val service = audioPrefetch ?: return
                         service.enqueue(item.sourceId, item.bookUrl, 0, Int.MAX_VALUE, true, CHAPTER_CONCURRENCY)
+                        if (state.cancelled) {
+                            service.cancel(item.sourceId, item.bookUrl)
+                            return
+                        }
                         service.waitUntilIdle(item.sourceId, item.bookUrl)
                     }
                 }
@@ -178,8 +196,9 @@ class BulkShelfCacheService(
     private suspend fun fetchIntro(item: BookshelfItem) {
         val details = withTimeoutOrNull(20_000) {
             fetchBookDetails(database, runner, item.sourceId, item.bookUrl)
-        }
-        val intro = details?.intro?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        } ?: return
+        runCatching { database.saveShelfSourceTags(item.sourceId, item.bookUrl, details.tags) }
+        val intro = details.intro?.trim()?.takeIf { it.isNotEmpty() } ?: return
         runCatching { database.saveShelfDetails(item.sourceId, item.bookUrl, intro) }
     }
 

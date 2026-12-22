@@ -1,23 +1,18 @@
-import React, { useState } from 'react'
-import { api } from './api'
-import { sanitizeImageUrl } from './sourceImport'
+import React, { useEffect, useState } from 'react'
+import { coverCandidates } from './imageUrls'
 
 /**
  * 封面地址的**候选链**（按优先级）。
  *
  * 1. `coverKey` ⇒ 本服务的本地副本 `/api/covers/<key>`（无外部依赖、离线可用）；
- * 2. `coverUrl` ⇒ 原始外链（备份导入后补抓失败时唯一可显示的来源）。
+ * 2. `coverUrl` ⇒ 同源图片代理 `/api/image-proxy?url=...`（解决混合内容/防盗链/网络不可达）；
+ * 3. 原始 HTTPS 外链（服务端代理失败时的兜底）。
  *
  * 为什么必须留外链这一档：备份包**只带 `coverUrl`、不带图片本体**。补抓成功才有本地副本；
  * 失败（图床签名过期/防盗链/超时）时若只认 `coverKey`，整架书都会退化成无法显示。
  */
 export function coverSources(item: { coverKey?: string | null; coverUrl?: string | null }): string[] {
-  const sources: string[] = []
-  if (item.coverKey) sources.push(api.cover(item.coverKey))
-  const external = sanitizeImageUrl(item.coverUrl)
-  // 同一个地址只试一次（编辑弹窗曾把 `/api/covers/<自己的 key>` 误存回 coverUrl，会重复请求）
-  if (external && !sources.includes(external)) sources.push(external)
-  return sources
+  return coverCandidates(item)
 }
 
 /**
@@ -35,6 +30,7 @@ export function BookCover({
   className,
   fallbackClassName,
   referrerPolicy = 'no-referrer',
+  fallbackText,
 }: {
   coverKey?: string | null
   coverUrl?: string | null
@@ -44,11 +40,17 @@ export function BookCover({
   /** 全部候选都失败时那个文字占位的 class */
   fallbackClassName?: string
   referrerPolicy?: 'no-referrer' | 'origin'
+  /** 占位文字，默认取书名首字；探索页等需要更长的占位时传入。 */
+  fallbackText?: string
 }) {
   const sources = coverSources({ coverKey, coverUrl })
   const [index, setIndex] = useState(0)
+  const sourceKey = `${coverKey ?? ''}\u0000${coverUrl ?? ''}`
+  useEffect(() => {
+    setIndex(0)
+  }, [sourceKey])
   if (index >= sources.length) {
-    return <span className={fallbackClassName}>{name.slice(0, 1)}</span>
+    return <span className={fallbackClassName}>{fallbackText ?? name.slice(0, 1)}</span>
   }
   return (
     <img

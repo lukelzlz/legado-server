@@ -149,6 +149,8 @@ internal object DatabaseSchema {
                 -- 表达式索引：查询侧已统一写成 lower(title) / lower(name)，索引必须跟上才用得上。
                 -- SQLite 与 PostgreSQL 都支持表达式索引（由现有生成器原样下发）。
                 create index if not exists book_chapter_index_title_idx on book_chapter_index(lower(title));
+                -- 书架卡片按「当前阅读章节索引」回查真实章名（不再用「第 N 章」占位）。
+                create index if not exists book_chapter_index_pos_idx on book_chapter_index(source_id, book_url, chapter_index);
                 create index if not exists book_shelf_name_ci_idx on book_shelf(lower(name));
                 create index if not exists book_shelf_author_ci_idx on book_shelf(lower(coalesce(author, '')));
                 create table if not exists source_login_state (

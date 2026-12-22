@@ -17,16 +17,19 @@ import { BookCover, coverSources } from '../src/BookCover'
 
 const source = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8')
 
-test('coverSources - 本地副本优先，外链作为第二候选', () => {
+const proxy = (url: string) => `/api/image-proxy?url=${encodeURIComponent(url)}`
+
+test('coverSources - 本地副本优先，外链走服务端代理并保留 https 直连兜底', () => {
   assert.deepEqual(
     coverSources({ coverKey: 'a'.repeat(64), coverUrl: 'https://img.example.com/c.jpg' }),
-    ['/api/covers/' + 'a'.repeat(64), 'https://img.example.com/c.jpg'],
-    '必须既能用本地副本，也能在外链上兜底',
+    ['/api/covers/' + 'a'.repeat(64), proxy('https://img.example.com/c.jpg'), 'https://img.example.com/c.jpg'],
+    '必须既能用本地副本，也能在代理/外链上兜底',
   )
 })
 
-test('coverSources - 只有外链时直接用外链，没有任何来源时返回空', () => {
-  assert.deepEqual(coverSources({ coverUrl: 'https://img.example.com/c.jpg' }), ['https://img.example.com/c.jpg'])
+test('coverSources - 只有外链时先用代理，HTTP 外链不再直连，没有任何来源时返回空', () => {
+  assert.deepEqual(coverSources({ coverUrl: 'https://img.example.com/c.jpg' }), [proxy('https://img.example.com/c.jpg'), 'https://img.example.com/c.jpg'])
+  assert.deepEqual(coverSources({ coverUrl: 'http://img.example.com/c.jpg' }), [proxy('http://img.example.com/c.jpg')])
   assert.deepEqual(coverSources({}), [])
   assert.deepEqual(coverSources({ coverUrl: '   ' }), [])
 })

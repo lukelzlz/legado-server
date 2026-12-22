@@ -279,6 +279,20 @@ class WebViewProxyTest {
     }
 
     @Test
+    fun `bootstrap exposes source cookies to the page js`() {
+        // 大灰狼用户后台会先读 document.cookie 里的 qttoken，读不到就跳 /login。
+        // iframe 是不透明源，document.cookie 被引导脚本接管；必须把服务端 Cookie jar 的当前值注入，
+        // 否则页面永远拿到空 cookie、立刻跳转到代理根路径 /login（404 空白）。
+        val out = WebViewProxy.rewriteHtml(
+            "<html><body>hi</body></html>", base, "src-1", "tok",
+            "qttoken=abc123; deviceId=legado-headless-client-001",
+        )
+        assertTrue("document.cookie 必须带当前书源 Cookie", out.contains("var _ck=\"qttoken=abc123; deviceId=legado-headless-client-001\";"))
+        assertTrue("沙箱 iframe 必须提供内存版 localStorage", out.contains("Object.defineProperty(window,'localStorage'"))
+        assertTrue("沙箱 iframe 必须提供内存版 sessionStorage", out.contains("Object.defineProperty(window,'sessionStorage'"))
+    }
+
+    @Test
     fun `normalizeSettingsResult mirrors the source script fallbacks`() {
         val raw = Json.parseToJsonElement(
             """{"tab":"听书","sources":"书旗","server":"https://v5.langge.uk",

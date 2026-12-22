@@ -136,6 +136,10 @@ fun Application.legadoApplication(
         // 封面缓存带库：文件名是 `书名 (书哈希).扩展名`，`file_path` 就是索引里那一列
         // （拿不到库时只能按 key 命名/定位，那是上传接口等"还不知道属于哪本书"的场景）。
         val coverCache = CoverCache(config.coverCacheDirectory, database = database)
+        // 通用外链图片代理（搜索封面 / RSS 图标）：缓存根与 covers 平级，避免与书籍封面索引混用。
+        val imageProxyCache = ImageProxyCache(config.coverCacheDirectory.resolveSibling("image_proxy")) { message ->
+            log.info(message)
+        }
         // 封面**常驻自愈**：后期封面文件丢了（磁盘清理/误删/换卷）自动补回来。
         // 与 `AudioCacheGc` / `ImageCacheGc` 同风格的低优先级后台 worker：
         // **延迟启动、分批投放、全局限流、绝不阻塞启动与任何用户请求**（见 AGENTS.md `[启动/缓存]`）。
@@ -275,6 +279,7 @@ fun Application.legadoApplication(
             coverSelfHeal.takeIf { config.coverSelfHealEnabled },
             autoCacheScheduler,
             bulkShelfCache,
+            imageProxyCache = imageProxyCache,
         )
         webDavRoutes(auth, webDavStorage, database, coverCache, runner)
         staticWeb()

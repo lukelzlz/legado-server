@@ -348,12 +348,15 @@ class AudioPrefetchService(
         while (jobs[key]?.isActive == true) delay(150)
     }
 
-    fun cancelAll() {
+    /** 取消全部预取任务；返回是否确实有任务在跑/排队（供批量取消判断）。 */
+    fun cancelAll(): Int {
+        val hadWork = active.isNotEmpty() || requests.isNotEmpty() || jobs.values.any { it.isActive }
         requests.clear()
         active.clear()
         jobs.values.forEach { it.cancel() }
         jobs.clear()
         progress.clear()
+        return if (hadWork) 1 else 0
     }
 
     fun status(): List<AudioPrefetchStatus> {

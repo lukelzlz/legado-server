@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import '../src/i18n'
 import { onlineImportRoute } from '../src/onlineImport'
 import { rssIconSrc, SubscriptionPage, SUBSCRIPTION_KINDS } from '../src/SubscriptionPage'
+import { rssIconCandidates } from '../src/imageUrls'
 import { rssBrowserId } from '../src/api'
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -31,9 +32,18 @@ test('订阅源 - 内置浏览器会话 id 带 rss:: 前缀，且与服务端常
 })
 
 test('订阅源 - 图标只放行 http(s) 与位图 data URI', () => {
+  const proxy = (url: string) => `/api/image-proxy?url=${encodeURIComponent(url)}`
   assert.equal(rssIconSrc('data:image/png;base64,iVBORw0KGgo='), 'data:image/png;base64,iVBORw0KGgo=')
-  assert.equal(rssIconSrc('http://a.example.com/i.jpg'), 'http://a.example.com/i.jpg')
+  // 外站图标改为同源代理，避免 HTTPS 页面的混合内容拦截
+  assert.equal(rssIconSrc('http://a.example.com/i.jpg'), proxy('http://a.example.com/i.jpg'))
+  assert.deepEqual(rssIconCandidates('https://a.example.com/i.jpg'), [
+    proxy('https://a.example.com/i.jpg'),
+    'https://a.example.com/i.jpg',
+  ])
+  assert.deepEqual(rssIconCandidates('http://a.example.com/i.jpg'), [proxy('http://a.example.com/i.jpg')])
+  assert.deepEqual(rssIconCandidates('data:image/png;base64,iVBORw0KGgo='), ['data:image/png;base64,iVBORw0KGgo='])
   assert.equal(rssIconSrc('data:image/svg+xml;base64,PHN2Zz4='), null, 'SVG 可内嵌脚本，不放行')
+  assert.deepEqual(rssIconCandidates('data:image/svg+xml;base64,PHN2Zz4='), [])
   assert.equal(rssIconSrc('data:text/html;base64,PGI+'), null)
   assert.equal(rssIconSrc('javascript:alert(1)'), null)
   assert.equal(rssIconSrc(''), null)

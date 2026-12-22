@@ -345,4 +345,77 @@ class RuleRunnerTest {
         val chapters = runner.chapters(source, "https://source.example/toc")
         assertEquals(0, chapters.size)
     }
+
+    @Test
+    fun `book details expose source kind tags and formatted word count`() {
+        val source = """{
+            "bookSourceUrl":"https://source.example",
+            "ruleBookInfo":{"name":"$.name","kind":"$.kind","wordCount":"$.wordCount","tocUrl":"$.toc"}
+        }"""
+        val runner = RuleRunner { url ->
+            when (url) {
+                "https://source.example/book/1" -> """{"name":"测试书","kind":"都市,脑洞","wordCount":"123456","toc":"https://source.example/toc/1"}"""
+                "https://source.example/book/2" -> """{"name":"短书","kind":"玄幻\n连载中","wordCount":"8600","toc":"https://source.example/toc/2"}"""
+                else -> error("unexpected URL: $url")
+            }
+        }
+
+        val long = runner.details(source, "https://source.example/book/1")
+        assertEquals("都市,脑洞", long.kind)
+        assertEquals("12.3万字", long.wordCount)
+
+        val short = runner.details(source, "https://source.example/book/2")
+        assertEquals("玄幻\n连载中", short.kind)
+        assertEquals("8600字", short.wordCount)
+    }
+
+    @Test
+    fun `book details fall back to the root tags field when ruleBookInfo has no kind`() {
+        val source = """{
+            "bookSourceUrl":"https://source.example",
+            "ruleBookInfo":{"init":"$.data","name":"$.name","wordCount":"$.word_number"}
+        }"""
+        val runner = RuleRunner { url ->
+            when (url) {
+                "https://source.example/book/tags" ->
+                    """{"data":{"name":"聚合书","word_number":"132万","status":"连载中","score":"7.9","tags":"动漫衍生,穿越","category":"动漫衍生","source":"番茄","last_chapter_update_time":"2026-12-22 11:24:06"}}"""
+                else -> error("unexpected URL: $url")
+            }
+        }
+
+        val details = runner.details(source, "https://source.example/book/tags")
+        assertEquals("动漫衍生,穿越", details.kind)
+        assertEquals("132万", details.wordCount)
+        assertEquals(
+            listOf("132万", "连载中", "7.9分", "动漫衍生", "穿越", "番茄", "2026-12-22 11:24:06"),
+            details.tags,
+        )
+    }
+
+    @Test
+    fun `search result exposes the source kind string`() {
+        val source = """{
+            "bookSourceUrl":"https://source.example",
+            "searchUrl":"https://source.example/search?q={{key}}",
+            "ruleSearch":{
+                "bookList":"$.data",
+                "name":"$.name",
+                "bookUrl":"$.url",
+                "kind":"{{$.status}},{{$.score}},{{$.tags}},{{$.last_chapter_update_time}}"
+            }
+        }"""
+        val runner = RuleRunner { url ->
+            if (url.contains("/search")) {
+                """{"data":[{"name":"测试书","url":"https://source.example/book/1","status":"连载中","score":"7.9分","tags":"动漫衍生,穿越","last_chapter_update_time":"2026-03-13 12:17:02"}]}"""
+            } else error("unexpected URL: $url")
+        }
+
+        val results = runner.search(source, "关键词")
+        assertEquals(1, results.size)
+        assertEquals("连载中,7.9分,动漫衍生,穿越,2026-03-13 12:17:02", results.single().kind)
+        assertEquals(
+            listOf("140万", "连载中", "7.9分", "动漫衍生", "穿越", "2026-03-13 12:17:02"),
+            buildBookTagsFromSourceKind(results.single().kind, "140万"),
+        )
+    }
 }

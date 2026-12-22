@@ -413,6 +413,38 @@ class DatabaseTest {
     }
 
     @Test
+    fun `updateBookshelfInfo updates book kind and intro`() {
+        val path = temporaryDatabase()
+        try {
+            val database = Database(path)
+            database.initialize("password-for-test")
+            database.saveBookshelf(BookshelfWriteRequest("src-1", "https://b1", "旧书名", "旧作者", "https://b1/toc"), null)
+
+            val updated = database.updateBookshelfInfo(
+                BookshelfInfoUpdateRequest(
+                    sourceId = "src-1",
+                    bookUrl = "https://b1",
+                    name = "旧书名",
+                    bookKind = "comic",
+                    intro = "新的简介",
+                ),
+                null,
+            )
+
+            assertNotNull(updated)
+            assertEquals("comic", updated!!.bookKind)
+            assertEquals("新的简介", updated.intro)
+            val shelfItem = database.listBookshelf().single()
+            assertEquals("comic", shelfItem.bookKind)
+            assertEquals("新的简介", shelfItem.intro)
+
+            database.close()
+        } finally {
+            Files.deleteIfExists(java.nio.file.Path.of(path))
+        }
+    }
+
+    @Test
     fun `updateBookshelfInfo updates name author and cover`() {
         val path = temporaryDatabase()
         try {
@@ -636,6 +668,127 @@ class DatabaseTest {
             assertEquals(1, deleted)
             assertEquals(2, database.listBookshelf().size)
 
+            database.close()
+        } finally {
+            Files.deleteIfExists(java.nio.file.Path.of(path))
+        }
+    }
+
+    @Test
+    fun `shelf exposes the actual title of the current reading chapter`() {
+        val path = temporaryDatabase()
+        try {
+            val database = Database(path)
+            database.initialize("password-for-test")
+            database.saveBookshelf(BookshelfWriteRequest("s", "https://b", "书", "作", "https://b/toc"), null)
+            database.saveTocCache(
+                "s", "https://b/toc",
+                listOf(
+                    Chapter(0, "第1章 开始", "https://b/c1"),
+                    Chapter(1, "第2章 继续", "https://b/c2"),
+                ),
+            )
+            database.saveProgress(ReadingProgress("s", "https://b", "https://b/c2", 1, 0.5))
+
+            assertEquals("第2章 继续", database.listBookshelf().single().chapterTitle)
+            assertEquals("第2章 继续", database.getShelfBookByUrl("https://b")!!.chapterTitle)
+            database.close()
+        } finally {
+            Files.deleteIfExists(java.nio.file.Path.of(path))
+        }
+    }
+
+    @Test
+    fun `shelf persists and returns source tags`() {
+        val path = temporaryDatabase()
+        try {
+            val database = Database(path)
+            database.initialize("password-for-test")
+            database.saveBookshelf(BookshelfWriteRequest("s", "https://b", "书", "作", "https://b/toc"), null)
+            val tags = listOf("132万", "连载中", "7.9分", "动漫衍生", "穿越")
+            assertTrue(database.saveShelfSourceTags("s", "https://b", tags))
+
+            assertEquals(tags, database.listBookshelf().single().sourceTags)
+            assertEquals(tags, database.getShelfBookByUrl("https://b")!!.sourceTags)
+            database.close()
+        } finally {
+            Files.deleteIfExists(java.nio.file.Path.of(path))
+        }
+    }
+
+    @Test
+    fun `cache count only includes chapters in current TOC and repairs stale rows on startup`() {
+        val path = temporaryDatabase()
+        try {
+            val database = Database(path)
+            database.initialize("password-for-test")
+            database.saveBookshelf(BookshelfWriteRequest("s", "https://b", "书", "作", "https://b/toc"), null)
+            database.saveTocCache(
+                "s", "https://b/toc",
+                listOf(
+                    Chapter(0, "第1章", "https://b/c1"),
+                    Chapter(1, "第2章", "https://b/c2"),
+                ),
+            )
+            database.cacheBookContent("s", "https://b", "https://b/c1", ChapterContent("第1章", "正文1"))
+            database.cacheBookContent("s", "https://b", "https://b/c2", ChapterContent("第2章", "正文2"))
+            // 旧目录残留：不在当前目录索引里的章节必须不计入 cached_chapters。
+            database.cacheBookContent("s", "https://b", "https://b/old", ChapterContent("旧章", "旧正文"))
+            database.beginBookCache("s", "https://b", 2)
+            assertEquals(2, database.listBookshelf().single().cachedChapters)
+            database.finishBookCache("s", "https://b")
+            assertEquals(2, database.listBookshelf().single().cachedChapters)
+            database.close()
+
+            // 人工制造历史错误计数与状态，再重新 initialize 模拟线上重启修复。
+            DriverManager.getConnection("jdbc:sqlite:$path").use { conn ->
+                conn.createStatement().use { stmt ->
+                    stmt.executeUpdate("update book_cache_status set cached_chapters=3, state='ready' where source_id='s' and book_url='https://b'")
+                }
+            }
+            val reopened = Database(path)
+            reopened.initialize("password-for-test")
+            val item = reopened.listBookshelf().single()
+            assertEquals(2, item.totalChapters)
+            assertEquals(2, item.cachedChapters)
+            assertNull(reopened.cachedContent("s", "https://b", "https://b/old"))
+            reopened.close()
+        } finally {
+            Files.deleteIfExists(java.nio.file.Path.of(path))
+        }
+    }
+
+    @Test
+    fun `saving a changed TOC recalculates cached chapter count`() {
+        val path = temporaryDatabase()
+        try {
+            val database = Database(path)
+            database.initialize("password-for-test")
+            database.saveBookshelf(BookshelfWriteRequest("s", "https://b", "书", "作", "https://b/toc"), null)
+            database.saveTocCache(
+                "s", "https://b/toc",
+                listOf(
+                    Chapter(0, "第1章", "https://b/c1"),
+                    Chapter(1, "第2章", "https://b/c2"),
+                ),
+            )
+            database.cacheBookContent("s", "https://b", "https://b/c1", ChapterContent("第1章", "正文1"))
+            database.cacheBookContent("s", "https://b", "https://b/c2", ChapterContent("第2章", "正文2"))
+            database.beginBookCache("s", "https://b", 2)
+            database.finishBookCache("s", "https://b")
+            assertEquals("ready", database.listBookshelf().single().cacheState)
+
+            // 目录更新：c1 已不在新目录中，只剩 c2 命中；不能继续显示 2 或超过 2。
+            database.saveTocCache(
+                "s", "https://b/toc",
+                listOf(
+                    Chapter(0, "第2章", "https://b/c2"),
+                    Chapter(1, "第3章", "https://b/c3"),
+                ),
+            )
+            val item = database.listBookshelf().single()
+            assertEquals(1, item.cachedChapters)
+            assertEquals("failed", item.cacheState)
             database.close()
         } finally {
             Files.deleteIfExists(java.nio.file.Path.of(path))

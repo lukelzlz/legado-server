@@ -173,6 +173,15 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
                 }
             }
             .onFailure { error -> println("[db] 孤儿缓存清理失败（忽略）：${error.message}") }
+        // 正文缓存里可能残留旧目录的章节 URL（源/目录更新后旧行不再可达）：
+        // 启动时清理过期章节并重算 cached_chapters，修复「缓存数 > 章节数」。
+        runCatching { repairStaleChapterCaches(db) }
+            .onSuccess { (pruned, recounted) ->
+                if (pruned > 0 || recounted > 0) {
+                    println("[db] 正文缓存校验：清理过期章节 $pruned 行 / 重算缓存计数 $recounted 本")
+                }
+            }
+            .onFailure { error -> println("[db] 正文缓存校验失败（忽略）：${error.message}") }
         val userExists = db.prepareStatement("select 1 from app_user where id = 1").use { it.executeQuery().next() }
         if (!userExists) {
             require(!initialPassword.isNullOrBlank()) { "首次启动必须提供 ADMIN_PASSWORD" }
@@ -1751,8 +1760,16 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             }
         }
     }
-    fun listBookshelf(): List<BookshelfItem> = connect { db -> db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert,p.chapter_pos from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url order by s.last_read_at desc""").use { query -> query.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.toShelf()) } } } }
-    fun getShelfBookByUrl(bookUrl: String): BookshelfItem? = connect { db -> db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert,p.chapter_pos from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url where s.book_url=?""").use { it.setString(1, bookUrl); it.executeQuery().use { rs -> if (rs.next()) rs.toShelf() else null } } }
+    fun listBookshelf(): List<BookshelfItem> = connect { db -> db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert,p.chapter_pos,
+ coalesce(
+   (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_url=p.chapter_url limit 1),
+   (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_index=p.chapter_index limit 1)
+ ) as chapter_title,s.source_tags from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url order by s.last_read_at desc""").use { query -> query.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.toShelf()) } } } }
+    fun getShelfBookByUrl(bookUrl: String): BookshelfItem? = connect { db -> db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert,p.chapter_pos,
+ coalesce(
+   (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_url=p.chapter_url limit 1),
+   (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_index=p.chapter_index limit 1)
+ ) as chapter_title,s.source_tags from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url where s.book_url=?""").use { it.setString(1, bookUrl); it.executeQuery().use { rs -> if (rs.next()) rs.toShelf() else null } } }
     fun setBookshelfFlags(sourceId: String, bookUrl: String, allowUpdate: Boolean?, deleteAlert: Boolean?): BookshelfItem? = write { db ->
         val sets = mutableListOf<String>()
         val values = mutableListOf<Any>()
@@ -1821,6 +1838,19 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
     }
 
     /**
+     * 缓存详情页标签到 `book_shelf.source_tags`（JSON 数组）。
+     * 只更新已在书架里的书；详情页刷新、每日刷新、缓存所有简介都会调用。
+     */
+    fun saveShelfSourceTags(sourceId: String, bookUrl: String, tags: List<String>): Boolean = write { db ->
+        db.prepareStatement("update book_shelf set source_tags=? where source_id=? and book_url=?").use { stmt ->
+            stmt.setString(1, Json.encodeToString(tags))
+            stmt.setString(2, sourceId)
+            stmt.setString(3, bookUrl)
+            stmt.executeUpdate() > 0
+        }
+    }
+
+    /**
      * 按**码点**截断：`String.take(n)` 按 UTF-16 Char 截，碰上 emoji 等代理对边界会留下半个字符。
      */
     private fun truncateByCodePoints(value: String, maxCodePoints: Int): String {
@@ -1838,9 +1868,11 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             var oldGroup: String? = null
             var oldAlts: String? = null
             var oldCoverUrl: String? = null
+            var oldDetails: String? = null
+            var oldBookKind: String? = null
             // 必须把 cover_url 一起查出来 —— 「表里有」不等于「读得到」，
             // 缺了它就无从判断「字段缺省时该保留什么」（同类教训见备份导入封面那条）。
-            db.prepareStatement("select cover_key, cover_url, group_name, alternate_sources from book_shelf where source_id=? and book_url=?").use {
+            db.prepareStatement("select cover_key, cover_url, group_name, alternate_sources, details, book_kind from book_shelf where source_id=? and book_url=?").use {
                 it.setString(1, request.sourceId); it.setString(2, request.bookUrl)
                 it.executeQuery().use { rs ->
                     if (rs.next()) {
@@ -1849,6 +1881,8 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
                         oldCoverUrl = rs.getString(2)
                         oldGroup = rs.getString(3)
                         oldAlts = rs.getString(4)
+                        oldDetails = rs.getString(5)
+                        oldBookKind = rs.getString(6)
                     }
                 }
             }
@@ -1884,15 +1918,17 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
                 else -> request.coverUrl.takeIf { url -> !isSelfCoverReference(url, newCoverKey) } ?: fallbackCoverUrl
             }
 
-            db.prepareStatement("update book_shelf set name=?, author=?, cover_url=?, cover_key=?, group_name=?, alternate_sources=? where source_id=? and book_url=?").use {
+            db.prepareStatement("update book_shelf set name=?, author=?, cover_url=?, cover_key=?, group_name=?, alternate_sources=?, book_kind=?, details=? where source_id=? and book_url=?").use {
                 it.setString(1, sanitizeBookName(request.name).ifBlank { request.name.trim() })
                 it.setString(2, request.author)
                 it.setString(3, newCoverUrl)
                 it.setString(4, newCoverKey)
                 it.setString(5, newGroup)
                 it.setString(6, newAlts)
-                it.setString(7, request.sourceId)
-                it.setString(8, request.bookUrl)
+                it.setString(7, request.bookKind?.trim()?.lowercase()?.takeIf { kind -> kind == "novel" || kind == "comic" || kind == "audio" || kind == "local" } ?: oldBookKind)
+                it.setString(8, request.intro?.let { text -> truncateByCodePoints(text.trim(), 8000) } ?: oldDetails)
+                it.setString(9, request.sourceId)
+                it.setString(10, request.bookUrl)
                 it.executeUpdate()
             }
 
@@ -2427,7 +2463,11 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
         // `tocUrl` 可能是 `/toc` 变体 ⇒ 用书架行反查真正的 `book_url` 再落索引；
         // 反查不到（书不在书架）就**跳过**：目录搜索本来就只针对书架里的书。
         val shelfBookUrl = resolveShelfBookUrl(db, sourceId, tocUrl)
-        if (shelfBookUrl != null) replaceChapterIndex(db, sourceId, shelfBookUrl, chapters)
+        if (shelfBookUrl != null) {
+            replaceChapterIndex(db, sourceId, shelfBookUrl, chapters)
+            // 目录变化后旧章节 URL 的正文不再命中 ⇒ 立刻重算缓存数（不把旧章节算进 total 之外）。
+            refreshBookCacheCounts(db, sourceId, shelfBookUrl)
+        }
     }
 
     /**
@@ -3090,6 +3130,129 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             }
         }
     }
+
+    /**
+     * 当前目录真正可命中的正文缓存数（`book_content_cache` 里只统计当前 `book_chapter_index`
+     * 仍然存在的章节 URL）。
+     *
+     * 旧实现直接 `count(*) from book_content_cache`：目录更新后旧章节 URL 的行仍留在表里，
+     * 书从 601 章变 570 章时计数会显示 601（用户反馈「缓存的比章节还多」）。
+     * 没有章节索引的极老数据才退回原始行数，避免误报 0。
+     */
+    private fun currentCachedChapterCount(db: Connection, sourceId: String, bookUrl: String): Int {
+        val indexCount = db.prepareStatement("select count(*) from book_chapter_index where source_id=? and book_url=?").use { query ->
+            query.setString(1, sourceId); query.setString(2, bookUrl)
+            query.executeQuery().use { rs -> rs.next(); rs.getInt(1) }
+        }
+        if (indexCount <= 0) {
+            return db.prepareStatement("select count(*) from book_content_cache where source_id=? and book_url=?").use { query ->
+                query.setString(1, sourceId); query.setString(2, bookUrl)
+                query.executeQuery().use { rs -> rs.next(); rs.getInt(1) }
+            }
+        }
+        return db.prepareStatement("""
+            select count(*) from book_content_cache cc
+            where cc.source_id=? and cc.book_url=?
+              and exists (
+                select 1 from book_chapter_index ci
+                where ci.source_id=cc.source_id and ci.book_url=cc.book_url and ci.chapter_url=cc.chapter_url
+              )
+        """.trimIndent()).use { query ->
+            query.setString(1, sourceId); query.setString(2, bookUrl)
+            query.executeQuery().use { rs -> rs.next(); rs.getInt(1) }
+        }
+    }
+
+    /**
+     * 目录缓存保存后（章节索引已更新）重算该书的 cached_chapters，并修正 ready/failed 状态。
+     * 避免过期章节继续把计数撑到超过 total_chapters。
+     */
+    private fun refreshBookCacheCounts(db: Connection, sourceId: String, bookUrl: String) {
+        val cached = currentCachedChapterCount(db, sourceId, bookUrl)
+        db.prepareStatement("update book_cache_status set cached_chapters=?, updated_at=? where source_id=? and book_url=?").use { stmt ->
+            stmt.setInt(1, cached)
+            stmt.setLong(2, System.currentTimeMillis())
+            stmt.setString(3, sourceId)
+            stmt.setString(4, bookUrl)
+            stmt.executeUpdate()
+        }
+        normalizeBookCacheStates(db, sourceId, bookUrl)
+    }
+
+    /**
+     * 清理不再属于当前目录的正文行，并重算所有书的缓存计数 / 状态。
+     * 启动时执行一次（幂等），修复历史遗留的「cached_chapters 包含旧章节」。
+     * 本地书跳过：本地正文是用户上传文件解析后唯一副本，绝不能因索引异常被误删。
+     */
+    private fun repairStaleChapterCaches(db: Connection): Pair<Int, Int> {
+        val pruned = db.createStatement().use { stmt ->
+            stmt.executeUpdate("""
+                delete from book_content_cache
+                where source_id <> 'loc_book'
+                  and book_url not like 'local://%'
+                  and exists (
+                    select 1 from book_chapter_index ci
+                    where ci.source_id=book_content_cache.source_id and ci.book_url=book_content_cache.book_url
+                  )
+                  and not exists (
+                    select 1 from book_chapter_index ci
+                    where ci.source_id=book_content_cache.source_id and ci.book_url=book_content_cache.book_url
+                      and ci.chapter_url=book_content_cache.chapter_url
+                  )
+            """.trimIndent())
+        }
+        val now = System.currentTimeMillis()
+        val recounted = db.prepareStatement("""
+            update book_cache_status
+            set cached_chapters = (
+                select count(*) from book_content_cache cc
+                where cc.source_id=book_cache_status.source_id and cc.book_url=book_cache_status.book_url
+            ), updated_at=?
+            where source_id <> 'loc_book' and book_url not like 'local://%'
+              and exists (
+                select 1 from book_chapter_index ci
+                where ci.source_id=book_cache_status.source_id and ci.book_url=book_cache_status.book_url
+              )
+              and cached_chapters <> (
+                select count(*) from book_content_cache cc
+                where cc.source_id=book_cache_status.source_id and cc.book_url=book_cache_status.book_url
+              )
+        """.trimIndent()).use { stmt ->
+            stmt.setLong(1, now)
+            stmt.executeUpdate()
+        }
+        // 计数修正后再校正 ready/failed 状态（只动非缓存中的书）。
+        normalizeBookCacheStates(db)
+        return pruned to recounted
+    }
+
+    /**
+     * 非本地书：ready 但计数 < 总数 → failed；failed 但计数已追平总数 → ready。
+     * `sourceId/bookUrl` 非空时只处理一本书。
+     */
+    private fun normalizeBookCacheStates(db: Connection, sourceId: String? = null, bookUrl: String? = null): Int {
+        val scope = if (sourceId != null && bookUrl != null) " and source_id=? and book_url=?" else ""
+        val now = System.currentTimeMillis()
+        val failed = db.prepareStatement("""
+            update book_cache_status set state='failed', last_error='部分章节尚未缓存', updated_at=?
+            where state='ready' and total_chapters>0 and cached_chapters<total_chapters
+              and source_id <> 'loc_book' and book_url not like 'local://%' $scope
+        """.trimIndent()).use { stmt ->
+            stmt.setLong(1, now)
+            if (scope.isNotEmpty()) { stmt.setString(2, sourceId); stmt.setString(3, bookUrl) }
+            stmt.executeUpdate()
+        }
+        val ready = db.prepareStatement("""
+            update book_cache_status set state='ready', last_error=null, updated_at=?
+            where state='failed' and total_chapters>0 and cached_chapters>=total_chapters
+              and source_id <> 'loc_book' and book_url not like 'local://%' $scope
+        """.trimIndent()).use { stmt ->
+            stmt.setLong(1, now)
+            if (scope.isNotEmpty()) { stmt.setString(2, sourceId); stmt.setString(3, bookUrl) }
+            stmt.executeUpdate()
+        }
+        return failed + ready
+    }
     /**
      * 删除一本书的正文缓存（仅"服务端缓存"范围会走到这里）。
      *
@@ -3210,12 +3373,25 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
         return BookRecleanResponse(sourceId, bookUrl, recleaned, total)
     }
     fun beginBookCache(sourceId: String, bookUrl: String, total: Int) = write { db -> db.prepareStatement("insert into book_cache_status(source_id,book_url,total_chapters,cached_chapters,state,last_error,updated_at) values(?,?,?,?,?,?,?) on conflict(source_id,book_url) do update set total_chapters=excluded.total_chapters,cached_chapters=excluded.cached_chapters,state=excluded.state,last_error=null,updated_at=excluded.updated_at").use {
-        val count = db.prepareStatement("select count(*) from book_content_cache where source_id=? and book_url=?").use { query -> query.setString(1, sourceId); query.setString(2, bookUrl); query.executeQuery().use { rs -> rs.next(); rs.getInt(1) } }
+        val count = currentCachedChapterCount(db, sourceId, bookUrl)
         it.setString(1, sourceId); it.setString(2, bookUrl); it.setInt(3, total); it.setInt(4, count); it.setString(5, "caching"); it.setString(6, null); it.setLong(7, System.currentTimeMillis()); it.executeUpdate()
     } }
+    /**
+     * 取消所有尚未完成的小说正文缓存（批量缓存「取消」用）。
+     *
+     * 把 `pending/caching` 统一落成 `failed + 已取消缓存`，这样下一次启动的
+     * [cacheRequests] 不会再把它们捞起来续做；已缓存的章节不受影响。
+     */
+    fun cancelBookCacheStatuses(error: String = "已取消缓存"): Int = write { db ->
+        db.prepareStatement("update book_cache_status set state='failed', last_error=?, updated_at=? where state in ('pending','caching')").use {
+            it.setString(1, error.take(500))
+            it.setLong(2, System.currentTimeMillis())
+            it.executeUpdate()
+        }
+    }
     fun finishBookCache(sourceId: String, bookUrl: String, error: String? = null) = write { db ->
         val state = if (error == null) "ready" else "failed"
-        val cachedCount = db.prepareStatement("select count(*) from book_content_cache where source_id=? and book_url=?").use { it.setString(1, sourceId); it.setString(2, bookUrl); it.executeQuery().use { rs -> rs.next(); rs.getInt(1) } }
+        val cachedCount = currentCachedChapterCount(db, sourceId, bookUrl)
         val existingTotal = db.prepareStatement("select total_chapters from book_cache_status where source_id=? and book_url=?").use { it.setString(1, sourceId); it.setString(2, bookUrl); it.executeQuery().use { rs -> if (rs.next()) rs.getInt(1) else 0 } }
         val total = if (existingTotal > 0) existingTotal else cachedCount
         db.prepareStatement("insert into book_cache_status(source_id,book_url,total_chapters,cached_chapters,state,last_error,updated_at) values(?,?,?,?,?,?,?) on conflict(source_id,book_url) do update set total_chapters=excluded.total_chapters,cached_chapters=excluded.cached_chapters,state=excluded.state,last_error=excluded.last_error,updated_at=excluded.updated_at").use {
@@ -4549,6 +4725,10 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             variable = runCatching { getString(19) }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() },
             allowUpdate = runCatching { getInt(22) != 0 }.getOrDefault(true),
             deleteAlert = runCatching { getInt(23) != 0 }.getOrDefault(true),
+            chapterTitle = runCatching { getString(25) }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() },
+            sourceTags = runCatching { getString(26) }.getOrNull()?.takeIf { it.isNotBlank() }
+                ?.let { raw -> runCatching { Json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList()) }
+                ?: emptyList(),
         )
     }
 
@@ -4900,7 +5080,11 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
         }
     }
 
-    private fun getBookshelf(db: Connection, sourceId: String, bookUrl: String): BookshelfItem? = db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert,p.chapter_pos from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url where s.source_id=? and s.book_url=?""").use { it.setString(1, sourceId); it.setString(2, bookUrl); it.executeQuery().use { rs -> if (rs.next()) rs.toShelf() else null } }
+    private fun getBookshelf(db: Connection, sourceId: String, bookUrl: String): BookshelfItem? = db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert,p.chapter_pos,
+ coalesce(
+   (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_url=p.chapter_url limit 1),
+   (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_index=p.chapter_index limit 1)
+ ) as chapter_title,s.source_tags from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url where s.source_id=? and s.book_url=?""").use { it.setString(1, sourceId); it.setString(2, bookUrl); it.executeQuery().use { rs -> if (rs.next()) rs.toShelf() else null } }
 
     /**
      * 判断 `coverUrl` 是否为本服务自己的封面接口地址（自引用）。
@@ -4958,6 +5142,8 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
         if ("variable" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column variable text") }
         // 简介：只缓存「已加入书架」的书（用户 2026-12-13 指定列名 details）
         if ("details" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column details text") }
+        // 详情页标签（字数 / 状态 / 评分 / 分类）：刷新详情时从书源详情更新，随书架一起读出。
+        if ("source_tags" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column source_tags text") }
         if ("allow_update" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column allow_update integer not null default 1") }
         if ("delete_alert" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column delete_alert integer not null default 1") }
         if ("remote_path" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column remote_path text") }

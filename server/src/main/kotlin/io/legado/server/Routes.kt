@@ -3,6 +3,7 @@ package io.legado.server
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.http.content.LocalFileContent
+import io.ktor.server.plugins.origin
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
@@ -838,7 +839,17 @@ fun Route.apiRoutes(
                         call.respond(HttpStatusCode.BadRequest, ApiError("missing_parameter", "缺少 token 或 u 参数"))
                         return@post
                     }
-                    val body = call.receiveStream().readBytes()
+                    // 先校验票据再读请求体：未授权调用不能靠一个超大 body 把内存打满。
+                    if (!webView.hasTicket(sourceId, token)) {
+                        call.respondProxied { throw WebViewException("登录会话已失效，请重新打开内置浏览器") }
+                        return@post
+                    }
+                    val body = call.readProxyFormBody()
+                    if (body == null) {
+                        call.applyProxyCors()
+                        call.respond(HttpStatusCode.PayloadTooLarge, ApiError("payload_too_large", "表单内容过大"))
+                        return@post
+                    }
                     val contentType = call.request.headers[HttpHeaders.ContentType]
                     call.respondProxied { webView.submitForm(sourceId, token, target, "POST", contentType, body) }
                 }
@@ -866,7 +877,16 @@ fun Route.apiRoutes(
                         call.respond(HttpStatusCode.BadRequest, ApiError("missing_parameter", "缺少 token 或 u 参数"))
                         return@post
                     }
-                    val body = call.receiveStream().readBytes()
+                    if (!webView.hasTicket(sourceId, token)) {
+                        call.respondProxied { throw WebViewException("登录会话已失效，请重新打开内置浏览器") }
+                        return@post
+                    }
+                    val body = call.readProxyFormBody()
+                    if (body == null) {
+                        call.applyProxyCors()
+                        call.respond(HttpStatusCode.PayloadTooLarge, ApiError("payload_too_large", "表单内容过大"))
+                        return@post
+                    }
                     val contentType = call.request.headers[HttpHeaders.ContentType]
                     call.respondProxied { webView.submitForm(sourceId, token, target, "POST", contentType, body) }
                 }
@@ -1109,6 +1129,8 @@ fun Route.apiRoutes(
                     details.intro?.trim()?.takeIf { it.isNotEmpty() }?.let { intro ->
                         database.saveShelfDetails(request.sourceId, request.bookUrl, intro)
                     }
+                    // 标签与简介一起刷新落库（只对书架里的书生效；source_tags 是 JSON 数组）。
+                    database.saveShelfSourceTags(request.sourceId, request.bookUrl, details.tags)
                 }.onFailure { error ->
                     call.application.log.warn(
                         "save shelf details failed for {} {}: {}",
@@ -2095,8 +2117,11 @@ fun Route.apiRoutes(
                         val details = withTimeoutOrNull(15_000) {
                             fetchBookDetails(database, runner, request.sourceId, request.bookUrl)
                         }
-                        details?.intro?.trim()?.takeIf { it.isNotEmpty() }?.let { text ->
-                            database.saveShelfDetails(request.sourceId, request.bookUrl, text)
+                        details?.let { fetched ->
+                            database.saveShelfSourceTags(request.sourceId, request.bookUrl, fetched.tags)
+                            fetched.intro?.trim()?.takeIf { it.isNotEmpty() }?.let { text ->
+                                database.saveShelfDetails(request.sourceId, request.bookUrl, text)
+                            }
                         }
                     }
                 }
@@ -3690,16 +3715,70 @@ private fun jsonEvent(message: String): String = Json.encodeToString(message)
 /**
  * 把代理结果写回响应；失败时返回一张可读的 HTML 错误页（因为它会被渲染进内置浏览器 iframe）。
  */
+/**
+ * 内置浏览器 iframe（不透明源）的允许来源：
+ * - `Origin: null`：sandbox iframe 是 opaque origin，正常 fetch/XHR 就是它；
+ * - 同源：宿主页面自身发起的请求。
+ * 其余外部 Origin 一律不回显（预检直接 403），避免任意站点带 credentials 读代理响应。
+ */
+private fun ApplicationCall.allowedProxyOrigin(): String? {
+    val origin = request.headers["Origin"]?.trim().orEmpty()
+    if (origin.isEmpty()) return null
+    if (origin == "null") return origin
+    // TLS 常在反代终止；只在值可识别时采用 X-Forwarded-Proto。
+    val forwardedProto = request.headers["X-Forwarded-Proto"]?.substringBefore(',')?.trim()?.lowercase()
+    val scheme = forwardedProto?.takeIf { it == "http" || it == "https" } ?: request.origin.scheme
+    fun defaultPort(schemeName: String?): Int = if (schemeName.equals("https", ignoreCase = true)) 443 else 80
+    val originUri = runCatching { java.net.URI(origin) }.getOrNull() ?: return null
+    if (!originUri.scheme.equals(scheme, ignoreCase = true)) return null
+    // 优先用 Host 头（反代会保留）；测试引擎不设置 Host 时退回 request.origin。
+    val hostHeader = request.headers[HttpHeaders.Host]?.substringBefore(',')?.trim()
+    val expectedHost: String?
+    val expectedPort: Int
+    if (!hostHeader.isNullOrEmpty()) {
+        val hostUri = runCatching { java.net.URI("$scheme://$hostHeader") }.getOrNull() ?: return null
+        expectedHost = hostUri.host
+        expectedPort = if (hostUri.port >= 0) hostUri.port else defaultPort(scheme)
+    } else {
+        expectedHost = request.origin.serverHost
+        expectedPort = request.origin.serverPort.takeIf { it > 0 } ?: defaultPort(scheme)
+    }
+    val originPort = if (originUri.port >= 0) originUri.port else defaultPort(originUri.scheme)
+    return origin.takeIf {
+        originUri.host?.equals(expectedHost, ignoreCase = true) == true && originPort == expectedPort
+    }
+}
+
+/** 只有经过 [allowedProxyOrigin] 校验的 Origin 才回显；没有 Origin 的请求保持通配。 */
+private fun ApplicationCall.applyProxyCors(allowedOrigin: String? = allowedProxyOrigin()) {
+    val origin = request.headers["Origin"]
+    if (origin.isNullOrBlank()) {
+        response.headers.append(HttpHeaders.AccessControlAllowOrigin, "*")
+        return
+    }
+    response.headers.append("Vary", "Origin")
+    if (allowedOrigin != null) {
+        response.headers.append(HttpHeaders.AccessControlAllowOrigin, allowedOrigin)
+        response.headers.append("Access-Control-Allow-Credentials", "true")
+    }
+}
+
+/** 表单体读取上限：未鉴权/已鉴权的 POST 都不能把超大 body 读进内存。 */
+private suspend fun ApplicationCall.readProxyFormBody(): ByteArray? {
+    val body = receiveStream().readNBytes(WebViewProxy.MAX_FORM_BODY_BYTES + 1)
+    return body.takeIf { it.size <= WebViewProxy.MAX_FORM_BODY_BYTES }
+}
+
 /** 内置浏览器 iframe（不透明源）发起的 fetch/XHR 预检；允许带 credentials 的跨源调用。 */
 private suspend fun ApplicationCall.respondProxiedPreflight() {
-    val origin = request.headers["Origin"]
-    if (!origin.isNullOrBlank()) {
-        response.headers.append(HttpHeaders.AccessControlAllowOrigin, origin)
-        response.headers.append("Access-Control-Allow-Credentials", "true")
+    val requestOrigin = request.headers["Origin"]
+    val allowedOrigin = allowedProxyOrigin()
+    if (!requestOrigin.isNullOrBlank() && allowedOrigin == null) {
         response.headers.append("Vary", "Origin")
-    } else {
-        response.headers.append(HttpHeaders.AccessControlAllowOrigin, "*")
+        respond(HttpStatusCode.Forbidden, ApiError("forbidden_origin", "不允许的跨源来源"))
+        return
     }
+    applyProxyCors(allowedOrigin)
     response.headers.append(HttpHeaders.AccessControlAllowMethods, "GET, POST, OPTIONS")
     response.headers.append(
         HttpHeaders.AccessControlAllowHeaders,
@@ -3711,17 +3790,9 @@ private suspend fun ApplicationCall.respondProxiedPreflight() {
 
 private suspend fun ApplicationCall.respondProxied(block: () -> ProxiedPayload) {
     // iframe 处于 sandbox 不透明源下，页面内 JS 发起的请求需要 CORS 放行；
-    // 这些端点本身由一次性令牌鉴权，不依赖管理会话，因此放开 * 不会泄露权限。
-    // 注意：页面 fetch 带 credentials:'include' 时浏览器不接受 `*`，必须回显 Origin
-    // 并允许 credentials（不透明源时 Origin 就是字符串 `null`）。
-    val origin = request.headers["Origin"]
-    if (!origin.isNullOrBlank()) {
-        response.headers.append(HttpHeaders.AccessControlAllowOrigin, origin)
-        response.headers.append("Access-Control-Allow-Credentials", "true")
-        response.headers.append("Vary", "Origin")
-    } else {
-        response.headers.append(HttpHeaders.AccessControlAllowOrigin, "*")
-    }
+    // 这些端点本身由一次性令牌鉴权，不依赖管理会话。只允许 null / 同源 Origin，
+    // 不能原样回显任意外部站点并带 credentials。
+    applyProxyCors()
     try {
         val payload = withContext(Dispatchers.IO) { block() }
         // 透传上游的缓存元数据：此前一个都不转发，浏览器什么都缓存不了，

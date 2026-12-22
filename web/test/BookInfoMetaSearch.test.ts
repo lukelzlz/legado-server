@@ -1,6 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { BookshelfItem, SearchResult } from '../src/api'
+
+const source = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8')
+const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
 
 test('BookInfoMetaSearch - candidate covers generation from alternateSources', () => {
   const localItem: BookshelfItem = {
@@ -107,4 +111,34 @@ test('BookInfoMetaSearch - candidate merge logic on selection', () => {
   assert.equal(merged[0].sourceId, 'src-2') // chosen candidate prioritized
   assert.equal(merged[1].sourceId, 'src-3')
   assert.equal(merged[2].sourceId, 'src-1')
+})
+
+test('BookInfoMetaSearch - 封面换源只换封面，不改作者', () => {
+  const start = source.indexOf('const handleApplyCandidate')
+  const end = source.indexOf('const candidateCovers', start)
+  assert.ok(start >= 0 && end > start, '未找到 handleApplyCandidate')
+  const body = source.slice(start, end)
+  assert.equal(/setAuthor\s*\(/.test(body), false, '选用候选只换封面，不能顺手改作者')
+  assert.ok(/setCoverUrl\s*\(/.test(body), '选用候选必须更新封面')
+})
+
+test('BookInfoMetaSearch - 编辑弹窗不再显示「从备选书源选择封面」横滑列表', () => {
+  assert.equal(source.includes('candidate-covers-picker'), false, '封面选择已收口到「封面换源」搜索结果，旧候选横滑列表会一直堆在底部')
+})
+
+test('BookInfoMetaSearch - 编辑弹窗封面预览带失败回退链', () => {
+  const start = source.indexOf('const previewSources')
+  const end = source.indexOf('const handleUploadCover', start)
+  assert.ok(start >= 0 && end > start, '未找到封面预览候选链')
+  const body = source.slice(start, end)
+  assert.ok(body.includes('item.coverKey'), '外链失效时必须能回退到本地封面副本')
+  assert.ok(body.includes('item.coverUrl'), '本地副本缺失时必须能回退到原始外链')
+  assert.match(source, /onError=\{\(\) => setPreviewIndex\(/, '预览图加载失败必须继续尝试下一候选')
+})
+
+test('BookInfoMetaSearch - 搜索结果卡片不得横向溢出（选用按钮必须可见）', () => {
+  assert.match(styles, /\.meta-search-results-list\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/)
+  assert.match(styles, /\.meta-search-results-list\s*\{[^}]*overflow-x:\s*hidden/)
+  assert.match(styles, /\.meta-search-card\s*\{[^}]*min-width:\s*0/)
+  assert.match(styles, /\.meta-search-card-name\s*\{[^}]*min-width:\s*0/)
 })

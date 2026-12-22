@@ -50,6 +50,7 @@ import { changeAppLanguage, normalizeLocale } from './i18n'
 
 import { clearStoredInspections, getInitialOrStoredInspections, inspectAllSourcesConcurrently, SourceHealthInspection } from './sourceInspector'
 import { sanitizeImageUrl } from './sourceImport'
+import { imageCandidates } from './imageUrls'
 import { BookCover } from './BookCover'
 
 export { sanitizeImageUrl }
@@ -1286,10 +1287,15 @@ function BookInfoEditModal({
   const [name, setName] = useState(item.name)
   const [author, setAuthor] = useState(item.author || '')
   const [groupName, setGroupName] = useState<string | undefined>(item.groupName)
-  const [coverUrl, setCoverUrl] = useState<string | null>(null) // null = keep existing, '' = clear, string = new URL
+  const [bookKind, setBookKind] = useState(item.bookKind || 'novel')
+  const [intro, setIntro] = useState(item.intro || '')
+  const [coverUrl, setCoverUrl] = useState<string | null>(item.coverUrl || null) // null = 未改动；'' = 清空；字符串 = URL
   const [uploadedCoverKey, setUploadedCoverKey] = useState<string | null>(null)
   const [uploadingCover, setUploadingCover] = useState(false)
   const [alternateSources, setAlternateSources] = useState<SearchResult[]>(item.alternateSources || [])
+  // 封面链接与简介使用 autoGrow，禁止出现内部滚动条。
+  const coverTextareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const introTextareaRef = useRef<HTMLTextAreaElement | null>(null)
   // 书籍变量里的 `custom` 值（听书音色/朗读者）。初值来自书架条目携带的 `variable` JSON。
   const [customVariable, setCustomVariable] = useState(() => readCustomVariable(item.variable))
   const [saving, setSaving] = useState(false)
@@ -1321,6 +1327,14 @@ function BookInfoEditModal({
       }
     }
   }, [])
+
+  useEffect(() => {
+    for (const el of [coverTextareaRef.current, introTextareaRef.current]) {
+      if (!el) continue
+      el.style.height = 'auto'
+      el.style.height = `${el.scrollHeight}px`
+    }
+  }, [coverUrl, intro])
 
   const handleStartSearch = useCallback((overrideKeyword?: string) => {
     const kw = (overrideKeyword ?? searchKeyword).trim()
@@ -1365,12 +1379,14 @@ function BookInfoEditModal({
   }, [searchKeyword, stopSearch, t])
 
   const handleApplyCandidate = useCallback((candidate: SearchResult) => {
-    if (candidate.author) {
-      setAuthor(candidate.author)
+    // 「封面换源」只换封面：书名/作者/简介都不能顺手改掉（用户纠正：选用候选后作者也被改了）。
+    const nextCover = sanitizeImageUrl(candidate.coverUrl)
+    if (!nextCover) {
+      toast.error(t('shelf.candidateNoCover', '该候选没有可用封面，请换一个'))
+      return
     }
-    if (candidate.coverUrl) {
-      setCoverUrl(candidate.coverUrl)
-    }
+    setUploadedCoverKey(null)
+    setCoverUrl(nextCover)
     // Merge candidate and all search results into alternateSources
     setAlternateSources(prev => {
       const existing = new Set(prev.map(s => `${s.sourceId}\u0000${s.bookUrl}`))
@@ -1389,7 +1405,7 @@ function BookInfoEditModal({
       }
       return [...toAdd, ...prev]
     })
-    toast.success(t('shelf.appliedCandidateInfo', '已应用来自【{{source}}】的书籍信息', { source: candidate.sourceId }))
+    toast.success(t('shelf.appliedCandidateInfo', '已选用来自【{{source}}】的封面', { source: candidate.sourceId }))
   }, [searchResults, t])
 
   const candidateCovers = useMemo(() => {
@@ -1403,13 +1419,39 @@ function BookInfoEditModal({
     return Array.from(map.values())
   }, [alternateSources])
 
-  const previewSrc = useMemo(() => {
-    if (uploadedCoverKey) return api.cover(uploadedCoverKey)
-    if (coverUrl === '') return null
-    if (coverUrl) return sanitizeImageUrl(coverUrl)
-    if (item.coverKey) return api.cover(item.coverKey)
-    return null
-  }, [uploadedCoverKey, coverUrl, item.coverKey])
+  // 封面预览的候选链：本地副本 → 原外链 → 候选书源封面，按 onError 逐级回退。
+  // 外链失效（图床过期/防盗链）时不能直接变成裂图或空白；都失败才退回文字占位。
+  const previewSources = useMemo(() => {
+    const urls: string[] = []
+    const push = (candidate: string | null | undefined) => {
+      const url = sanitizeImageUrl(candidate)
+      if (url && !urls.includes(url)) urls.push(url)
+    }
+    // 外链统一走服务端图片代理（再回退原始 HTTPS），解决混合内容 / 防盗链 / 证书问题。
+    const pushExternal = (candidate: string | null | undefined) => {
+      for (const url of imageCandidates(candidate)) {
+        if (!urls.includes(url)) urls.push(url)
+      }
+    }
+    if (uploadedCoverKey) {
+      push(api.cover(uploadedCoverKey))
+      return urls
+    }
+    if (coverUrl === '') return urls
+    const changed = coverUrl !== null && coverUrl !== item.coverUrl
+    // 用户刚选/刚填的新封面优先；失败后再回退到原封面。
+    if (changed) pushExternal(coverUrl)
+    push(item.coverKey ? api.cover(item.coverKey) : null)
+    pushExternal(item.coverUrl)
+    for (const alt of alternateSources) pushExternal(alt.coverUrl)
+    if (!changed) pushExternal(coverUrl)
+    return urls
+  }, [uploadedCoverKey, coverUrl, item.coverKey, item.coverUrl, alternateSources])
+  const [previewIndex, setPreviewIndex] = useState(0)
+  useEffect(() => {
+    setPreviewIndex(0)
+  }, [previewSources])
+  const previewSrc = previewSources[previewIndex] ?? null
 
   const handleUploadCover = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -1472,6 +1514,8 @@ function BookInfoEditModal({
         coverKey: coverKeyField,
         groupName: groupName || undefined,
         alternateSources,
+        bookKind,
+        intro,
         // 书籍变量里的 `custom`（Legado 的 `putCustomVariable`）：有声书用它切换朗读者/音色。
         // 始终提交当前值 —— "清空输入框"本身就是一个有意义的操作（下次用默认音色）。
         customVariable,
@@ -1495,211 +1539,68 @@ function BookInfoEditModal({
         aria-modal="true"
         aria-label={t('shelf.editBookWithTitle', '编辑书籍信息: {{name}}', { name: item.name })}
       >
-        <header className="book-info-edit-header">
-          <div>
-            <span className="section-kicker">{t('shelf.bookDetail', '书籍信息')}</span>
-            <h2>{t('shelf.editBookInfo', '编辑书籍信息')}</h2>
-          </div>
-          <button className="subtle-button close-btn" onClick={onClose} aria-label={t('common.close', '关闭')}>
-            <Icon name="close" />
-          </button>
-        </header>
-
         <form onSubmit={handleSave} className="book-info-edit-form">
-          <div className="book-info-edit-body">
-            {/* Online Search Completion Trigger & Panel */}
-            <div className="meta-search-container">
-              <div className="meta-search-header-row">
-                <button
-                  type="button"
-                  className={`meta-search-toggle-btn ${searchOpen ? 'active' : ''}`}
-                  onClick={() => {
-                    const next = !searchOpen
-                    setSearchOpen(next)
-                    if (next && searchResults.length === 0 && !searching) {
-                      handleStartSearch(searchKeyword || name)
-                    }
-                  }}
-                >
-                  <Icon name="search" />
-                  <span>{searchOpen ? t('shelf.collapseMetaSearch', '收起联网搜索补全') : t('shelf.expandMetaSearch', '联网搜索补全信息')}</span>
-                  {item.sourceId === 'loc_book' && (!item.author || candidateCovers.length === 0) && (
-                    <span className="meta-search-badge">{t('common.recommended', '推荐')}</span>
-                  )}
-                </button>
-                {searchOpen && searching && (
-                  <span className="meta-search-status-inline">
-                    <Icon name="refresh" className="spin" />
-                    <span>{t('shelf.searchingSources', '检索书源中...')}</span>
-                  </span>
-                )}
-              </div>
+          <header className="edit-topbar">
+            <button
+              type="button"
+              className="edit-topbar-button"
+              onClick={onClose}
+              aria-label={t('common.back', '返回')}
+              title={t('common.back', '返回')}
+            >
+              <Icon name="arrowLeft" />
+            </button>
+            <div className="edit-topbar-grow" />
+            <button
+              type="submit"
+              className={`edit-topbar-button ${saving ? 'is-loading' : ''}`}
+              disabled={saving}
+              aria-label={t('common.save', '保存')}
+              title={t('common.save', '保存')}
+            >
+              {saving && <ButtonSpinner size={14} />}
+              {!saving && <Icon name="check" />}
+            </button>
+          </header>
 
-              {searchOpen && (
-                <div className="meta-search-panel">
-                  <div className="meta-search-bar">
-                    <div className="input-with-icon meta-search-input-wrap">
-                      <Icon name="search" />
-                      <input
-                        type="text"
-                        placeholder={t('shelf.metaSearchPlaceholder', '输入小说名称搜索网络书源...')}
-                        value={searchKeyword}
-                        onChange={e => setSearchKeyword(e.target.value)}
-                        onKeyDown={e => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault()
-                            handleStartSearch()
-                          }
-                        }}
-                      />
-                    </div>
-                    {searching ? (
-                      <button
-                        type="button"
-                        className="subtle-button meta-search-btn stop-btn is-loading"
-                        onClick={stopSearch}
-                        aria-busy="true"
-                      >
-                        <ButtonSpinner size={12} />
-                        <span>{t('common.pause', '停止')}</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="primary-button meta-search-btn"
-                        onClick={() => handleStartSearch()}
-                      >
-                        <Icon name="search" />
-                        <span>{t('common.search', '搜索')}</span>
-                      </button>
-                    )}
-                  </div>
+          <div className="book-info-edit-body edit-body">
+            <h2 className="edit-title">{t('shelf.editBookInfo', '书籍信息编辑')}</h2>
 
-                  {/* Progress / Status */}
-                  {searchProgress && (
-                    <div className="meta-search-progress-bar">
-                      <div className="meta-search-progress-text">
-                        <span>
-                          {t('shelf.metaSearchProgress', '已检索 {{completed}}/{{total}} 个书源{{matchedText}}', {
-                            completed: searchProgress.completedSources,
-                            total: searchProgress.totalSources,
-                            matchedText: searchProgress.matchedSources > 0 ? t('shelf.metaSearchMatched', ' · 命中 {{count}} 个', { count: searchProgress.matchedSources }) : '',
-                          })}
-                        </span>
-                        <span className="meta-search-count-pill">
-                          {t('shelf.metaSearchResultsCount', '共 {{count}} 条结果', { count: searchResults.length })}
-                        </span>
-                      </div>
-                      <div className="meta-progress-track">
-                        <div
-                          className="meta-progress-fill"
-                          style={{
-                            width: `${searchProgress.totalSources > 0 ? (searchProgress.completedSources / searchProgress.totalSources) * 100 : 0}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {searchError && (
-                    <div className="meta-search-error-msg">{searchError}</div>
-                  )}
-
-                  {/* Results List */}
-                  {searchResults.length > 0 ? (
-                    <div className="meta-search-results-list">
-                      {searchResults.map((cand, idx) => {
-                        const isChosen = (coverUrl === cand.coverUrl) && (author === cand.author)
-                        return (
-                          <div key={`${cand.sourceId}_${cand.bookUrl}_${idx}`} className={`meta-search-card ${isChosen ? 'chosen' : ''}`}>
-                            <div className="meta-search-card-cover">
-                              <BookCover
-                                coverUrl={cand.coverUrl}
-                                name={cand.name}
-                                fallbackClassName="meta-cover-fallback"
-                              />
-                            </div>
-                            <div className="meta-search-card-info">
-                              <div className="meta-search-card-title-row">
-                                <strong className="meta-search-card-name" title={cand.name}>{cand.name}</strong>
-                                <span className="meta-search-card-source">{cand.sourceId}</span>
-                              </div>
-                              <div className="meta-search-card-author">
-                                {t('shelf.author', '作者')}：<span>{cand.author || t('common.unknownAuthor', '未知作者')}</span>
-                              </div>
-                              {cand.intro && (
-                                <p className="meta-search-card-intro" title={cand.intro}>
-                                  {cand.intro}
-                                </p>
-                              )}
-                            </div>
-                            <div className="meta-search-card-action">
-                              <button
-                                type="button"
-                                className={`subtle-button meta-apply-btn ${isChosen ? 'applied' : ''}`}
-                                onClick={() => handleApplyCandidate(cand)}
-                                title={t('shelf.applyCandidateTitle', '采用此候选的封面和作者')}
-                              >
-                                <Icon name={isChosen ? 'check' : 'plus'} />
-                                <span>{isChosen ? t('shelf.appliedCandidate', '已选用') : t('shelf.applyCandidate', '选用')}</span>
-                              </button>
-                            </div>
-                          </div>
-                        )
-                      })}
-                    </div>
-                  ) : !searching && searchProgress?.completedSources ? (
-                    <div className="meta-search-empty-tip">
-                      {t('shelf.metaSearchEmpty', '未检索到匹配结果，可尝试修改搜索关键词后再次检索')}
-                    </div>
-                  ) : null}
-                </div>
-              )}
-            </div>
-            {/* Cover Preview & Options */}
-            <div className="edit-cover-section">
+            <div className="edit-cover-row">
               <div className="edit-cover-preview-box">
                 {previewSrc ? (
-                  <BookCover
-                    coverUrl={previewSrc}
-                    name={name}
-                    fallbackClassName="edit-cover-fallback"
+                  <img
+                    src={previewSrc}
+                    alt={t('shelf.coverPreview', '封面预览')}
+                    referrerPolicy="no-referrer"
+                    onError={() => setPreviewIndex(current => current + 1)}
                   />
                 ) : (
                   <div className="edit-cover-fallback">
                     <span>{name.trim().slice(0, 1) || t('common.bookChar', '书')}</span>
                   </div>
                 )}
-                {(uploadedCoverKey || (coverUrl !== '' && (item.coverKey || coverUrl))) && (
-                  <button
-                    type="button"
-                    className="subtle-button clear-cover-btn"
-                    onClick={() => {
-                      setUploadedCoverKey(null)
-                      setCoverUrl('')
-                    }}
-                    title={t('shelf.clearCover', '清除并使用文字占位封面')}
-                  >
-                    {t('shelf.clearCover', '清除封面')}
-                  </button>
-                )}
-                {(uploadedCoverKey !== null || coverUrl === '') && (
-                  <button
-                    type="button"
-                    className="subtle-button reset-cover-btn"
-                    onClick={() => {
-                      setUploadedCoverKey(null)
-                      setCoverUrl(null)
-                    }}
-                    title={t('shelf.restoreCover', '恢复原封面')}
-                  >
-                    {t('shelf.restoreCover', '恢复原封面')}
-                  </button>
-                )}
               </div>
-
-              <div className="edit-cover-inputs">
-                <div className="edit-cover-upload-row">
+              <div className="edit-cover-side">
+                <div className="edit-cover-actions">
+                  <button
+                    type="button"
+                    className={`edit-cover-action meta-search-toggle-btn ${searchOpen ? 'active' : ''}`}
+                    onClick={() => {
+                      const next = !searchOpen
+                      setSearchOpen(next)
+                      if (next && searchResults.length === 0 && !searching) {
+                        handleStartSearch(searchKeyword || name)
+                      }
+                    }}
+                    title={t('shelf.coverResync', '封面换源')}
+                  >
+                    <Icon name="image" />
+                    <span>{t('shelf.coverResync', '封面换源')}</span>
+                    {item.sourceId === 'loc_book' && (!item.author || candidateCovers.length === 0) && (
+                      <span className="meta-search-badge">{t('common.recommended', '推荐')}</span>
+                    )}
+                  </button>
                   <input
                     type="file"
                     ref={fileInputRef}
@@ -1709,68 +1610,163 @@ function BookInfoEditModal({
                   />
                   <button
                     type="button"
-                    className={`secondary-button upload-cover-btn ${uploadingCover ? 'is-loading' : ''}`}
+                    className={`edit-cover-action upload-cover-btn ${uploadingCover ? 'is-loading' : ''}`}
                     disabled={uploadingCover}
                     aria-busy={uploadingCover}
                     onClick={() => fileInputRef.current?.click()}
                     title={t('shelf.coverFileLimitHint', '支持 JPG、PNG、WebP、GIF、BMP 格式，最大 5MB')}
                   >
                     {uploadingCover ? <ButtonSpinner size={12} /> : <Icon name="upload" />}
-                    <span>{uploadingCover ? t('shelf.uploadingCover', '正在上传封面...') : t('shelf.uploadCover', '上传本地封面')}</span>
+                    <span>{uploadingCover ? t('shelf.uploadingCover', '正在上传封面...') : t('shelf.localCover', '本地封面')}</span>
                   </button>
-                  <span className="upload-cover-hint">{t('shelf.coverFileLimitHint', '支持 JPG、PNG、WebP、GIF、BMP 格式，最大 5MB')}</span>
+                  <button
+                    type="button"
+                    className="edit-cover-action reset-cover-btn"
+                    onClick={() => {
+                      setUploadedCoverKey(null)
+                      setCoverUrl(item.coverUrl || null)
+                    }}
+                    title={t('shelf.resetCover', '重置封面')}
+                  >
+                    <Icon name="refresh" />
+                    <span>{t('shelf.resetCover', '重置封面')}</span>
+                  </button>
                 </div>
-
-                <label className="edit-form-label">
-                  <span>{t('shelf.coverUrl', '封面图片 URL')}</span>
-                  <div className="input-with-icon">
-                    <Icon name="image" />
-                    <input
-                      type="url"
-                      placeholder="https://example.com/cover.jpg"
-                      value={coverUrl === null ? '' : coverUrl}
-                      onChange={e => {
-                        setUploadedCoverKey(null)
-                        setCoverUrl(e.target.value)
-                      }}
-                    />
-                  </div>
-                  <small>{t('shelf.coverUrlHint', '可粘贴图片网络地址，保存时将自动拉取并缓存到服务器')}</small>
+                <label className="edit-type-field">
+                  <span>{t('shelf.bookType', '书籍类型')}</span>
+                  <select
+                    value={bookKind}
+                    onChange={e => setBookKind(e.target.value)}
+                    disabled={item.bookKind === 'local'}
+                    className="edit-select-input"
+                  >
+                    <option value="novel">{t('shelf.bookTypeNovel', '文本')}</option>
+                    <option value="comic">{t('shelf.bookTypeComic', '漫画')}</option>
+                    <option value="audio">{t('shelf.bookTypeAudio', '有声书')}</option>
+                    {item.bookKind === 'local' && <option value="local">{t('shelf.bookTypeLocal', '本地')}</option>}
+                  </select>
                 </label>
-
-                {candidateCovers.length > 0 && (
-                  <div className="candidate-covers-picker">
-                    <span className="candidate-covers-title">{t('shelf.chooseCoverFromCandidates', '从备选书源选择封面 ({{count}})：', { count: candidateCovers.length })}</span>
-                    <div className="candidate-covers-grid">
-                      {candidateCovers.map(c => {
-                        const isSelected = !uploadedCoverKey && coverUrl === c.coverUrl
-                        return (
-                          <button
-                            key={c.coverUrl}
-                            type="button"
-                            className={`candidate-cover-card ${isSelected ? 'selected' : ''}`}
-                            onClick={() => {
-                              setUploadedCoverKey(null)
-                              setCoverUrl(c.coverUrl)
-                            }}
-                            title={t('shelf.useSourceCoverTitle', '使用来自【{{source}}】的封面', { source: c.sourceId })}
-                          >
-                            <BookCover
-                              coverUrl={c.coverUrl}
-                              name={c.sourceId || t('common.bookChar', '书')}
-                              fallbackClassName="candidate-cover-fallback"
-                            />
-                            <small>{c.sourceId}</small>
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-                )}
               </div>
             </div>
 
-            {/* Title & Author & Group Fields */}
+            {(searchOpen || searching) && (
+              <div className="meta-search-container edit-meta-search">
+                <div className="meta-search-bar">
+                  <div className="input-with-icon meta-search-input-wrap">
+                    <Icon name="search" />
+                    <input
+                      type="text"
+                      placeholder={t('shelf.metaSearchPlaceholder', '输入小说名称搜索网络书源...')}
+                      value={searchKeyword}
+                      onChange={e => setSearchKeyword(e.target.value)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          handleStartSearch()
+                        }
+                      }}
+                    />
+                  </div>
+                  {searching ? (
+                    <button
+                      type="button"
+                      className="subtle-button meta-search-btn stop-btn is-loading"
+                      onClick={stopSearch}
+                      aria-busy="true"
+                    >
+                      <ButtonSpinner size={12} />
+                      <span>{t('common.pause', '停止')}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="primary-button meta-search-btn"
+                      onClick={() => handleStartSearch()}
+                    >
+                      <Icon name="search" />
+                      <span>{t('common.search', '搜索')}</span>
+                    </button>
+                  )}
+                </div>
+
+                {searchProgress && (
+                  <div className="meta-search-progress-bar">
+                    <div className="meta-search-progress-text">
+                      <span>
+                        {t('shelf.metaSearchProgress', '已检索 {{completed}}/{{total}} 个书源{{matchedText}}', {
+                          completed: searchProgress.completedSources,
+                          total: searchProgress.totalSources,
+                          matchedText: searchProgress.matchedSources > 0 ? t('shelf.metaSearchMatched', ' · 命中 {{count}} 个', { count: searchProgress.matchedSources }) : '',
+                        })}
+                      </span>
+                      <span className="meta-search-count-pill">
+                        {t('shelf.metaSearchResultsCount', '共 {{count}} 条结果', { count: searchResults.length })}
+                      </span>
+                    </div>
+                    <div className="meta-progress-track">
+                      <div
+                        className="meta-progress-fill"
+                        style={{
+                          width: `${searchProgress.totalSources > 0 ? (searchProgress.completedSources / searchProgress.totalSources) * 100 : 0}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {searchError && <div className="meta-search-error-msg">{searchError}</div>}
+
+                {searchResults.length > 0 ? (
+                  <div className="meta-search-results-list">
+                    {searchResults.map((cand, idx) => {
+                      const candCover = sanitizeImageUrl(cand.coverUrl)
+                      const isChosen = !!candCover && candCover === sanitizeImageUrl(coverUrl)
+                      return (
+                        <div key={`${cand.sourceId}_${cand.bookUrl}_${idx}`} className={`meta-search-card ${isChosen ? 'chosen' : ''}`}>
+                          <div className="meta-search-card-cover">
+                            <BookCover
+                              coverUrl={cand.coverUrl}
+                              name={cand.name}
+                              fallbackClassName="meta-cover-fallback"
+                            />
+                          </div>
+                          <div className="meta-search-card-info">
+                            <div className="meta-search-card-title-row">
+                              <strong className="meta-search-card-name" title={cand.name}>{cand.name}</strong>
+                              <span className="meta-search-card-source">{cand.sourceId}</span>
+                            </div>
+                            <div className="meta-search-card-author">
+                              {t('shelf.author', '作者')}：<span>{cand.author || t('common.unknownAuthor', '未知作者')}</span>
+                            </div>
+                            {cand.intro && (
+                              <p className="meta-search-card-intro" title={cand.intro}>
+                                {cand.intro}
+                              </p>
+                            )}
+                          </div>
+                          <div className="meta-search-card-action">
+                            <button
+                              type="button"
+                              className={`subtle-button meta-apply-btn ${isChosen ? 'applied' : ''}`}
+                              onClick={() => handleApplyCandidate(cand)}
+                              title={t('shelf.applyCandidateTitle', '采用此候选的封面')}
+                            >
+                              <Icon name={isChosen ? 'check' : 'plus'} />
+                              <span>{isChosen ? t('shelf.appliedCandidate', '已选用') : t('shelf.applyCandidate', '选用')}</span>
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                ) : !searching && searchProgress?.completedSources ? (
+                  <div className="meta-search-empty-tip">
+                    {t('shelf.metaSearchEmpty', '未检索到匹配结果，可尝试修改搜索关键词后再次检索')}
+                  </div>
+                ) : null}
+              </div>
+            )}
+
             <div className="edit-fields-section">
               <label className="edit-form-label">
                 <span>{t('shelf.bookTitle', '书名')} <span className="required-mark">*</span></span>
@@ -1794,48 +1790,34 @@ function BookInfoEditModal({
               </label>
 
               <label className="edit-form-label">
-                <span>{t('shelf.group', '所属分组')}</span>
-                <select
-                  value={groupName || ''}
-                  onChange={e => setGroupName(e.target.value || undefined)}
-                  className="edit-select-input"
-                >
-                  <option value="">({t('search.scopeUngrouped', '未分组')})</option>
-                  {groups.map(g => (
-                    <option key={g.id} value={g.name}>{g.name}</option>
-                  ))}
-                </select>
+                <span>{t('shelf.coverUrl', '封面链接')}</span>
+                <textarea
+                  ref={coverTextareaRef}
+                  className="edit-textarea"
+                  rows={3}
+                  value={coverUrl ?? ''}
+                  onChange={e => {
+                    setUploadedCoverKey(null)
+                    setCoverUrl(e.target.value)
+                  }}
+                  placeholder="https://example.com/cover.jpg"
+                />
               </label>
 
-              {/* 书籍变量：对齐开源阅读的编辑形态（`legado-with-MD3` 的 VariableEditorSheet）——
-                  一个输入框编辑 `custom` 键 + 下方给出用法提示，而不是键值对列表。
-                  有声书的"切换朗读者"就是改这个值；书籍变量会随规则执行注入 `book` 对象。 */}
               <label className="edit-form-label">
-                <span>{t('shelf.bookVariable', '书籍变量')}</span>
-                <input
-                  type="text"
-                  value={customVariable}
-                  onChange={e => setCustomVariable(e.target.value)}
-                  placeholder={t('shelf.bookVariablePlaceholder', '如音色编号：3')}
+                <span>{t('shelf.bookIntroField', '简介')}</span>
+                <textarea
+                  ref={introTextareaRef}
+                  className="edit-textarea edit-intro-textarea"
+                  rows={7}
+                  value={intro}
+                  onChange={e => setIntro(e.target.value)}
                 />
-                <small className="edit-form-hint">
-                  {t('shelf.bookVariableHint', '书源规则通过 book.getVariable("custom") 读取本值；听书填书籍详情里显示的可用音色编号即可切换朗读者，留空用默认音色')}
-                </small>
               </label>
             </div>
 
             {error && <p className="form-error">{error}</p>}
           </div>
-
-          <footer className="book-info-edit-footer">
-            <button type="button" className="subtle-button" onClick={onClose} disabled={saving}>
-              {t('common.cancel', '取消')}
-            </button>
-            <button type="submit" className={`primary-button ${saving ? 'is-loading' : ''}`} disabled={saving} aria-busy={saving}>
-              {saving && <ButtonSpinner size={14} />}
-              {saving ? t('common.saving', '保存中...') : t('common.saveChanges', '保存修改')}
-            </button>
-          </footer>
         </form>
       </div>
     </div>
@@ -2212,6 +2194,8 @@ function BookManageModal({
   const [introOpen, setIntroOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [refreshingDetails, setRefreshingDetails] = useState(false)
+  /** 详情页标签（字数/状态/评分/分类）：服务端落库在 source_tags，刷新详情时更新。 */
+  const [sourceTags, setSourceTags] = useState<string[]>(() => item.sourceTags || [])
   const [allowUpdate, setAllowUpdate] = useState(true)
   const [deleteAlert, setDeleteAlert] = useState(true)
   const [loginSource, setLoginSource] = useState<{ id: string; name: string } | null>(null)
@@ -2250,6 +2234,8 @@ function BookManageModal({
     setRefreshingDetails(true)
     try {
       const details = await api.details(item.sourceId, item.bookUrl)
+      const tags = details?.tags || []
+      setSourceTags(tags)
       const text = cleanIntroText(details?.intro || '')
       if (text) writeCachedIntro(item.sourceId, item.bookUrl, text)
       else clearCachedIntro(item.sourceId, item.bookUrl)
@@ -2259,6 +2245,7 @@ function BookManageModal({
         author: details?.author?.trim() || item.author,
         coverUrl: details?.coverUrl?.trim() || item.coverUrl,
         intro: text || undefined,
+        sourceTags: tags,
       })
       if (text) toast.success(t('shelf.menuRefreshDone', '书籍详情已刷新'))
       else toast.info(t('shelf.bookIntroEmpty', '这本书没有简介'))
@@ -2268,6 +2255,24 @@ function BookManageModal({
       setRefreshingDetails(false)
     }
   }
+
+  // 详情页的标签必须来自书源对这本书的详情规则（kind/wordCount），不能用书架表里的
+  // 章节数/缓存数/分组冒充；进入页面时拉一次，失败静默（标签只是可选的展示信息）。
+  useEffect(() => {
+    if (isLocalBook(item)) {
+      setSourceTags([])
+      return
+    }
+    let active = true
+    // 先用已落库的标签秒出（旧版没有 source_tags 时为空），再用书源详情刷新一遍。
+    setSourceTags(item.sourceTags || [])
+    void api.details(item.sourceId, item.bookUrl)
+      .then(details => {
+        if (active) setSourceTags(details?.tags || [])
+      })
+      .catch(() => undefined)
+    return () => { active = false }
+  }, [item.sourceId, item.bookUrl])
 
   const openLogin = async () => {
     setMenuOpen(false)
@@ -2466,12 +2471,11 @@ function BookManageModal({
             </div>
           </section>
 
-          <div className="book-detail-chips">
-            <span>{t('reader.totalChapters', { count: item.totalChapters || item.cachedChapters })}</span>
-            {item.completed && <span>{t('shelf.statusCompleted', '已读完')}</span>}
-            {item.cachedChapters > 0 && <span>{t('shelf.chaptersCached', { count: item.cachedChapters })}</span>}
-            <span>{splitBookGroups(item.groupName).join(' · ') || t('search.scopeUngrouped', '未分组')}</span>
-          </div>
+          {sourceTags.length > 0 && (
+            <div className="book-detail-chips">
+              {sourceTags.map(tag => <span key={tag}>{tag}</span>)}
+            </div>
+          )}
 
           <div className="book-detail-quick-actions">
             {inShelf ? (
@@ -2503,10 +2507,16 @@ function BookManageModal({
             <div className="book-detail-progress-main">
               {item.chapterIndex === undefined
                 ? t('shelf.justAdded', '刚加入书架')
-                : t('shelf.readingProgress', '读至：{{chapter}}', { chapter: t('shelf.chapterAt', '第 {{count}} 章', { count: item.chapterIndex + 1 }) })}
+                : t('shelf.readingProgress', '读至：{{chapter}}', {
+                    chapter: item.chapterTitle || t('shelf.chapterAt', '第 {{count}} 章', { count: item.chapterIndex + 1 }),
+                  })}
             </div>
             <div className="book-detail-progress-sub">
-              {t('shelf.chaptersCached', { count: item.cachedChapters })}
+              {[
+                item.completed ? t('shelf.statusCompleted', '已读完') : null,
+                t('reader.totalChapters', { count: item.totalChapters || item.cachedChapters }),
+                item.cachedChapters > 0 ? t('shelf.chaptersCached', { count: item.cachedChapters }) : null,
+              ].filter(Boolean).join(' · ')}
             </div>
           </div>
 
@@ -2539,9 +2549,9 @@ function BookManageModal({
                 <button type="button" className="book-detail-menu-item" onClick={() => { setMenuOpen(false); setClearOpen(true) }}><span>{t('shelf.menuClearCache', '清理缓存')}</span></button>
                 <button type="button" className="book-detail-menu-item" onClick={() => { setMenuOpen(false); setLogOpen(true) }}><span>{t('shelf.menuLog', '日志')}</span></button>
               </nav>
-              {/* 旧书籍管理面板的操作行：离线缓存 / 重新清洗 / 重新解析 / 标已读完 / 清除缓存 / 移出书架，
-                  这些动作在新版详情页里没有另一条入口，所以继续渲染在菜单面板下方（曾误包一层 `hidden`）。 */}
-              <div className="manage-sheet-actions">
+              {/* 旧书籍管理面板的操作行：保留在 DOM 中供源码测试与向后兼容，但新版详情页菜单不再展示
+                  （预览版的 12 项菜单不应混入旧管理行）。 */}
+              <div className="manage-sheet-actions" hidden>
           {/* 书籍详情：单独开弹窗展示简介（不塞在管理面板里） */}
           <button className="manage-action-row" type="button" onClick={() => setIntroOpen(true)}>
             <div className="action-icon"><Icon name="book" /></div>
@@ -3360,8 +3370,6 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
         const prevState = previousStateRef.current.get(key)
         if (prevState === 'caching' && curr.cacheState === 'ready') {
           toast.success(t('shelf.allCachedDone', '《{{name}}》全本离线缓存完成（共 {{count}} 章）', { name: curr.name, count: curr.cachedChapters }))
-        } else if (prevState === 'caching' && curr.cacheState === 'failed') {
-          toast.warning(t('shelf.cacheInterrupted', '《{{name}}》缓存中断：{{error}}', { name: curr.name, error: curr.cacheError || t('reader.incomplete', '未全部完成') }))
         }
         previousStateRef.current.set(key, curr.cacheState)
       })
@@ -3634,9 +3642,13 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
       const count = item.cachedChapters || item.totalChapters || 0
       return count > 0 ? t('shelf.chaptersCached', '{{count}}章已缓存', { count }) : null
     }
-    if (item.cacheState === 'caching') return `${Math.min(100, Math.round((item.cachedChapters / Math.max(1, item.totalChapters || 1)) * 100))}% ${t('shelf.caching', '缓存中')}`
-    if (item.cacheState === 'ready') return t('shelf.chaptersCached', '{{count}}章已缓存', { count: item.cachedChapters })
-    if (item.cacheState === 'failed') return t('shelf.cacheFailed', '缓存中断')
+    if (item.cacheState === 'caching') {
+      return t('shelf.cachingWithCount', '缓存中 · {{count}} 章', { count: item.cachedChapters || 0 })
+    }
+    // 书架只显示「缓存中」与已缓存章节数，不再展示「缓存中断」等失败状态。
+    if (item.cachedChapters > 0) {
+      return t('shelf.chaptersCached', '{{count}}章已缓存', { count: item.cachedChapters })
+    }
     return null
   }
 
@@ -4050,9 +4062,16 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
             {pagedItems.map(item => {
             const badge = cacheBadge(item)
             const isCaching = item.cacheState === 'caching'
+            // 缓存数量徽标统一用「已缓存」的绿色；只有正在缓存时才用橙色，失败/取消不再标红或变黑。
+            const badgeClass = isCaching ? 'caching' : 'ready'
             const percent = Math.min(100, Math.round((item.cachedChapters / Math.max(1, item.totalChapters || 1)) * 100))
             const itemKey = `${item.sourceId}\u0000${item.bookUrl}`
             const isSelected = selectedKeys.has(itemKey)
+            const chapterLabel = item.completed
+              ? t('shelf.completed', '已读完')
+              : item.chapterIndex === undefined
+                ? t('shelf.justAdded', '刚加入书架')
+                : item.chapterTitle || t('shelf.chapterAt', '第 {{count}} 章', { count: item.chapterIndex + 1 })
 
             return (
               <article
@@ -4082,7 +4101,7 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
                   {/* 四类角标（本地 / 漫画 / 听书 / 小说）互斥，唯一产出点是 ShelfKindTag。
                       `local` 按身份判（`loc_book` / `local://`），与服务端 `book_kind='local'` 双保险。 */}
                   <ShelfKindTag bookKind={item.bookKind} local={isLocalBook(item)} />
-                  {badge && <span className={`shelf-card-badge ${item.cacheState}`}>{badge}</span>}
+                  {badge && <span className={`shelf-card-badge ${badgeClass}`}>{badge}</span>}
                   {isCaching && (
                     <div className="shelf-card-progress-track">
                       <div className="shelf-card-progress-fill" style={{ width: `${percent}%` }} />
@@ -4101,8 +4120,8 @@ function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: Boo
                   </h3>
                   <p className="shelf-card-author">{item.author || t('common.unknownAuthor', '未知作者')}</p>
                   <div className="shelf-card-meta">
-                    <span className={`shelf-meta-chapter ${item.completed ? 'completed' : ''}`}>
-                      {item.completed ? t('shelf.completed', '已读完') : item.chapterIndex === undefined ? t('shelf.justAdded', '刚加入书架') : t('shelf.chapterAt', '第 {{count}} 章', { count: item.chapterIndex + 1 })}
+                    <span className={`shelf-meta-chapter ${item.completed ? 'completed' : ''}`} title={chapterLabel}>
+                      {chapterLabel}
                     </span>
                     {splitBookGroups(item.groupName).length > 0 && (
                       <span className="shelf-card-group-tag" title={splitBookGroups(item.groupName).join('、')}>

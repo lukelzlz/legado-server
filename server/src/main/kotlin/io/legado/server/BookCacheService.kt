@@ -3,6 +3,7 @@ package io.legado.server
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -36,6 +37,12 @@ class BookCacheService(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+    /** 当前启动续做协程的句柄；[cancelAll] 取消它，否则它会在之后的批次里把已取消的书重新入队。 */
+    private var resumeJob: Job? = null
+    /** 每次 start/cancelAll 递增；旧续做循环发现代数变化就立刻退出。 */
+    private val resumeGeneration = AtomicLong(0)
+    /** 本次续做周期里被单本取消的书：后续批次不再把旧请求重新入队。 */
+    private val resumeSkipped = ConcurrentHashMap.newKeySet<String>()
 
     /**
      * 全局并发闸门：限制**整机**同时在飞的章节抓取数。
@@ -54,10 +61,17 @@ class BookCacheService(
         // 会把 Dispatchers.IO 线程池占满，导致服务无法响应任何请求。
         val pending = database.cacheRequests()
         if (pending.isEmpty()) return
+        val generation = resumeGeneration.incrementAndGet()
+        resumeJob?.cancel()
+        resumeSkipped.clear()
         log("book cache resume: ${pending.size} book(s) pending (global concurrency=${MAX_GLOBAL_CHAPTER_FETCHES})")
-        scope.launch {
-            pending.chunked(RESUME_BATCH_SIZE).forEach { batch ->
-                batch.forEach(::enqueue)
+        resumeJob = scope.launch {
+            for (batch in pending.chunked(RESUME_BATCH_SIZE)) {
+                if (!isActive || resumeGeneration.get() != generation) return@launch
+                for (request in batch) {
+                    if (resumeGeneration.get() != generation) return@launch
+                    if (!resumeSkipped.contains(bookKey(request.sourceId, request.bookUrl))) enqueue(request)
+                }
                 delay(RESUME_BATCH_DELAY_MS)
             }
         }
@@ -76,24 +90,48 @@ class BookCacheService(
             database.ensureLocalBookStatusReady(book.sourceId, book.bookUrl)
             return
         }
-        val key = "${book.sourceId}\u0000${book.bookUrl}"
+        val key = bookKey(book.sourceId, book.bookUrl)
         if (jobs[key]?.isActive == true) return
         jobs[key] = scope.launch {
             try { cache(book) } finally { jobs.remove(key) }
         }
     }
 
+    private fun bookKey(sourceId: String, bookUrl: String) = "${sourceId}\u0000${bookUrl}"
+
     fun cancel(sourceId: String, bookUrl: String) {
-        val job = jobs.remove("$sourceId\u0000$bookUrl")
+        val key = bookKey(sourceId, bookUrl)
+        // 单本取消后，启动续做循环里那条旧请求不能再把这本书重新入队。
+        resumeSkipped.add(key)
+        val job = jobs.remove(key)
         job?.cancel()
         if (!isLocalBook(sourceId, bookUrl)) {
             database.finishBookCache(sourceId, bookUrl, "已取消缓存")
         }
     }
 
+    /**
+     * 取消**全部**后台小说缓存（含启动续做队列）并落库为已取消。
+     *
+     * 批量缓存的「取消」必须走这里：只取消 `jobs[current]` 会让启动续做队列继续把后面的书
+     * 一本本入队，用户看到的就是「点了取消后台还在缓存」。
+     *
+     * @return 取消的活动任务数或落库的待办数（任一 >0 表示确实停掉了后台工作）
+     */
+    fun cancelAll(): Int {
+        resumeGeneration.incrementAndGet()
+        resumeJob?.cancel()
+        resumeJob = null
+        val activeJobs = jobs.values.count { it.isActive }
+        jobs.values.toList().forEach { it.cancel() }
+        jobs.clear()
+        val pendingStatuses = runCatching { database.cancelBookCacheStatuses() }.getOrDefault(0)
+        return maxOf(activeJobs, pendingStatuses)
+    }
+
     /** 等某本书当前缓存任务结束（批量调试逐本排队用；取消/失败也会结束等待）。 */
     suspend fun waitUntilIdle(sourceId: String, bookUrl: String) {
-        val key = "$sourceId\u0000$bookUrl"
+        val key = bookKey(sourceId, bookUrl)
         while (jobs[key]?.isActive == true) delay(150)
     }
 
@@ -143,7 +181,9 @@ class BookCacheService(
             // 只记**第一条**失败原因：过去这里静默只计数，用户只看到"N 章未缓存"，
             // 完全无从判断是上游登录态、网络不通还是规则问题。
             val firstFailure = AtomicReference<String?>(null)
-            val cachedCount = AtomicInteger(alreadyCached.size)
+            // 只统计当前目录里能命中的章节；book_content_cache 里可能残留目录更新前的旧章节 URL，
+            // 直接用 alreadyCached.size 会把缓存数算到超过总章节数（用户实测 570 章显示 601 章）。
+            val cachedCount = AtomicInteger(chapters.count { it.url in alreadyCached })
             val lastProgressUpdate = AtomicLong(0L)
             val chapterConcurrency = book.chapterConcurrency
                 .takeIf { it > 0 }

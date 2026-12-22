@@ -899,14 +899,16 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .shelf-import-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 8px; font-size: 13px; font-weight: 550; cursor: pointer; border: 1px solid var(--line); background: var(--surface); color: var(--ink); transition: all .15s ease; }
 .shelf-import-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .shelf-page.drag-active { outline: 2px dashed var(--accent); outline-offset: -8px; background: color-mix(in srgb, var(--accent) 3%, transparent); }
-.shelf-card-info { padding: 12px 14px 6px; display: grid; gap: 4px; }
+.shelf-card-info { padding: 12px 14px 6px; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 4px; }
+/* 网格项默认 min-width:auto 会被 nowrap 的长章节名撑宽，导致卡片 overflow:hidden 直接裁字（无省略号） */
+.shelf-card-info > * { min-width: 0; }
 .shelf-card-name { margin: 0; font-size: 15px; font-weight: 650; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .shelf-card-name:hover { color: var(--accent); }
 .shelf-card-author { margin: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.shelf-card-meta { display: flex; align-items: center; gap: 8px; margin-top: 2px; flex-wrap: wrap; }
-.shelf-meta-chapter { font-size: 12px; color: var(--muted); }
+.shelf-card-meta { display: flex; align-items: center; gap: 8px; margin-top: 2px; min-width: 0; }
+.shelf-meta-chapter { flex: 1 1 auto; min-width: 0; max-width: 100%; font-size: 12px; line-height: 1.3; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .shelf-meta-chapter.completed { color: var(--accent-ink); font-weight: 600; }
-.shelf-card-group-tag { font-size: 10px; padding: 1px 6px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font-weight: 550; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shelf-card-group-tag { flex-shrink: 0; font-size: 10px; line-height: 1.3; padding: 1px 6px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font-weight: 550; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shelf-card-footer { display: flex; align-items: center; gap: 8px; padding: 8px 12px 12px; margin-top: auto; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
 .shelf-btn-read { flex: 1; height: 34px; border: 1px solid var(--accent); border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer; transition: all .15s ease; }
 .shelf-btn-read:hover { background: var(--accent); color: #fff; }
@@ -1053,6 +1055,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .manage-sheet-info small { font-size: 12px; color: var(--accent-ink); font-weight: 500; }
 .manage-sheet-header .close-btn { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; color: var(--muted); }
 .manage-sheet-actions { padding: 10px 12px 14px; display: grid; gap: 4px; }
+.manage-sheet-actions[hidden] { display: none; }
 .manage-action-row { width: 100%; display: grid; grid-template-columns: 36px minmax(0, 1fr) 20px; align-items: center; gap: 12px; padding: 11px 12px; border: 0; border-radius: 8px; background: transparent; text-align: left; cursor: pointer; color: var(--ink); transition: background .15s ease; }
 .manage-action-row:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 5%, transparent); }
 .manage-action-row:disabled { opacity: .6; cursor: wait; }
@@ -1111,6 +1114,106 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .book-info-edit-footer { display: flex; justify-content: flex-end; align-items: center; gap: 10px; padding: 14px 22px; border-top: 1px solid var(--line); background: var(--surface-muted); flex-shrink: 0; }
 .book-info-edit-footer button { height: 38px; padding: 0 18px; font-size: 13px; }
 
+/* 书籍信息编辑：按 MD3 预览重排（顶栏返回/保存、封面动作 + 书籍类型、autoGrow 文本域） */
+.edit-topbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 52px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+.edit-topbar-grow { flex: 1 1 auto; }
+.edit-topbar-button {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+}
+.edit-topbar-button:hover { background: var(--surface-muted); }
+.edit-topbar-button svg { width: 19px; height: 19px; }
+.book-info-edit-body.edit-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 16px 24px;
+}
+.edit-title { margin: 0; padding: 2px 2px 0; font-size: 22px; font-weight: 700; color: var(--ink); }
+.edit-cover-row { display: flex; gap: 14px; align-items: flex-start; }
+.edit-cover-row .edit-cover-preview-box img,
+.edit-cover-row .edit-cover-fallback {
+  width: 96px;
+  height: 132px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.edit-cover-side { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding-top: 6px; }
+.edit-cover-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: 100%; }
+.edit-cover-side .edit-cover-action {
+  width: 100%;
+  min-height: 58px;
+  height: auto;
+  padding: 6px 4px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.2;
+}
+.edit-cover-side .edit-cover-action span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.edit-cover-side .edit-cover-action svg { width: 18px; height: 18px; }
+.edit-cover-side .edit-cover-action:hover { border-color: var(--accent); color: var(--accent); }
+.edit-type-field { display: flex; flex-direction: column; gap: 6px; }
+.edit-type-field > span { padding-left: 2px; font-size: 12px; color: var(--muted); }
+.edit-type-field select {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  outline: none;
+}
+.edit-type-field select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.edit-meta-search { border-bottom: 0; padding-bottom: 0; min-width: 0; width: 100%; }
+.edit-fields-section { border-top: 0; padding-top: 0; }
+.edit-textarea {
+  width: 100%;
+  min-height: 74px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+}
+.edit-textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.edit-intro-textarea { min-height: 170px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+
 /* Meta Search Completion (In Book Info Edit Modal) */
 .meta-search-container { display: grid; gap: 10px; border-bottom: 1px solid var(--line); padding-bottom: 16px; }
 .meta-search-header-row { display: flex; justify-content: space-between; align-items: center; }
@@ -1140,15 +1243,15 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .meta-search-error-msg { font-size: 12px; color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, transparent); padding: 6px 10px; border-radius: 6px; }
 .meta-search-empty-tip { font-size: 12px; color: var(--muted); text-align: center; padding: 12px 0; }
 
-.meta-search-results-list { display: grid; gap: 8px; max-height: 220px; overflow-y: auto; padding-right: 4px; }
-.meta-search-card { display: flex; gap: 12px; align-items: center; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; transition: all .15s ease; }
+.meta-search-results-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; max-height: 220px; overflow-y: auto; overflow-x: hidden; padding-right: 4px; }
+.meta-search-card { display: flex; gap: 12px; align-items: center; min-width: 0; box-sizing: border-box; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; transition: all .15s ease; }
 .meta-search-card:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 .meta-search-card.chosen { border-color: var(--accent); background: var(--accent-soft); }
 .meta-search-card-cover img, .meta-cover-fallback { width: 44px; height: 60px; object-fit: cover; border-radius: 4px; border: 1px solid var(--line); flex-shrink: 0; }
 .meta-cover-fallback { display: grid; place-items: center; background: var(--surface-muted); color: var(--accent); font-weight: bold; font-size: 18px; }
-.meta-search-card-info { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
-.meta-search-card-title-row { display: flex; align-items: center; gap: 8px; }
-.meta-search-card-name { font-size: 13px; font-weight: 650; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta-search-card-info { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; overflow: hidden; }
+.meta-search-card-title-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.meta-search-card-name { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 650; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meta-search-card-source { font-size: 10px; color: var(--muted); background: var(--surface-muted); border: 1px solid var(--line); padding: 1px 6px; border-radius: 4px; flex-shrink: 0; max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meta-search-card-author { font-size: 11px; color: var(--muted); }
 .meta-search-card-author span { color: var(--ink); font-weight: 500; }

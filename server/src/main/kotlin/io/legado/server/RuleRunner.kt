@@ -30,6 +30,7 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.charset.Charset
 import java.time.Duration
+import java.util.Locale
 import java.util.zip.GZIPInputStream
 import java.util.zip.InflaterInputStream
 
@@ -444,6 +445,16 @@ class RuleRunner(
             else -> baseDoc.at(initRule)
         }
         fun value(key: String): String? = runCatching { root.value(rule.string(key), jsSandbox, body, bookUrl) }.getOrNull()
+        fun fallback(path: String): String? = runCatching { root.value(path, jsSandbox, body, bookUrl) }
+            .getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+        // 很多聚合源（如大灰狼）没有配置 ruleBookInfo.kind/status/score，但详情 JSON 根里自带
+        // `tags` / `status` / `score`；允许退回读取，否则详情页的标签永远不全（用户要求标签来自书源）。
+        val kind = value("kind")?.trim()?.takeIf { it.isNotEmpty() } ?: fallback("$.tags")
+        val wordCount = formatBookWordCount(value("wordCount"))
+        val status = value("status")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: fallback("$.status") ?: fallback("$.book_status")
+        val score = value("score")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: fallback("$.score") ?: fallback("$.rating")
         val name = sanitizeBookName(value("name"))
         return BookDetails(
             sourceId = sourceKey,
@@ -451,6 +462,9 @@ class RuleRunner(
             author = value("author"), intro = value("intro"),
             coverUrl = value("coverUrl")?.absolute(bookUrl),
             tocUrl = value("tocUrl")?.absolute(bookUrl) ?: bookUrl,
+            kind = kind,
+            wordCount = wordCount,
+            tags = buildBookTags(kind, wordCount, status, score),
             bookKind = resolveBookKind(source, bookUrl, book),
         )
     }
@@ -1475,6 +1489,11 @@ private class JsSourceRunner(private val runner: RuleRunner, private val source:
     fun details(bookUrl: String, book: BookContext? = null): BookDetails {
         val value = callOptional("getBookInfo", arrayOf(bookObject(bookUrl, book)))?.jsonObjectOrEmpty() ?: JsonObject(emptyMap())
         val name = sanitizeBookName(value.string("name"))
+        val kind = value.string("kind")?.trim()?.takeIf { it.isNotBlank() }
+            ?: value.string("tags")?.trim()?.takeIf { it.isNotBlank() }
+        val wordCount = formatBookWordCount(value.string("wordCount"))
+        val status = value.string("status")?.trim()?.takeIf { it.isNotBlank() }
+        val score = value.string("score")?.trim()?.takeIf { it.isNotBlank() }
         return BookDetails(
             sourceId = source.string("bookSourceUrl")!!,
             name = name.ifBlank { "未命名书籍" },
@@ -1482,6 +1501,9 @@ private class JsSourceRunner(private val runner: RuleRunner, private val source:
             intro = value.string("intro"),
             coverUrl = value.string("coverUrl"),
             tocUrl = value.string("tocUrl") ?: bookUrl,
+            kind = kind,
+            wordCount = wordCount,
+            tags = buildBookTags(kind, wordCount, status, score),
             bookKind = resolveBookKind(source, bookUrl, book),
         )
     }
@@ -1577,6 +1599,51 @@ internal fun normalizeJsonPath(raw: String): String {
  * 判据必须足够保守：JSON 文档里的 `novelName` / `data.novels` / `.intro` / `$.x` 判为路径；
  * `🏷️ 标签：…\n…`、`VIP\n…` 这类被 `{{}}` 拼出来的字面量模板必须原样返回，绝不能丢给 JsonPath。
  */
+/**
+ * 书源 `wordCount` 的展示格式（对齐 Android `StringUtils.wordCountFormat`）：
+ * 纯数字超过 1 万显示为「N万字」（最多一位小数），否则「N字」；非数字原样返回。
+ */
+private fun formatBookWordCount(raw: String?): String? {
+    val text = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    if (!text.matches(Regex("\\d+"))) return text
+    val words = text.toLongOrNull() ?: return text
+    if (words <= 0) return null
+    if (words <= 10_000) return "${words}字"
+    val wan = words / 10000.0
+    val formatted = if (wan == kotlin.math.floor(wan)) {
+        wan.toLong().toString()
+    } else {
+        String.format(Locale.US, "%.1f", wan).trimEnd('0').trimEnd('.')
+    }
+    return "${formatted}万字"
+}
+
+/**
+ * 详情页属性标签：按「字数 → 状态 → 评分 → 分类标签」的顺序去重。
+ *
+ * 分类串可能由逗号/换行分隔（Android 的 `Book.getSourceTagList()` 同口径）；
+ * 评分是纯数字时补上「分」用于展示（如 `7.9` → `7.9分`）。
+ */
+private fun buildBookTags(
+    kind: String?,
+    wordCount: String?,
+    status: String?,
+    score: String?,
+): List<String> {
+    val tags = LinkedHashSet<String>()
+    fun add(raw: String?) {
+        val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        tags.add(value)
+    }
+    add(wordCount)
+    add(status)
+    score?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+        add(if (raw.matches(Regex("\\d+(?:\\.\\d+)?"))) "${raw}分" else raw)
+    }
+    kind?.split(Regex("[,，\\r\\n]+"))?.forEach(::add)
+    return tags.toList()
+}
+
 internal fun looksLikeJsonPath(raw: String): Boolean {
     val path = raw.trim()
     if (path.isEmpty()) return false

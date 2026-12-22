@@ -343,6 +343,8 @@ class WebViewProxy(private val database: Database) {
     companion object {
         private const val TICKET_TTL_MS = 30 * 60 * 1000L
         private const val MAX_REDIRECTS = 6
+        /** 表单 POST 请求体上限（登录表单 / user_api 远小于此；防止未鉴权大包打爆内存）。 */
+        const val MAX_FORM_BODY_BYTES = 1024 * 1024
         private const val MAX_BODY_BYTES = 8 * 1024 * 1024
         private const val MAX_INLINE_BYTES = 4 * 1024 * 1024
         private const val MAX_INLINE_PAGES = 16

@@ -407,6 +407,17 @@ data class SourceLoginStateRecord(
     val intro: String? = null,
     val coverUrl: String? = null,
     val tocUrl: String,
+    /** 书源 `ruleBookInfo.kind` 的分类/标签串（可能由逗号或换行分隔多个标签）。 */
+    val kind: String? = null,
+    /** 书源 `ruleBookInfo.wordCount` 的字数展示（纯数字会格式化成「N万字」/「N字」）。 */
+    val wordCount: String? = null,
+    /**
+     * 详情页属性标签（字数 / 状态 / 评分 / 分类，按展示顺序去重）。
+     *
+     * 由书源详情规则（或聚合源详情 JSON 的 tags/status/score/word_number 字段）生成，
+     * 服务端落库到 `book_shelf.source_tags`，前端直接展示，不再每次自己拼。
+     */
+    val tags: List<String> = emptyList(),
     /**
      * 书籍变量（Legado `Book.variable` 解析后的键值表）。
      *
@@ -774,6 +785,10 @@ data class AutoCacheMediaRequest(
      * 让服务端做合并（而不是信任前端拼的 JSON）才能保证"编辑音色"永远不会误删别的键。
      */
     val customVariable: String? = null,
+    /** 书籍类型：`novel` / `comic` / `audio`（编辑页的「书籍类型」下拉）。 */
+    val bookKind: String? = null,
+    /** 简介（`book_shelf.details`）；null = 不改，空串 = 清空。 */
+    val intro: String? = null,
 )
 @Serializable data class CoverUploadResponse(
     val coverKey: String,
@@ -835,6 +850,11 @@ data class CachedBookRequest(
     val coverUrl: String? = null,
     val chapterIndex: Int? = null,
     val scrollPosition: Double? = null,
+    /**
+     * 当前阅读章节的实际标题（从 `book_chapter_index` 按章节地址/索引回查）。
+     * 没有目录索引的历史书或尚未读到章节时为 null，前端回退到「第 N 章」。
+     */
+    val chapterTitle: String? = null,
     val lastReadAt: Long,
     val cachedChapters: Int = 0,
     val totalChapters: Int = 0,
@@ -848,6 +868,8 @@ data class CachedBookRequest(
      * 详情页/列表/管理弹窗读它即可，不必每次重新跑书源规则。
      */
     val intro: String? = null,
+    /** 详情页标签（字数/状态/评分/分类）——落库在 `book_shelf.source_tags`，刷新详情时同步。 */
+    val sourceTags: List<String> = emptyList(),
     val alternateSources: List<SearchResult> = emptyList(),
     val groupName: String? = null,
     val bookKind: String = "novel",

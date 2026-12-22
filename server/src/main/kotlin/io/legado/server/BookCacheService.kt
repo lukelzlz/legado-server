@@ -10,6 +10,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -43,6 +45,7 @@ class BookCacheService(
     private val resumeGeneration = AtomicLong(0)
     /** 本次续做周期里被单本取消的书：后续批次不再把旧请求重新入队。 */
     private val resumeSkipped = ConcurrentHashMap.newKeySet<String>()
+    private val cancelLock = Any()
 
     /**
      * 全局并发闸门：限制**整机**同时在飞的章节抓取数。
@@ -70,7 +73,7 @@ class BookCacheService(
                 if (!isActive || resumeGeneration.get() != generation) return@launch
                 for (request in batch) {
                     if (resumeGeneration.get() != generation) return@launch
-                    if (!resumeSkipped.contains(bookKey(request.sourceId, request.bookUrl))) enqueue(request)
+                    if (!resumeSkipped.contains(bookKey(request.sourceId, request.bookUrl))) enqueueInternal(request, expectedResumeGeneration = generation)
                 }
                 delay(RESUME_BATCH_DELAY_MS)
             }
@@ -86,14 +89,21 @@ class BookCacheService(
     }
 
     fun enqueue(book: CachedBookRequest) {
+        enqueueInternal(book, expectedResumeGeneration = null)
+    }
+
+    private fun enqueueInternal(book: CachedBookRequest, expectedResumeGeneration: Long?) {
         if (isLocalBook(book.sourceId, book.bookUrl)) {
             database.ensureLocalBookStatusReady(book.sourceId, book.bookUrl)
             return
         }
         val key = bookKey(book.sourceId, book.bookUrl)
-        if (jobs[key]?.isActive == true) return
-        jobs[key] = scope.launch {
-            try { cache(book) } finally { jobs.remove(key) }
+        synchronized(cancelLock) {
+            if (expectedResumeGeneration != null && resumeGeneration.get() != expectedResumeGeneration) return
+            if (jobs[key]?.isActive == true) return
+            jobs[key] = scope.launch {
+                try { cache(book) } finally { jobs.remove(key) }
+            }
         }
     }
 
@@ -119,12 +129,17 @@ class BookCacheService(
      * @return 取消的活动任务数或落库的待办数（任一 >0 表示确实停掉了后台工作）
      */
     fun cancelAll(): Int {
-        resumeGeneration.incrementAndGet()
-        resumeJob?.cancel()
-        resumeJob = null
-        val activeJobs = jobs.values.count { it.isActive }
-        jobs.values.toList().forEach { it.cancel() }
-        jobs.clear()
+        val activeJobs: Int
+        val toCancel: List<Job>
+        synchronized(cancelLock) {
+            resumeGeneration.incrementAndGet()
+            resumeJob?.cancel()
+            resumeJob = null
+            toCancel = jobs.values.toList()
+            activeJobs = toCancel.count { it.isActive }
+            jobs.clear()
+        }
+        toCancel.forEach { it.cancel() }
         val pendingStatuses = runCatching { database.cancelBookCacheStatuses() }.getOrDefault(0)
         return maxOf(activeJobs, pendingStatuses)
     }
@@ -153,6 +168,7 @@ class BookCacheService(
                     tocUrlHint = book.tocUrl,
                 )
             }
+            coroutineContext.ensureActive()
             database.persistBookVariables(bookContext)
             if (chapters.isEmpty()) throw RuleExecutionException("目录规则未提取到章节")
 
@@ -175,6 +191,7 @@ class BookCacheService(
             val alreadyCached = database.cachedChapterUrls(book.sourceId, book.bookUrl)
             val remaining = targetChapters.filter { it.url !in alreadyCached }
 
+            coroutineContext.ensureActive()
             database.beginBookCache(book.sourceId, book.bookUrl, chapters.size)
 
             val failures = AtomicInteger(0)
@@ -199,7 +216,7 @@ class BookCacheService(
             coroutineScope {
                 val batches = remaining.chunked(chapterConcurrency)
                 for ((index, batch) in batches.withIndex()) {
-                    if (!isActive) break
+                    ensureActive()
                     batch.map { chapter ->
                         async {
                             semaphore.withPermit {
@@ -254,6 +271,7 @@ class BookCacheService(
                 val reason = firstFailure.get()
                 if (reason == null) "$totalFailures 章未缓存" else "$totalFailures 章未缓存（首条原因：$reason）"
             }
+            coroutineContext.ensureActive()
             database.finishBookCache(book.sourceId, book.bookUrl, error)
             val illustrationNote = if (illustrationFailures.get() == 0) {
                 "插图=$illustrationsCached"

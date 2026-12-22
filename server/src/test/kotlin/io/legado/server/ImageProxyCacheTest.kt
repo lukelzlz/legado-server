@@ -240,6 +240,74 @@ class ImageProxyCacheTest {
     }
 
     @Test
+    fun `refuses over budget upstream requests before doing another dns check`() {
+        val budget = UpstreamBudget(1)
+        var dnsChecks = 0
+        budget.consumeThen { dnsChecks++ }
+        assertEquals(1, dnsChecks)
+
+        // 修复前先解析再扣格：预算已经用尽时还会多打一次 forceRefresh 的 DNS 查询。
+        assertThrows(IllegalStateException::class.java) {
+            budget.consumeThen { dnsChecks++ }
+        }
+        assertEquals("预算耗尽后不得再做 DNS 复核", 1, dnsChecks)
+    }
+
+    @Test
+    fun `keeps gc due after a failed run and only cools down after success`() {
+        val directory = Files.createTempDirectory("legado-image-proxy")
+        try {
+            val interval = 10 * 60 * 1000L
+            val cache = ImageProxyCache(
+                directory,
+                injectedFetcher = { "image/png" to pngBytes() },
+                gcIntervalMs = interval,
+            )
+            var runs = 0
+            val now = 1_000_000L
+
+            // 第一次清扫失败：时间戳不得推进，否则缓存要再等 10 分钟才重试。
+            cache.runGcIfDue(now) {
+                runs++
+                error("cache directory unavailable")
+            }
+            assertEquals(1, runs)
+            cache.runGcIfDue(now + 1) { runs++ }
+            assertEquals(2, runs)
+
+            // 成功之后才进入拍频：紧接着的调用必须被拦下。
+            cache.runGcIfDue(now + 2) { runs++ }
+            assertEquals(2, runs)
+            cache.runGcIfDue(now + 1 + interval) { runs++ }
+            assertEquals(3, runs)
+        } finally {
+            deleteRecursively(directory)
+        }
+    }
+
+    @Test
+    fun `does not start a second gc while one is already running`() {
+        val directory = Files.createTempDirectory("legado-image-proxy")
+        try {
+            val cache = ImageProxyCache(
+                directory,
+                injectedFetcher = { "image/png" to pngBytes() },
+                gcIntervalMs = 10 * 60 * 1000L,
+            )
+            var runs = 0
+            val now = 1_000_000L
+            cache.runGcIfDue(now) {
+                runs++
+                // 重入：上一次清扫还在跑（时间戳也没推进），必须直接返回。
+                cache.runGcIfDue(now + 60 * 60 * 1000L) { runs++ }
+            }
+            assertEquals(1, runs)
+        } finally {
+            deleteRecursively(directory)
+        }
+    }
+
+    @Test
     fun `falls back to a plain move when the filesystem rejects ATOMIC_MOVE`() {
         var plainUsed = false
         val moved = moveWithAtomicFallback(

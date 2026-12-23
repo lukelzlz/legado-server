@@ -24,7 +24,8 @@ export function formatSourceJson(raw: string): string {
       return s
     }
     if (Array.isArray(data)) {
-      if (data.length === 1) return formatOne(data[0])
+      // 单元素数组结构，保存为数组格式（避免 [obj] → obj 的结构改变）
+      if (data.length === 1) return '[\n  ' + formatOne(data[0]) + '\n]'
       return '[\n' + data.map(o => formatOne(o).split('\n').map(l => '  ' + l).join('\n')).join(',\n') + '\n]'
     }
     return formatOne(data)

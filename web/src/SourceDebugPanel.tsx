@@ -198,7 +198,7 @@ export function SourceDebugPanel({ sourceId, text, savedJson, onSave }: Props) {
       if (key === 'search') p = api.search(keyword || '测试', [sourceId])
       else if (key === 'details') p = api.details(sourceId, bust(target ?? bookUrl))
       else if (key === 'chapters') p = api.chapters(sourceId, bust(target ?? bookUrl))
-      else p = api.content(sourceId, target ?? chapterUrl, bookForContent ?? (bookUrl || undefined), undefined, true)
+      else p = api.content(sourceId, target ?? chapterUrl, bookForContent ?? (bookUrl || undefined), undefined, false)
       const result = await p
       // 站点偶发返回空正文时不算成功，让全链路自动换下一章重试
       if (key === 'content' && !String((result as { content?: string } | null)?.content || '').trim()) {
@@ -266,8 +266,6 @@ export function SourceDebugPanel({ sourceId, text, savedJson, onSave }: Props) {
     if (!await ensureSaved()) return
     if ((key === 'details' || key === 'chapters') && !bookUrl) { setMsg('请先填 bookUrl，或运行一次搜索'); return }
     if (key === 'content' && !chapterUrl) { setMsg('请先填 chapterUrl，或运行一次目录调试'); return }
-    setMsg('')
-    if (!await ensureSaved()) return
     setBusy(true); setProseOpen(false)
     try { await runOne(key) } catch { /* 错误已显示在卡片中 */ }
     finally { setBusy(false) }

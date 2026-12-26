@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.5.0](https://github.com/lukelzlz/legado-server/compare/v0.4.0...v0.5.0) (2026-12-26)
+
+
+### Features
+
+* refine reader controls, CJK fonts, and batch source health checks ([#121](https://github.com/lukelzlz/legado-server/issues/121)) ([9a853e1](https://github.com/lukelzlz/legado-server/commit/9a853e1130b2df909a7a149086f1cdc7bdfe1487))
+* **web:** 书源编辑器打开自动格式化 + 在线调试面板 ([#122](https://github.com/lukelzlz/legado-server/issues/122)) ([044ce41](https://github.com/lukelzlz/legado-server/commit/044ce410645ac76087853efd94926a9c5ec9e75f))
+
+
+### Bug Fixes
+
+* harden loopback check, upstream budget order, and cache GC timestamp ([#124](https://github.com/lukelzlz/legado-server/issues/124)) ([0398e57](https://github.com/lukelzlz/legado-server/commit/0398e576ae1d6432a6a7d5450b22ba4e07a3e43b))
+* stabilize BulkCacheCancelTest and show full test diffs in CI ([#125](https://github.com/lukelzlz/legado-server/issues/125)) ([ab20291](https://github.com/lukelzlz/legado-server/commit/ab20291bad0b1ad7f45ea863da65a6ed086a5198))
+* 书架详情、缓存与内置浏览器多项修复 ([17e0721](https://github.com/lukelzlz/legado-server/commit/17e07211cf4b48c60fda48d19305ec532f22c319))
+
 ## [0.4.0](https://github.com/lukelzlz/legado-server/compare/v0.3.0...v0.4.0) (2026-12-21)
 
 

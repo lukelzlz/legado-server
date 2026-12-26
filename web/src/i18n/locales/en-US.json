@@ -1027,6 +1027,7 @@
     "supportLoginAuth": "Supports login authentication",
     "loginBadge": "Login",
     "loginButton": "Login",
+    "debugButton": "Debug",
     "validateButton": "Validate",
     "saveButton": "Save",
     "editorAria": "Book source JSON editor",

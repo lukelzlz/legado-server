@@ -1,0 +1,68 @@
+/* 在线调试面板：配色全部走系统主题变量（light / paper / dark 自动跟随） */
+.debug-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:0 16px;border:1px solid var(--accent);border-radius:5px;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;background:var(--accent-soft);color:var(--accent-ink)}
+.debug-btn:hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 22%,var(--surface))}
+.dj-panel{margin:0;border-top:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.dj-head{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.dj-kicker{font-size:11px;letter-spacing:1px;color:var(--accent);font-weight:600}
+.dj-title{font-size:15px;font-weight:600;margin:2px 0 0;color:var(--ink)}
+.dj-sub{font-size:12px;color:var(--muted)}
+.dj-tabs{display:flex;gap:4px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--surface-muted);flex-wrap:wrap}
+.dj-tab{padding:9px 14px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--muted);font-size:13px;cursor:pointer;font-family:inherit}
+.dj-tab.active{color:var(--accent-ink);border-bottom-color:var(--accent);font-weight:600}
+.dj-tab:hover{background:var(--accent-soft);color:var(--ink)}
+.dj-body{padding:14px 16px 18px}
+.dj-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.dj-input{border:1px solid var(--line);border-radius:6px;padding:6px 10px;font:inherit;font-size:13px;min-width:210px;outline:0;background:var(--surface);color:var(--ink)}
+.dj-input:focus{border-color:var(--accent)}
+.dj-btn{font:inherit;font-size:13px;cursor:pointer;border-radius:6px;border:1px solid var(--line);background:var(--surface-muted);color:var(--ink);padding:6px 13px}
+.dj-btn:hover{border-color:var(--accent);background:var(--accent-soft)}
+.dj-btn.primary{background:var(--accent);border-color:var(--accent);color:var(--canvas)}
+.dj-btn.primary:hover{background:var(--accent-ink);color:var(--canvas)}
+.dj-btn.link{border:0;background:none;color:var(--accent-ink);padding:2px 6px;font-size:12px}
+.dj-chip{display:inline-flex;align-items:center;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+.dj-chip.gray{background:var(--surface-muted);color:color-mix(in srgb,var(--ink) 75%,var(--muted))}
+.dj-warn{margin:0 0 12px;padding:9px 12px;background:color-mix(in srgb,var(--danger) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--danger) 38%,var(--line));border-radius:6px;color:var(--danger);font-size:13px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.dj-step{margin:0 0 12px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
+.dj-step-head{padding:8px 12px;background:var(--surface-muted);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.dj-step-title{font-weight:600;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink)}
+.dj-num{width:20px;height:20px;border-radius:50%;background:var(--accent);color:var(--canvas);font-size:11px;display:inline-flex;align-items:center;justify-content:center}
+.dj-step-body{padding:10px 12px}
+.dj-tools{margin-bottom:6px;display:flex;gap:2px;align-items:center}
+.dj-mini{font-size:12px;color:var(--muted);margin-bottom:6px}
+.dj-table{width:100%;border-collapse:collapse;font-size:13px}
+.dj-table td,.dj-table th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;color:var(--ink)}
+.dj-table th{color:var(--muted);font-weight:600;background:var(--surface-muted);white-space:nowrap}
+.dj-table tr.dj-clickable{cursor:pointer}
+.dj-table tr.dj-clickable:hover{background:var(--accent-soft)}
+.dj-kv td:first-child{width:130px;color:var(--muted);white-space:nowrap}
+.dj-url{font:12px/1.5 Consolas,monospace;color:var(--accent-ink);word-break:break-all}
+.dj-mono{font:12px/1.6 Consolas,monospace;white-space:pre-wrap;word-break:break-word;background:var(--surface-muted);border:1px solid var(--line);border-radius:6px;padding:10px;max-height:260px;overflow:auto;color:var(--ink)}
+.dj-prose{white-space:pre-wrap;line-height:1.9;max-height:230px;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:10px 14px;font-size:13px;color:var(--ink)}
+.dj-prose.open{max-height:none}
+.dj-err{background:color-mix(in srgb,var(--danger) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--danger) 40%,var(--line));color:var(--danger);border-radius:6px;padding:9px 12px;font:12px/1.6 Consolas,monospace;white-space:pre-wrap;word-break:break-word}
+.dj-ok{background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));color:var(--accent-ink);border-radius:6px;padding:7px 12px;font-size:13px;margin-bottom:10px}
+/* === 在线调试面板布局修正 2026-12-22 === */
+.source-editor>header .editor-actions{width:auto;max-width:100%;flex:0 0 auto;justify-content:flex-end}
+.source-editor>header .editor-actions button{flex:0 0 auto;min-width:80px}
+.source-editor:has(.dj-panel){display:flex;flex-direction:column;overflow:visible;min-height:0}
+.source-editor:has(.dj-panel)>textarea{flex:0 0 auto;height:240px;min-height:200px;max-height:50vh}
+.source-editor:has(.dj-panel) .dj-panel{flex:0 0 auto;height:auto;overflow:visible}
+.source-editor:has(.dj-panel)>footer{flex:0 0 auto}
+.dj-panel .dj-body{padding:14px 16px 22px}
+.dj-panel .dj-mono{max-height:360px}
+.dj-panel .dj-prose{max-height:420px}
+.sources-content:has(.dj-panel){display:flex;flex-direction:column}
+.sources-content:has(.dj-panel) .source-editor{flex:0 0 auto;height:auto}
+/* === 手机窄屏可读性：小字加大、次要文字加深 === */
+@media (max-width:640px){
+  .dj-panel{font-size:14px}
+  .dj-sub,.dj-mini,.dj-url,.dj-mono,.dj-err{font-size:13px}
+  .dj-btn.link{font-size:13px}
+  .dj-sub,.dj-mini,.dj-kv td:first-child,.dj-table th{color:color-mix(in srgb,var(--ink) 72%,var(--muted))}
+  .dj-head,.dj-body{padding-left:12px;padding-right:12px}
+  .dj-tabs{padding:0 8px}
+  .dj-tab{padding:9px 10px}
+  .dj-input{min-width:0;flex:1 1 160px}
+  .dj-table td,.dj-table th{padding:7px 6px}
+  .dj-kv td:first-child{width:104px}
+}

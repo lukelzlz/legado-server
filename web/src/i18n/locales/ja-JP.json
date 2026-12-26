@@ -1027,6 +1027,7 @@
     "supportLoginAuth": "ログイン認証に対応",
     "loginBadge": "ログイン",
     "loginButton": "ログイン",
+    "debugButton": "デバッグ",
     "validateButton": "検証",
     "saveButton": "保存",
     "editorAria": "書源 JSON エディタ",

@@ -118,41 +118,14 @@ async function cleanupBook(): Promise<void> {
   }
 }
 
-/** 阅读器的顶栏/底栏默认是隐藏的（`toolbars-hidden` 时 `pointer-events: none`），
- *  点正文**中间**才唤出（上下三分之一分别是上一页/下一页的翻滚区，点错会翻章）。
- *  正文还在 loading 时点击会被忽略，所以这里重试几次。 */
+/** Docked text-reader controls should be available without tapping the body. */
 async function showReaderToolbars(page: import('puppeteer-core').Page): Promise<void> {
-  for (let attempt = 0; attempt < 6; attempt++) {
-    if (await page.$('.reader-workspace.toolbars-open')) return
-    const point = await page.evaluate(() => ({ x: window.innerWidth / 2, y: window.innerHeight / 2 }))
-    await page.mouse.click(point.x, point.y)
-    await new Promise(resolve => setTimeout(resolve, 600))
-  }
-  const state = await page.$eval('.reader-workspace', el => el.className)
-  const diagnostic = await page.evaluate(() => {
-    const articles = Array.from(document.querySelectorAll('.reading-content') as unknown as HTMLElement[])
-    const cx = window.innerWidth / 2
-    const cy = window.innerHeight / 2
-    const hit = document.elementFromPoint(cx, cy) as HTMLElement | null
-    return {
-      class: (document.querySelector('.reader-workspace') as HTMLElement | null)?.className,
-      scrollY: window.scrollY,
-      articles: articles.map(el => ({
-        idx: el.dataset.chapterIndex,
-        current: el.className.includes('is-scroll-neighbor') ? false : true,
-        top: Math.round(el.getBoundingClientRect().top),
-        height: Math.round(el.getBoundingClientRect().height),
-      })),
-      centerHit: hit ? `${hit.tagName}.${hit.className}` : 'none',
-      selection: window.getSelection()?.toString().length ?? 0,
-    }
-  })
-  await page.screenshot({ path: path.join(SHOT_DIR, 'debug-toolbars.png') })
-  throw new Error(`点正文没能唤出阅读器工具条，当前 class=${state}，诊断=${JSON.stringify(diagnostic)}`)
+  await page.waitForSelector('.reader-workspace-docked > .reader-header', { visible: true })
+  await page.waitForSelector('.reader-workspace-docked > .reader-floating-footer', { visible: true })
 }
 
 /** 用**真实滚轮事件**滚动正文。
- *  不能用 `window.scrollTo`：阅读器在恢复/对齐期间会用 rAF 反复纠偏（约 2 秒），
+ *  不能直接设置 scrollTop：阅读器在恢复/对齐期间会用 rAF 反复纠偏（约 2 秒），
  *  只有真实的 wheel 事件会取消那轮纠偏（`cancelRetry`），这也正是真人滚动的行为。 */
 async function scrollReader(page: import('puppeteer-core').Page, deltaY: number): Promise<void> {
   await page.mouse.move(10, Math.round((await page.evaluate(() => window.innerHeight)) / 2))
@@ -195,6 +168,7 @@ async function main(): Promise<void> {
   try {
     const page = await browser.newPage()
     await page.setViewport({ width: 1280, height: 900 })
+    await page.evaluateOnNewDocument(() => localStorage.setItem('legado-locale-v1', 'zh-CN'))
     page.on('console', message => {
       if (message.type() === 'error') console.log(`   [browser console] ${message.text()}`)
     })
@@ -288,15 +262,15 @@ async function main(): Promise<void> {
     // 7) 跳转真的把视口带回书签位置：先滚到下方，再点第 1 条 → 视口必须**向上退回**
     //    （不能断言 scrollY≈0：本地书会记住上次阅读进度，书签完全可能落在第 3 章）
     await scrollReader(page, 900)
-    const scrolledY = await page.evaluate(() => Math.round(window.scrollY))
+    const scrolledY = await page.evaluate(() => Math.round((document.querySelector('.reading-scroll-window')?.scrollTop ?? 0)))
     assert.ok(scrolledY > 100, `滚轮没有滚动正文（scrollY=${scrolledY}）`)
     await showReaderToolbars(page)
     await clickHeaderButton(page, '书签')
     await page.waitForSelector('.bookmark-item', { timeout: 10000 })
     await (await page.$('.bookmark-jump'))?.click()
     await page.waitForFunction(() => !document.querySelector('.bookmark-dialog'), { timeout: 10000 })
-    await page.waitForFunction((from) => window.scrollY < from - 200, { timeout: 15000 }, scrolledY)
-    console.log(`7/9 scrolled to ${scrolledY}, jump back: scrollY=${await page.evaluate(() => Math.round(window.scrollY))}`)
+    await page.waitForFunction((from) => (document.querySelector('.reading-scroll-window')?.scrollTop ?? 0) < from - 200, { timeout: 15000 }, scrolledY)
+    console.log(`7/9 scrolled to ${scrolledY}, jump back: scrollY=${await page.evaluate(() => Math.round((document.querySelector('.reading-scroll-window')?.scrollTop ?? 0)))}`)
 
     // 8) 反方向：在中间位置加一条书签 → 滚回顶部 → 跳过去应落在中间
     await scrollReader(page, 700)
@@ -319,15 +293,15 @@ async function main(): Promise<void> {
     await page.waitForSelector('.bookmark-item', { timeout: 10000 })
     const jumps = await page.$$('.bookmark-jump')
     await jumps[jumps.length - 1]?.click()
-    await page.waitForFunction(() => window.scrollY > 200, { timeout: 15000 })
-    console.log(`8/9 jump back to mid-chapter bookmark: scrollY=${await page.evaluate(() => Math.round(window.scrollY))}`)
+    await page.waitForFunction(() => (document.querySelector('.reading-scroll-window')?.scrollTop ?? 0) > 200, { timeout: 15000 })
+    console.log(`8/9 jump back to mid-chapter bookmark: scrollY=${await page.evaluate(() => Math.round((document.querySelector('.reading-scroll-window')?.scrollTop ?? 0)))}`)
 
-    // 9) 底部悬浮栏（手机视口）：5 格均分，第 4 格是「添加书签」
+    // 9) 手机视口：从底栏「更多」添加书签
     await page.setViewport({ width: 390, height: 844 })
     await new Promise(resolve => setTimeout(resolve, 600))
     await showReaderToolbars(page)
     const navCount = await page.$$eval('.mobile-reader-nav .mobile-nav-btn', nodes => nodes.length)
-    assert.equal(navCount, 5, `底部悬浮栏应为 5 格，实际 ${navCount}`)
+    assert.equal(navCount, 4, `手机底栏应为 4 格，实际 ${navCount}`)
     const navLabels = await page.$$eval('.mobile-reader-nav .mobile-nav-btn', nodes => nodes.map(node => (node.textContent || '').trim()))
     // 先挪一点再点：同一位置重复加会按唯一键合并（那才是对的），这里要验证的是"新增一条"
     await scrollReader(page, 500)
@@ -335,7 +309,9 @@ async function main(): Promise<void> {
     const countBeforeNav = await (await fetch(`${BASE_URL}/api/bookmarks?bookName=${encodeURIComponent(BOOK_TITLE)}`, {
       headers: { Cookie: await sessionCookie() },
     }).then(res => res.json()) as { items: unknown[] }).items.length
-    await (await page.$$('.mobile-reader-nav .mobile-nav-btn'))[3]?.click()
+    await page.click('.mobile-reader-nav [aria-haspopup="dialog"]')
+    await page.waitForSelector('.reader-more-dialog[open]')
+    await page.locator('.reader-more-dialog button::-p-text(添加书签)').click()
     await page.waitForFunction(() => document.body.innerText.includes('已添加书签'), { timeout: 10000 })
     await page.screenshot({ path: path.join(SHOT_DIR, 'bookmark-mobile-nav.png') })
     const countAfterNav = await (await fetch(`${BASE_URL}/api/bookmarks?bookName=${encodeURIComponent(BOOK_TITLE)}`, {
@@ -366,6 +342,10 @@ async function main(): Promise<void> {
     //     先补一条「只存在于书签里、不在书架上的书」的书签，验证「一股脑全存、不论有没有这本书」
     await page.setViewport({ width: 1280, height: 900 })
     const { cookie, csrf } = await sessionAuth()
+    const existing = await fetch(`${BASE_URL}/api/bookmarks/overview`, { headers: { Cookie: cookie } })
+    assert.ok(existing.ok)
+    const existingOverview = await existing.json() as { items: Array<{ bookName: string }> }
+    const existingBooks = existingOverview.items.filter(item => item.bookName !== BOOK_TITLE).map(item => item.bookName)
     const orphanBook = `${BOOK_TITLE}·未在架`
     const addOrphan = await fetch(`${BASE_URL}/api/bookmarks`, {
       method: 'POST',
@@ -461,7 +441,8 @@ async function main(): Promise<void> {
     }
     const strays = (overview.items ?? []).filter(item => item.bookName.startsWith(BOOK_TITLE))
     assert.equal(strays.length, 0, `库里不应再有联调书签：${JSON.stringify(strays)}`)
-    assert.ok((overview.items ?? []).length > 0, '真实导入的书签书不能被误删')
+    const remainingBooks = new Set((overview.items ?? []).map(item => item.bookName))
+    for (const title of existingBooks) assert.ok(remainingBooks.has(title), `已有书签书不能被误删：${title}`)
     await page.screenshot({ path: path.join(SHOT_DIR, 'bookmarks-page-after-batch.png') })
     console.log(`13/13 left batch deleted the orphan book; library still has ${(overview.items ?? []).length} book(s)`)
 

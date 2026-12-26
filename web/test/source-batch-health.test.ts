@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { api, setCsrfToken, BatchSourceRequest, BatchSourceResponse, SourceHealthCheckResponse } from '../src/api'
+import { api, setCsrfToken, BatchSourceResponse, SourceHealthCheckResponse } from '../src/api'
+import { checkSourceHealthBatches } from '../src/sourceHealthCheck'
 
 test('Source Batch Management & Health Check API Test Suite', async (t) => {
   setCsrfToken('mock-csrf-token')
@@ -141,6 +142,64 @@ test('Source Batch Management & Health Check API Test Suite', async (t) => {
     } finally {
       globalThis.fetch = originalFetch
     }
+  })
+
+  await t.test('health batches report partial progress and abort without publishing the unfinished batch', async () => {
+    const controller = new AbortController()
+    const ids = Array.from({ length: 17 }, (_, index) => `fixture-${index}`)
+    const sent: string[][] = []
+    const progress: number[] = []
+    t.mock.method(globalThis, 'fetch', async (_input: string, init: RequestInit) => {
+      const batch: string[] = JSON.parse(init.body as string).ids
+      sent.push(batch)
+      const requestSignal = init.signal!
+      if (sent.length === 2) {
+        assert.deepEqual(progress, [8])
+        return new Promise<Response>((_resolve, reject) => {
+          requestSignal.addEventListener('abort', () => reject(requestSignal.reason), { once: true })
+          controller.abort()
+        })
+      }
+      return Response.json({ results: [{ id: batch[0], statusCategory: 'unverified' }] })
+    })
+    try {
+      await assert.rejects(checkSourceHealthBatches(ids, controller.signal, (batch, items, checked) => {
+        assert.deepEqual(batch, ids.slice(0, 8))
+        assert.equal(items[0].statusCategory, 'unverified')
+        progress.push(checked)
+      }), { name: 'AbortError' })
+      assert.deepEqual(sent, [ids.slice(0, 8), ids.slice(8, 16)])
+      assert.deepEqual(progress, [8])
+    } finally {
+      t.mock.restoreAll()
+    }
+  })
+
+  await t.test('a gateway failure is retried, then skipped without discarding later results', async (sub) => {
+    const ids = Array.from({ length: 17 }, (_, index) => `fixture-${index}`)
+    const requestStarts: string[] = []
+    const progress: number[] = []
+    sub.mock.method(globalThis, 'fetch', async (_input: string, init: RequestInit) => {
+      const batch: string[] = JSON.parse(init.body as string).ids
+      requestStarts.push(batch[0])
+      return batch[0] === ids[8]
+        ? new Response('Gateway Timeout', { status: 504 })
+        : Response.json({ results: batch.map(id => ({ id, statusCategory: 'valid' })) })
+    })
+    const result = await checkSourceHealthBatches(ids, new AbortController().signal, (_batch, _items, answered) => progress.push(answered))
+    assert.deepEqual(requestStarts, [ids[0], ids[8], ids[8], ids[16]])
+    assert.deepEqual(progress, [8, 9])
+    assert.deepEqual(result.unanswered, ids.slice(8, 16))
+    assert.deepEqual(result.results.map(item => item.id), [...ids.slice(0, 8), ids[16]])
+  })
+
+  await t.test('expired authentication does not retry or visit remaining batches', async (sub) => {
+    const ids = Array.from({ length: 17 }, (_, index) => `fixture-${index}`)
+    const fetchMock = sub.mock.method(globalThis, 'fetch', async () => new Response('Unauthorized', { status: 401 }))
+    const result = await checkSourceHealthBatches(ids, new AbortController().signal, () => assert.fail('Must not publish synthetic results'))
+    assert.equal(fetchMock.mock.callCount(), 1)
+    assert.deepEqual(result.unanswered, ids)
+    assert.deepEqual(result.results, [])
   })
 
   await t.test('api.exportSources should serialize ids properly', async () => {

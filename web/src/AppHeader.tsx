@@ -42,6 +42,18 @@ export function AppHeader({
   const [menuOpen, setMenuOpen] = useState(false)
   const [canInstall, setCanInstall] = useState(false)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
+  const navRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    const nav = navRef.current
+    const active = nav?.querySelector('[aria-current="page"]')
+    if (!nav || !active) return
+    const viewport = nav.getBoundingClientRect()
+    const item = active.getBoundingClientRect()
+    if (item.left < viewport.left || item.right > viewport.right) {
+      nav.scrollLeft += (item.left + item.right - viewport.left - viewport.right) / 2
+    }
+  }, [page, i18n.resolvedLanguage])
 
   useEffect(() => {
     return subscribePwaInstall(setCanInstall)
@@ -264,10 +276,11 @@ export function AppHeader({
         <strong>{t('login.brand')}</strong>
       </button>
 
-      <nav aria-label={t('header.mainNav')}>
+      <nav ref={navRef} aria-label={t('header.mainNav')}>
         <button
           type="button"
           className={page === 'library' ? 'active' : ''}
+          aria-current={page === 'library' ? "page" : undefined}
           onClick={() => onNavigate('library')}
         >
           {t('header.library')}
@@ -282,6 +295,7 @@ export function AppHeader({
         <button
           type="button"
           className={page === 'explore' ? 'active' : ''}
+          aria-current={page === 'explore' ? "page" : undefined}
           onClick={() => onNavigate('explore')}
         >
           {t('header.explore', '发现')}
@@ -289,6 +303,7 @@ export function AppHeader({
         <button
           type="button"
           className={page === 'shelf' || page === 'detail' ? 'active' : ''}
+          aria-current={page === 'shelf' || page === 'detail' ? "page" : undefined}
           onClick={() => onNavigate('shelf')}
         >
           {t('header.shelf')}
@@ -296,6 +311,7 @@ export function AppHeader({
         <button
           type="button"
           className={page === 'bookmarks' ? 'active' : ''}
+          aria-current={page === 'bookmarks' ? "page" : undefined}
           onClick={() => onNavigate('bookmarks')}
         >
           {t('header.bookmarks', '书签')}
@@ -303,6 +319,7 @@ export function AppHeader({
         <button
           type="button"
           className={page === 'sources' ? 'active' : ''}
+          aria-current={page === 'sources' ? "page" : undefined}
           onClick={() => onNavigate('sources')}
         >
           {t('header.sources')}
@@ -310,6 +327,7 @@ export function AppHeader({
         <button
           type="button"
           className={page === 'subscriptions' ? 'active' : ''}
+          aria-current={page === 'subscriptions' ? "page" : undefined}
           onClick={() => onNavigate('subscriptions')}
         >
           {t('header.subscriptions')}
@@ -317,6 +335,7 @@ export function AppHeader({
         <button
           type="button"
           className={page === 'rules' ? 'active' : ''}
+          aria-current={page === 'rules' ? "page" : undefined}
           onClick={() => onNavigate('rules')}
         >
           {t('header.rules')}
@@ -324,6 +343,7 @@ export function AppHeader({
         <button
           type="button"
           className={page === 'webdav' ? 'active' : ''}
+          aria-current={page === 'webdav' ? "page" : undefined}
           title={t('header.webdavTitle')}
           onClick={() => onNavigate('webdav')}
         >

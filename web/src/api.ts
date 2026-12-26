@@ -406,7 +406,7 @@ export type SourceHealthCheckItem = {
   ok: boolean
   latencyMs: number
   statusCode: number
-  statusCategory: 'valid' | 'slow' | 'failed' | 'blocked'
+  statusCategory: 'valid' | 'slow' | 'failed' | 'blocked' | 'unverified'
   error?: string
 }
 
@@ -417,6 +417,7 @@ export type SourceHealthCheckResponse = {
   failedCount: number
   durationMs: number
   results: SourceHealthCheckItem[]
+  unverifiedCount?: number
 }
 
 
@@ -617,6 +618,12 @@ async function webDavWrite(path: string, init: RequestInit): Promise<void> {
 let csrfToken: string | null = null
 export const setCsrfToken = (token: string | null) => { csrfToken = token }
 
+export class ApiRequestError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message)
+  }
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   if (init.body) headers.set('Content-Type', 'application/json')
@@ -625,7 +632,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(path, { ...init, headers, credentials: 'same-origin' })
   if (!response.ok) {
     const body = await response.json().catch(() => ({ message: response.statusText })) as { message?: string }
-    throw new Error(body.message ?? i18n.t('toast.requestFailed', '请求失败'))
+    throw new ApiRequestError(body?.message || response.statusText || i18n.t('toast.requestFailed', '请求失败'), response.status)
   }
   return response.status === 204 ? undefined as T : response.json() as Promise<T>
 }
@@ -694,14 +701,14 @@ export const api = {
   session: () => request<{ authenticated: boolean; csrfToken?: string }>('/api/auth/session'),
   login: (password: string) => request<{ csrfToken: string }>('/api/auth/login', { method: 'POST', body: JSON.stringify({ password }) }),
   logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
-  sources: (query = '') => request<SourceSummary[]>(`/api/sources?q=${encodeURIComponent(query)}`),
+  sources: (query = '', signal?: AbortSignal) => request<SourceSummary[]>(`/api/sources?q=${encodeURIComponent(query)}`, { signal }),
   source: (id: string) => request<SourceRecord>(`/api/sources/${encodeURIComponent(id)}`),
   save: (id: string, json: string, version?: number) => request<SourceRecord>(`/api/sources/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ json, version }) }),
   remove: (id: string) => request<void>(`/api/sources/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   batchSources: (action: BatchSourceAction, ids: string[], group?: string) =>
     request<BatchSourceResponse>('/api/sources/batch', { method: 'POST', body: JSON.stringify({ action, ids, group }) }),
-  healthCheckSources: (ids?: string[], timeoutMs = 5000) =>
-    request<SourceHealthCheckResponse>('/api/sources/health-check', { method: 'POST', body: JSON.stringify({ ids, timeoutMs }) }),
+  healthCheckSources: (ids?: string[], timeoutMs = 5000, signal?: AbortSignal) =>
+    request<SourceHealthCheckResponse>('/api/sources/health-check', { method: 'POST', body: JSON.stringify({ ids, timeoutMs }), signal }),
   exportSources: (ids?: string[]) =>
     request<string[]>(`/api/sources/export${ids && ids.length > 0 ? `?${ids.map(id => `id=${encodeURIComponent(id)}`).join('&')}` : ''}`),
   validate: (id: string) => request<{ valid: boolean; errors: string[]; warnings: string[] }>(`/api/sources/${encodeURIComponent(id)}/validate`, { method: 'POST' }),

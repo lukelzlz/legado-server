@@ -60,10 +60,10 @@ test('bookmarkPos - snippet falls back to the previous window at chapter end', (
 })
 
 // ---------------------------------------------------------------------------
-// 2. 阅读器接线：顶栏按钮在「设置」前面、底部悬浮栏有「添加书签」、
+// 2. 阅读器接线：桌面顶栏保留书签，移动端「更多」收纳书签操作、
 //    跳转走 pending + 对齐 effect（不另写一套定位逻辑）。
 // ---------------------------------------------------------------------------
-test('ReaderScreen - 顶栏在设置按钮前插入书签按钮', () => {
+test('ReaderScreen - 桌面顶栏在设置按钮前保留书签入口', () => {
   const header = readerScreen.slice(
     readerScreen.indexOf('<div className="reader-header-actions">'),
     readerScreen.indexOf('</header>'),
@@ -74,18 +74,21 @@ test('ReaderScreen - 顶栏在设置按钮前插入书签按钮', () => {
   assert.ok(bookmarkIndex >= 0, '顶栏必须有书签按钮')
   assert.ok(settingsIndex >= 0, '顶栏必须仍有设置按钮')
   assert.ok(bookmarkIndex < settingsIndex, '书签按钮必须在设置按钮之前')
-  assert.match(header, /<IconButton label=\{t\('reader\.bookmarks'[^}]*\} icon="bookmark" onClick=\{\(\) => setShowBookmarks\(true\)\} \/>/)
+  assert.match(header, /<IconButton className="reader-desktop-action" label=\{t\('reader\.bookmarks'[^}]*\} icon="bookmark" onClick=\{\(\) => setShowBookmarks\(true\)\} \/>/)
 })
 
-test('ReaderScreen - 底部悬浮栏新增「添加书签」，并且是 5 格均分', () => {
-  const navStart = readerScreen.indexOf('<nav className="mobile-reader-nav">')
+test('ReaderScreen - 底部导航四格均分，书签操作由更多菜单提供', () => {
+  const navStart = readerScreen.indexOf('<nav className="mobile-reader-nav"')
   assert.ok(navStart > 0, '必须有底部导航')
   const nav = readerScreen.slice(navStart, readerScreen.indexOf('</nav>', navStart))
-  assert.ok(nav.includes(`t('reader.addBookmark', '添加书签')`), '底部悬浮栏必须有添加书签')
-  assert.ok(nav.includes('addBookmarkHere()'), '按钮必须真的去加书签')
-  const buttonCount = (nav.match(/mobile-nav-btn/g) ?? []).length
-  assert.equal(buttonCount, 5, `底部悬浮栏应为 5 个按钮，实际 ${buttonCount}`)
-  assert.match(stylesCss, /\.mobile-reader-nav\s*\{[^}]*grid-template-columns:\s*repeat\(5,\s*1fr\)/)
+  assert.equal((nav.match(/mobile-nav-btn/g) ?? []).length, 4)
+  assert.match(nav, /moreDialogRef\.current\?\.showModal\(\)/)
+  assert.match(stylesCss, /\.mobile-reader-nav\s*\{[^}]*grid-template-columns:\s*repeat\(4,\s*(?:1fr|minmax\(0,\s*1fr\))\)/)
+  const menuStart = readerScreen.indexOf('className="reader-more-actions"')
+  assert.ok(menuStart > 0, '必须有更多菜单操作区')
+  const menu = readerScreen.slice(menuStart, readerScreen.indexOf('</dialog>', menuStart))
+  assert.match(menu, /t\('reader\.addBookmark'[^\n]*addBookmarkHere\(\)/)
+  assert.match(menu, /t\('reader\.bookmarks'[^\n]*setShowBookmarks\(true\)/)
 })
 
 test('ReaderScreen - 跳转书签：章名优先匹配 + 偏移在正文到手时换算成比例', () => {

@@ -9,13 +9,13 @@ const stylesCss = fs.readFileSync(path.resolve(__dirname, '../src/styles.css'), 
 const readerScreenTsx = fs.readFileSync(path.resolve(__dirname, '../src/ReaderScreen.tsx'), 'utf-8')
 
 test('ReaderChapterControlBar - CSS styles and animation contracts', () => {
-  // 1. Floating footer fixed at bottom with blur and transform transitions
-  assert.match(stylesCss, /\.reader-floating-footer\s*\{[^}]*position:\s*fixed;[^}]*bottom:\s*0;/)
-  assert.match(stylesCss, /\.reader-floating-footer\s*\{[^}]*z-index:\s*20;/)
-  assert.match(stylesCss, /\.reader-workspace\.toolbars-hidden\s+\.reader-floating-footer\s*\{[^}]*transform:\s*translateY\(100%\);/)
+  // 1. Text reader bars occupy their own grid rows around the scrolling body.
+  assert.match(stylesCss, /\.reader-workspace-docked\s*\{[^}]*grid-template-rows:\s*auto minmax\(0, 1fr\) auto;/)
+  assert.match(stylesCss, /\.reader-workspace-docked > :is\(\.reader-header, \.reader-floating-footer\)\s*\{[^}]*position:\s*relative;/)
+  assert.match(stylesCss, /\.reader-workspace-docked \.reading-scroll-window\s*\{[^}]*overflow:\s*auto;/)
 
   // 2. Sidebar pinned adaptation
-  assert.match(stylesCss, /\.reader-workspace\.sidebar-pinned\s+\.reader-floating-footer\s*\{[^}]*left:\s*300px;/)
+  assert.match(stylesCss, /\.reader-workspace-docked\.sidebar-pinned > :is\(\.reader-header, \.reader-floating-footer\)\s*\{[^}]*margin-left:\s*300px;/)
 
   // 3. Chapter control bar layout and buttons
   assert.match(stylesCss, /\.reader-chapter-control-bar\s*\{[^}]*display:\s*grid;/)
@@ -33,7 +33,7 @@ test('ReaderChapterControlBar - ReaderScreen markup and event handler wiring', (
   assert.match(readerScreenTsx, /className="reader-chapter-slider"/)
 
   // 2. Click propagation stop guards on floating footer
-  assert.match(readerScreenTsx, /<footer className="reader-floating-footer" onClick=\{e => e\.stopPropagation\(\)\} onPointerDown=\{e => e\.stopPropagation\(\)\}>/)
+  assert.match(readerScreenTsx, /<footer className="reader-floating-footer" inert=\{activeDrawer !== null\} onClick=\{e => e\.stopPropagation\(\)\} onPointerDown=\{e => e\.stopPropagation\(\)\}>/)
 
   // 3. State management for slider dragging and committing
   assert.match(readerScreenTsx, /const \[sliderChapterIndex, setSliderChapterIndex\] = useState\(chapterIndex\)/)

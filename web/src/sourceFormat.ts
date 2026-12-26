@@ -18,15 +18,14 @@ export function formatSourceJson(raw: string): string {
       order.forEach(k => { if (Object.prototype.hasOwnProperty.call(obj, k)) out[k] = obj[k] })
       Object.keys(obj).forEach(k => { if (!Object.prototype.hasOwnProperty.call(out, k)) out[k] = obj[k] })
       let s = JSON.stringify(out, null, 2)
-      // section 空行规范化：把 {}, 块之间的多个换行折叠为单个空行
-      s = s.replace(/\n{2,}/g, '\n\n')
       ;['ruleBookInfo', 'ruleToc', 'ruleContent'].forEach(k => {
         s = s.replace(new RegExp('\\n(\\s+)\\},\\n\\1"' + k + '"'), '\n$1},\n\n$1"' + k + '"')
       })
       return s
     }
     if (Array.isArray(data)) {
-      // 单元素数组结构，保存为数组格式（避免 [obj] → obj 的结构改变）
+      if (data.length === 0) return '[]'
+      // 保留数组结构（避免 [obj] → obj 的结构改变），且与多元素缩进一致
       const arr = data.map(o => formatOne(o).split('\n').map(l => '  ' + l).join('\n'))
       return '[\n' + arr.join(',\n') + '\n]'
     }
@@ -34,4 +33,18 @@ export function formatSourceJson(raw: string): string {
   } catch {
     return raw
   }
+}
+
+/**
+ * 服务端对目录接口有 book_toc_cache，调试时为普通 HTTP(S) URL 附加时间戳参数以跳过旧缓存；
+ * 对携带 Legado 扩展选项（如 `,{"method":"POST"}`）或非 HTTP URL 原样返回，避免破坏请求语法；
+ * 对带 `#fragment` 的 URL 在 `#` 之前插入参数。
+ */
+export function bustTocCacheUrl(url: string, now: number = Date.now()): string {
+  if (!/^https?:\/\//i.test(url)) return url
+  if (url.includes(',') || url.includes('{')) return url
+  const hashIdx = url.indexOf('#')
+  const base = hashIdx >= 0 ? url.slice(0, hashIdx) : url
+  const hash = hashIdx >= 0 ? url.slice(hashIdx) : ''
+  return `${base}${base.includes('?') ? '&' : '?'}_ac=${now}${hash}`
 }

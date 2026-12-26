@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api, BookDetails, Chapter, SearchResult } from './api'
-import { formatSourceJson } from './sourceFormat'
+import { bustTocCacheUrl, formatSourceJson } from './sourceFormat'
 import './sourceDebugPanel.css'
 
 type StepKey = 'search' | 'details' | 'chapters' | 'content'
@@ -109,9 +109,10 @@ export function SourceDebugPanel({ sourceId, text, savedJson, onSave }: Props) {
     }
     if (key === 'chapters') {
       const list = Array.isArray(result) ? (result as Chapter[]) : []
-      const show: (Chapter | { gap: number })[] = list.slice(0, 10)
-      if (list.length > 13) show.push({ gap: list.length - 13 })
-      show.push(...list.slice(-3))
+      if (!list.length) return <div className="dj-mini">目录为空（0 章）</div>
+      const show: (Chapter | { gap: number })[] = list.length > 13
+        ? [...list.slice(0, 10), { gap: list.length - 13 }, ...list.slice(-3)]
+        : list
       return (
         <table className="dj-table">
           <tbody>
@@ -186,18 +187,14 @@ export function SourceDebugPanel({ sourceId, text, savedJson, onSave }: Props) {
     )
   }
 
-  // 服务端有 book_toc_cache，加时间戳参数确保调试走最新规则，而不是旧缓存
-  const bust = (url: string) =>
-    url.startsWith('http') ? url + (url.includes('?') ? '&' : '?') + '_ac=' + Date.now() : url
-
   const runOne = async (key: StepKey, target?: string, bookForContent?: string): Promise<unknown> => {
     const t0 = Date.now()
     try {
       let p: Promise<unknown>
       // target 是本次链路刚拿到的地址，优先于组件里的旧状态，避免串到上一本书
       if (key === 'search') p = api.search(keyword || '测试', [sourceId])
-      else if (key === 'details') p = api.details(sourceId, bust(target ?? bookUrl))
-      else if (key === 'chapters') p = api.chapters(sourceId, bust(target ?? bookUrl))
+      else if (key === 'details') p = api.details(sourceId, target ?? bookUrl)
+      else if (key === 'chapters') p = api.chapters(sourceId, bustTocCacheUrl(target ?? bookUrl))
       else p = api.content(sourceId, target ?? chapterUrl, bookForContent ?? (bookUrl || undefined), undefined, false)
       const result = await p
       // 站点偶发返回空正文时不算成功，让全链路自动换下一章重试

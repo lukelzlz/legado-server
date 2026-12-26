@@ -994,7 +994,6 @@ function SourcesPage({ selected, onSelect, onSourcesChange }: { selected: Source
 
       {showHealthModal && (
         <SourceHealthModal
-          sources={sources}
           onClose={() => setShowHealthModal(false)}
           onSourcesChange={() => void load()}
           onToast={(msg, type) => {

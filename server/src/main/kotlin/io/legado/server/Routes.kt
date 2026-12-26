@@ -383,45 +383,32 @@ fun Route.apiRoutes(
             }
         }
         post("/sources/health-check") {
-            if (auth.requireSession(call) == null) return@post
-            val req = runCatching { call.receive<SourceHealthCheckRequest>() }.getOrElse { SourceHealthCheckRequest() }
-            val timeoutMs = req.timeoutMs.coerceIn(1000L, 10000L)
-            val allSources = database.listSources(null)
-            val targetSources = if (!req.ids.isNullOrEmpty()) {
-                val idSet = req.ids.toSet()
-                allSources.filter { it.id in idSet }
-            } else {
-                allSources
+            if (auth.requireSession(call, csrfRequired = true) == null) return@post
+            val req = try {
+                call.receive<SourceHealthCheckRequest>()
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (_: Exception) {
+                call.respondApiError(HttpStatusCode.BadRequest, "invalid_health_check", "无效的书源体检请求")
+                return@post
             }
-
+            val timeoutMs = req.timeoutMs.coerceIn(1000L, 10000L)
+            val ids = req.ids?.distinct()
+            if (ids == null || ids.size > 8) {
+                call.respondApiError(HttpStatusCode.BadRequest, "invalid_health_batch", "书源体检需要分批请求，每批最多 8 个书源")
+                return@post
+            }
             val startTotalNs = System.nanoTime()
-            val semaphore = Semaphore(8)
-            val probeClient = java.net.http.HttpClient.newBuilder()
-                .connectTimeout(java.time.Duration.ofMillis(timeoutMs))
-                .followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
-                .build()
-
             val results = coroutineScope {
-                targetSources.map { summary ->
+                ids.map { id ->
                     async(Dispatchers.IO) {
-                        semaphore.withPermit {
-                            val record = database.getSource(summary.id)
-                            if (record == null) {
-                                SourceHealthCheckItem(
-                                    id = summary.id,
-                                    name = summary.name,
-                                    ok = false,
-                                    latencyMs = 0L,
-                                    statusCode = 0,
-                                    statusCategory = "failed",
-                                    error = "书源记录不存在",
-                                )
-                            } else {
-                                probeSingleSourceHealth(probeClient, summary.id, summary.name, record.json, timeoutMs)
+                        SourceHealthProbe.permits.withPermit {
+                            database.getSource(id)?.let { record ->
+                                SourceHealthProbe.shared.check(id, record.json, timeoutMs)
                             }
                         }
                     }
-                }.awaitAll()
+                }.awaitAll().filterNotNull()
             }
             val totalDurationMs = (System.nanoTime() - startTotalNs) / 1_000_000
             val successCount = results.count { it.statusCategory == "valid" }
@@ -436,6 +423,7 @@ fun Route.apiRoutes(
                     failedCount = failedCount,
                     durationMs = totalDurationMs,
                     results = results,
+                    unverifiedCount = results.count { it.statusCategory == "unverified" },
                 )
             )
         }
@@ -3986,187 +3974,6 @@ internal suspend fun parseImportedReplaceRules(bodyText: String): List<ReplaceRu
         )
     }
 }
-
-private suspend fun probeSingleSourceHealth(
-    client: java.net.http.HttpClient,
-    sourceId: String,
-    sourceName: String,
-    rawJson: String,
-    timeoutMs: Long,
-): SourceHealthCheckItem {
-    val validation = SourceCodec.validate(rawJson)
-    if (!validation.valid) {
-        return SourceHealthCheckItem(
-            id = sourceId,
-            name = sourceName,
-            ok = false,
-            latencyMs = 0L,
-            statusCode = 0,
-            statusCategory = "failed",
-            error = validation.errors.firstOrNull() ?: "书源规则语法无效",
-        )
-    }
-
-    val sourceObj = runCatching { Json.parseToJsonElement(rawJson).jsonObject }.getOrNull()
-    val isJs = sourceObj?.get("mainJs")?.let { (it as? JsonPrimitive)?.contentOrNull?.isNotBlank() } == true
-    val bookSourceUrl = (sourceObj?.get("bookSourceUrl") as? JsonPrimitive)?.contentOrNull?.trim()
-    val searchUrl = (sourceObj?.get("searchUrl") as? JsonPrimitive)?.contentOrNull?.trim()
-
-    val candidateUrl = when {
-        bookSourceUrl?.startsWith("http://", ignoreCase = true) == true || bookSourceUrl?.startsWith("https://", ignoreCase = true) == true -> bookSourceUrl
-        searchUrl?.startsWith("http://", ignoreCase = true) == true || searchUrl?.startsWith("https://", ignoreCase = true) == true -> searchUrl.substringBefore("{{").substringBefore("@").substringBefore(",")
-        else -> null
-    }
-
-    if (candidateUrl == null) {
-        return if (isJs) {
-            SourceHealthCheckItem(
-                id = sourceId,
-                name = sourceName,
-                ok = true,
-                latencyMs = 1L,
-                statusCode = 200,
-                statusCategory = "valid",
-                error = null,
-            )
-        } else {
-            SourceHealthCheckItem(
-                id = sourceId,
-                name = sourceName,
-                ok = false,
-                latencyMs = 0L,
-                statusCode = 0,
-                statusCategory = "failed",
-                error = "未配置可达的 HTTP(S) 地址",
-            )
-        }
-    }
-
-    val startNs = System.nanoTime()
-    return try {
-        val cleanUrl = candidateUrl.substringBefore("#").trim()
-        val targetUri = java.net.URI.create(cleanUrl)
-        try {
-            NetworkSecurity.resolveAndValidateSafeHttpTarget(targetUri, "书源")
-        } catch (ssrfEx: IllegalArgumentException) {
-            return SourceHealthCheckItem(
-                id = sourceId,
-                name = sourceName,
-                ok = false,
-                latencyMs = 0L,
-                statusCode = 0,
-                statusCategory = "failed",
-                error = ssrfEx.message ?: "安全校验未通过",
-            )
-        }
-
-        val req = java.net.http.HttpRequest.newBuilder(targetUri)
-            .timeout(java.time.Duration.ofMillis(timeoutMs))
-            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36")
-            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-            .GET()
-            .build()
-
-        val resp = withContext(Dispatchers.IO) {
-            client.send(req, java.net.http.HttpResponse.BodyHandlers.discarding())
-        }
-        val latencyMs = (System.nanoTime() - startNs) / 1_000_000
-        val code = resp.statusCode()
-
-        when (code) {
-            in 200..399 -> {
-                val category = if (latencyMs > 2500) "slow" else "valid"
-                SourceHealthCheckItem(
-                    id = sourceId,
-                    name = sourceName,
-                    ok = true,
-                    latencyMs = latencyMs,
-                    statusCode = code,
-                    statusCategory = category,
-                    error = null,
-                )
-            }
-            401, 403 -> {
-                SourceHealthCheckItem(
-                    id = sourceId,
-                    name = sourceName,
-                    ok = false,
-                    latencyMs = latencyMs,
-                    statusCode = code,
-                    statusCategory = "blocked",
-                    error = "访问受限 (HTTP $code)",
-                )
-            }
-            else -> {
-                SourceHealthCheckItem(
-                    id = sourceId,
-                    name = sourceName,
-                    ok = false,
-                    latencyMs = latencyMs,
-                    statusCode = code,
-                    statusCategory = "failed",
-                    error = "响应异常 (HTTP $code)",
-                )
-            }
-        }
-    } catch (ex: java.net.http.HttpTimeoutException) {
-        val latencyMs = (System.nanoTime() - startNs) / 1_000_000
-        SourceHealthCheckItem(
-            id = sourceId,
-            name = sourceName,
-            ok = false,
-            latencyMs = latencyMs,
-            statusCode = 0,
-            statusCategory = "failed",
-            error = "连接超时 (>${timeoutMs}ms)",
-        )
-    } catch (ex: java.net.UnknownHostException) {
-        SourceHealthCheckItem(
-            id = sourceId,
-            name = sourceName,
-            ok = false,
-            latencyMs = 0L,
-            statusCode = 0,
-            statusCategory = "failed",
-            error = "域名解析失败 (${ex.message ?: "DNS Error"})",
-        )
-    } catch (ex: javax.net.ssl.SSLException) {
-        val latencyMs = (System.nanoTime() - startNs) / 1_000_000
-        SourceHealthCheckItem(
-            id = sourceId,
-            name = sourceName,
-            ok = false,
-            latencyMs = latencyMs,
-            statusCode = 0,
-            statusCategory = "failed",
-            error = "SSL证书或握手失败 (${ex.message ?: "SSL Error"})",
-        )
-    } catch (ex: java.net.ConnectException) {
-        val latencyMs = (System.nanoTime() - startNs) / 1_000_000
-        SourceHealthCheckItem(
-            id = sourceId,
-            name = sourceName,
-            ok = false,
-            latencyMs = latencyMs,
-            statusCode = 0,
-            statusCategory = "failed",
-            error = "连接被拒绝 (${ex.message ?: "Connection Refused"})",
-        )
-    } catch (ex: Throwable) {
-        val latencyMs = (System.nanoTime() - startNs) / 1_000_000
-        SourceHealthCheckItem(
-            id = sourceId,
-            name = sourceName,
-            ok = false,
-            latencyMs = latencyMs,
-            statusCode = 0,
-            statusCategory = "failed",
-            error = ex.message ?: "探测异常",
-        )
-    }
-}
-
-
 
 /**
  * 书架列表 + **按书型**的缓存进度。

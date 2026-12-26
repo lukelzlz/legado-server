@@ -15,6 +15,8 @@ import type { BookshelfItem, Chapter, ReadingProgress } from '../src/api'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const executablePath = process.env.CHROMIUM_EXECUTABLE
 const sourceId = 'appearance-fixture'
+const longSourceName = '测试书源·'.repeat(22)
+const longCategoryName = '热门原创长篇分类·'.repeat(16)
 const bookUrl = 'https://appearance.invalid/book'
 const chapters: Chapter[] = ['第一章 雨夜', '第二章 清晨', '第三章 归途'].map((title, index) => ({ index, title, url: `${bookUrl}/${index}` }))
 const book: BookshelfItem = { sourceId, bookUrl, name: '排版测试手记', author: '测试作者', tocUrl: bookUrl, bookKind: 'text', chapterIndex: 0, lastReadAt: 1, cachedChapters: 0, totalChapters: chapters.length, cacheState: 'idle', completed: false }
@@ -39,7 +41,7 @@ async function dismiss(page: Page, selector: string) {
 async function clickWhenReachable(page: Page, selector: string) {
   await page.waitForFunction(selector => {
     const button = document.querySelector(selector)
-    if (!button || button.closest('[inert]')) return false
+    if (!button || button.closest('[inert]') || button.closest('.reader-drawer')?.getAnimations().some(animation => animation.playState === 'running')) return false
     const rect = button.getBoundingClientRect()
     return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
   }, {}, selector)
@@ -75,9 +77,10 @@ async function overflow(page: Page, state: string) {
 
 async function anchor(page: Page) {
   return await page.$$eval(paragraphs, nodes => {
-    // The reader measures its reading anchor at the 72px line on these viewports.
-    const index = nodes.findIndex(node => node.getBoundingClientRect().bottom >= 72)
-    return { chapter: nodes[index]?.closest('article')?.dataset.chapterIndex, paragraph: index, y: scrollY }
+    const port = document.querySelector('.reading-scroll-window')!
+    const baseline = port.getBoundingClientRect().top + 72
+    const index = nodes.findIndex(node => node.getBoundingClientRect().bottom >= baseline)
+    return { chapter: nodes[index]?.closest('article')?.dataset.chapterIndex, paragraph: index, y: port.scrollTop }
   })
 }
 
@@ -97,12 +100,37 @@ async function checkAnchor(page: Page, before: Awaited<ReturnType<typeof anchor>
   console.log(`${action}: paragraph ${before.paragraph} → ${after.paragraph} (scrollY ${before.y} → ${after.y})`)
 }
 
+async function dockedGeometry(page: Page, selector = '.reading-scroll-window') {
+  const geometry = await page.evaluate(selector => {
+    const header = document.querySelector<HTMLElement>('.reader-header')!
+    const footer = document.querySelector<HTMLElement>('.reader-floating-footer')!
+    const content = document.querySelector(selector)!.getBoundingClientRect()
+    return {
+      headerBottom: header.getBoundingClientRect().bottom,
+      footerTop: footer.getBoundingClientRect().top,
+      contentTop: content.top,
+      contentBottom: content.bottom,
+      inert: header.inert || footer.inert,
+      footerBottom: footer.getBoundingClientRect().bottom,
+      height: innerHeight,
+      documentY: scrollY,
+    }
+  }, selector)
+  assert.equal(geometry.inert, false)
+  assert.equal(geometry.documentY, 0)
+  assert.ok(geometry.headerBottom > 0 && geometry.contentBottom > geometry.contentTop)
+  assert.ok(geometry.contentTop >= geometry.headerBottom - 1)
+  assert.ok(geometry.contentBottom <= geometry.footerTop + 1)
+  assert.ok(geometry.footerTop < geometry.height && geometry.footerBottom <= geometry.height + 1)
+  return geometry
+}
+
 async function mobileChecks(page: Page, requestedFonts: Set<string>, servedFonts: Set<string>) {
   const nav = '.mobile-reader-nav'
   const buttons = `${nav} button`
-  assert.equal(await page.$eval('.reader-floating-footer', el => (el as HTMLElement).inert), true)
+  const initial = await dockedGeometry(page)
   await page.touchscreen.tap(195, 422)
-  await page.waitForSelector('.toolbars-open')
+  assert.deepEqual(await dockedGeometry(page), initial)
   assert.deepEqual(await page.$$eval(buttons, nodes => nodes.map(el => Array.from(el.querySelectorAll('span'), span => span.textContent).join(' '))), ['目录', 'Aa 排版', '夜读', '更多'])
   await overflow(page, 'toolbar')
 
@@ -131,11 +159,7 @@ async function mobileChecks(page: Page, requestedFonts: Set<string>, servedFonts
   const before = await anchor(page)
   assert.equal(before.chapter, '0')
   assert.ok(before.paragraph >= 34 && before.paragraph <= 37, JSON.stringify(before))
-  if (!await page.$('.toolbars-open')) {
-    await page.touchscreen.tap(195, 422)
-    await page.waitForSelector('.toolbars-open')
-  }
-  // Wait for the floating footer's slide-in transition to bring the button on-screen.
+  assert.deepEqual(await dockedGeometry(page), initial)
   await clickWhenReachable(page, `${buttons}:nth-child(2)`)
   await page.waitForSelector(settings, { visible: true })
   const presetButtons = `${settings} .reader-presets button`
@@ -199,8 +223,12 @@ async function mobileChecks(page: Page, requestedFonts: Set<string>, servedFonts
 }
 
 async function desktopChecks(page: Page) {
+  const initial = await dockedGeometry(page)
   await page.keyboard.press('m')
-  await page.waitForSelector('.toolbars-open')
+  assert.deepEqual(await dockedGeometry(page), initial)
+  await page.keyboard.press('PageDown')
+  await page.waitForFunction(() => document.querySelector('.reading-scroll-window')!.scrollTop > 100)
+  assert.deepEqual(await dockedGeometry(page), initial)
   await page.waitForSelector('.mobile-reader-nav', { hidden: true })
   for (const label of ['返回书架', '目录', '正文', '刷新当前章节', '换源', '书签', '阅读设置', '朗读本章', '更多']) {
     await page.waitForSelector(`.reader-header button[aria-label="${label}"]`, { visible: true })
@@ -210,6 +238,8 @@ async function desktopChecks(page: Page) {
   await page.waitForSelector(toc, { visible: true })
   await clickWhenReachable(page, `${toc} button[aria-label="固定目录到侧边栏"]`)
   await page.waitForSelector('.reader-workspace.sidebar-pinned')
+  await page.waitForFunction(() => document.querySelector('.reading-scroll-window')!.getBoundingClientRect().left >= 299)
+  await dockedGeometry(page)
   await clickWhenReachable(page, '.reader-drawer-left button[aria-label="取消固定目录"]')
   await page.waitForSelector('.reader-workspace.sidebar-pinned', { hidden: true })
   await dismiss(page, toc)
@@ -219,7 +249,41 @@ async function desktopChecks(page: Page) {
   await page.click('.reader-header button[aria-label="更多"]')
   await page.waitForSelector(more, { visible: true })
   await dismiss(page, more)
+  await page.click('.reader-header button[aria-label="阅读设置"]')
+  await clickText(page, `${settings} .page-modes button`, '平移分页')
+  await dismiss(page, settings)
+  await dockedGeometry(page, '.reader-paginated-wrap')
+  await clickWhenReachable(page, '.reader-chapter-btn:not(.prev)')
+  await page.waitForFunction(() => document.querySelector('.reader-paginated-footer')?.textContent?.includes('第二章 清晨1 /'))
+  await page.$eval('.reader-chapter-btn:not(.prev)', el => (el as HTMLButtonElement).blur())
+  await page.keyboard.press('ArrowLeft')
+  await page.waitForFunction(() => {
+    const footer = document.querySelector('.reader-paginated-footer')
+    const [current, count] = (footer?.lastElementChild?.textContent ?? '').split(' / ').map(Number)
+    return footer?.textContent?.includes('第一章 雨夜') && current === count && count > 1
+  })
+  await dockedGeometry(page, '.reader-paginated-wrap')
+  await page.click('.reader-header button[aria-label="阅读设置"]')
+  await clickText(page, `${settings} .page-modes button`, '连续滚动')
+  await dismiss(page, settings)
+  await page.waitForSelector('.reading-scroll-window')
+  await dockedGeometry(page)
   console.log('1280px desktop: toolbar, desktop-only controls, TOC pin/unpin, settings and more passed')
+}
+
+async function discoverChecks(page: Page, origin: string) {
+  await page.goto(`${origin}/#explore`, { waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('.explore-book-name', { visible: true })
+  assert.equal(await page.$eval('.explore-book-name', el => el.textContent), '红楼旧事')
+  assert.equal(await page.$eval('.explore-book-author', el => el.textContent?.trim()), '黑鸦')
+  for (const [selector, label] of [['.explore-source-item-title', longSourceName], ['.explore-category-tag', longCategoryName]]) {
+    const box = await page.$eval(selector, el => ({ text: el.textContent, h: el.clientHeight, scrollH: el.scrollHeight, w: el.clientWidth, scrollW: el.scrollWidth, line: Number.parseFloat(getComputedStyle(el).lineHeight) }))
+    assert.equal(box.text, label)
+    assert.ok(box.h > (box.line || 20) && box.scrollH <= box.h && box.scrollW <= box.w, `${selector} should wrap: ${JSON.stringify(box)}`)
+  }
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  assert.equal(await page.$eval('.app-page-header nav [aria-current="page"]', el => el.textContent?.trim()), '发现')
+  console.log('Discover: correct metadata, fully wrapped source/category labels and no page overflow')
 }
 
 async function main() {
@@ -246,6 +310,9 @@ async function main() {
         case 'GET /api/sources':
         case 'GET /api/bookshelf/groups':
         case 'GET /api/bookmarks': result = []; break
+        case 'GET /api/explore/sources': result = [{ id: sourceId, name: longSourceName, group: '测试分组' }]; break
+        case 'GET /api/explore/categories': result = [{ title: longCategoryName, url: bookUrl }]; break
+        case 'GET /api/explore/books': result = [{ sourceId, bookUrl, name: '红楼旧事', author: '黑鸦', intro: '测试简介。' }]; break
         case 'POST /api/books/chapters': result = chapters; break
         case 'POST /api/books/content': {
           const chunks: Buffer[] = []
@@ -327,6 +394,7 @@ async function main() {
         await delay(200)
         if (mobile) await mobileChecks(page, requestedFonts, servedFonts)
         else await desktopChecks(page)
+        await discoverChecks(page, origin)
         assert.deepEqual(errors, [], 'Uncaught browser errors')
         assert.deepEqual([...blocked], [], 'App attempted to leave the loopback fixture')
         assert.deepEqual(unexpectedApi, [], 'Unmocked fixture API calls')

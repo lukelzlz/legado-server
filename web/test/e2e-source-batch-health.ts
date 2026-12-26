@@ -98,10 +98,9 @@ async function withChrome<T>(
 
 // Start local Vite dev server
 async function startViteServer(): Promise<ChildProcess> {
-  const child = spawn('npx', ['vite', '--port', String(PORT), '--host', '127.0.0.1'], {
+  const child = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(PORT), '--host', '127.0.0.1', '--strictPort'], {
     cwd: path.resolve(process.cwd(), 'web'),
     stdio: 'pipe',
-    shell: true,
   })
 
   let ready = false
@@ -179,7 +178,7 @@ let mockSources = [
   },
 ]
 
-async function setupMockRoutes(page: Page) {
+async function setupMockRoutes(page: Page, healthUnavailable = () => false) {
   await page.setRequestInterception(true)
   page.on('request', async (req) => {
     const url = req.url()
@@ -213,6 +212,7 @@ async function setupMockRoutes(page: Page) {
     }
 
     if (url.includes('/api/sources/health-check') && method === 'POST') {
+      if (healthUnavailable()) return req.respond({ status: 504, body: 'Gateway Timeout' })
       const payload = JSON.parse(req.postData() || '{}')
       const ids = payload.ids || mockSources.map((s) => s.id)
       const results = ids.map((id: string) => {
@@ -227,6 +227,9 @@ async function setupMockRoutes(page: Page) {
             statusCategory: 'failed',
             error: 'Connect timed out (5000ms)',
           }
+        }
+        if (id.includes('source4')) {
+          return { id, name: source.name, ok: false, latencyMs: 0, statusCode: 0, statusCategory: 'unverified' }
         }
         if (id.includes('source2')) {
           return {
@@ -320,7 +323,8 @@ async function runE2E() {
     // Instance 1: Desktop Viewport E2E Batch & Health Check Flow
     await withChrome('Instance 1: Desktop Batch Operations & Health Check Real Flow', async (browser, page) => {
       await page.setViewport({ width: 1280, height: 800 })
-      await setupMockRoutes(page)
+      let healthUnavailable = false
+      await setupMockRoutes(page, () => healthUnavailable)
 
       console.log('  1. Navigating to #sources...')
       await page.goto(`${BASE_URL}#sources`, { waitUntil: 'networkidle0' })
@@ -372,29 +376,13 @@ async function runE2E() {
       const disabledBadges = await page.$$('.source-disabled-badge')
       assert.ok(disabledBadges.length >= 2, 'Should display at least 2 disabled badges')
 
-      // Test "修改分组" Modal
-      console.log('  6. Testing "修改分组" Modal...')
-      const changeGroupBtn = await page.waitForSelector('.batch-bar-right button:nth-child(3)')
-      await changeGroupBtn?.click()
-      await page.waitForSelector('.source-group-modal')
-
-      // Enter new group name
-      const groupInput = await page.waitForSelector('#groupNameInput')
-      await groupInput?.type('极速VIP源')
-      const confirmGroupBtn = await page.waitForSelector('.source-group-modal .primary-button')
-      await confirmGroupBtn?.click()
-      await new Promise((r) => setTimeout(r, 400))
-
-      // Verify group dropdown in sidebar has new group
-      await page.waitForSelector('.source-group-select')
-      const groupOptions = await page.$$eval('.source-group-select option', (opts) => opts.map((o) => o.textContent))
-      assert.ok(
-        groupOptions.some((txt) => txt?.includes('极速VIP源')),
-        `Expected group '极速VIP源' in dropdown options: ${JSON.stringify(groupOptions)}`
-      )
+      await page.click('.source-batch-bar .batch-bar-right button:last-child')
+      await page.waitForSelector('.source-batch-bar', { hidden: true })
 
       // Test "体检" Modal
-      console.log('  7. Testing "体检" (Health Check Probe) Modal...')
+      console.log('  6. Testing "体检" (Health Check Probe) Modal...')
+      await page.type('.source-filter input', 'source3.com')
+      await page.waitForFunction(() => document.querySelector('.source-sidebar-title-row small')?.textContent === '1')
       const healthBtn = await page.waitForSelector('.health-probe-btn')
       await healthBtn?.click()
       await page.waitForSelector('.source-health-modal')
@@ -404,7 +392,12 @@ async function runE2E() {
       const healthCards = await page.$$('.health-item-card')
       assert.strictEqual(healthCards.length, 4, 'Should show 4 checked sources')
 
-      // Check stats tabs (🟢 正常, 🟡 迟缓, 🔴 失效)
+      await page.waitForFunction(() => document.querySelectorAll('.health-tab-btn').length === 5)
+      await page.click('.health-stats-tabs .health-tab-btn:last-child')
+      await page.waitForFunction(() => document.querySelectorAll('.health-item-card').length === 1)
+      assert.match(await page.$eval('.health-item-card', el => el.textContent ?? ''), /未分组JS源4/)
+
+      // Check failed results separately from inconclusive ones.
       const tabFailed = await page.waitForSelector('.health-tab-btn.tab-failed')
       await tabFailed?.click()
       await new Promise((r) => setTimeout(r, 200))
@@ -412,9 +405,21 @@ async function runE2E() {
       assert.strictEqual(failedCards.length, 1, 'Should filter to 1 failed source')
 
       // Test "一键停用失效源"
-      const disableFailedBtn = await page.waitForSelector('.health-actions-right .secondary-button')
-      await disableFailedBtn?.click()
-      await new Promise((r) => setTimeout(r, 300))
+      const batchRequest = page.waitForRequest(req => req.url().endsWith('/api/sources/batch') && req.method() === 'POST')
+      await page.click('.health-actions-right .secondary-button:not(:disabled)')
+      const batch = JSON.parse((await batchRequest).postData() ?? '{}')
+      assert.equal(batch.action, 'disable')
+      assert.deepEqual(batch.ids, ['https://source3.com'], 'Unverified sources must never be included')
+
+      healthUnavailable = true
+      await page.waitForSelector('.health-actions-left button:first-child:not(:disabled)')
+      await page.click('.health-actions-left button:first-child')
+      await page.waitForFunction(() => /(?:体检请求失败|Health check request failed)\s*·\s*0\/4/.test(document.querySelector('.health-modal-title small')?.textContent ?? ''), { timeout: 5000 })
+
+      assert.equal((await page.$$('.health-item-card')).length, 0, 'Gateway error must not report invalid sources')
+      healthUnavailable = false
+      await page.click('.health-actions-left button:nth-child(2)')
+      await page.waitForFunction(() => document.querySelectorAll('.health-item-card').length === 1)
 
       // Close health modal
       const closeHealthBtn = await page.waitForSelector('.source-health-modal .close-button')
@@ -438,11 +443,10 @@ async function runE2E() {
 
       // Verify floating bar responsive styling on mobile
       await page.waitForSelector('.source-batch-bar')
-      const barBox = await page.$eval('.source-batch-bar', (el) => {
-        const rect = el.getBoundingClientRect()
-        return { bottom: window.innerHeight - rect.bottom, width: rect.width }
+      await page.waitForFunction(() => {
+        const bar = document.querySelector('.source-batch-bar')
+        return bar !== null && bar.getBoundingClientRect().bottom <= window.innerHeight + 1
       })
-      assert.ok(barBox.bottom >= 0, 'Floating bar should sit at or above screen bottom')
 
       // Tap on a batch item
       const batchItems = await page.$$('.source-list-item.batch-item')

@@ -359,9 +359,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   const deferredQuery = useDeferredValue(chapterQuery)
   const [activeDrawer, setActiveDrawer] = useState<'toc' | 'settings' | null>(null)
   const [refreshingChapter, setRefreshingChapter] = useState(false)
-  const [toolbarsVisible, setToolbarsVisible] = useState(false)
   const moreDialogRef = useRef<HTMLDialogElement>(null)
-  const headerRef = useRef<HTMLElement>(null)
   const drawerOpenerRef = useRef<HTMLElement | null>(null)
   const openDrawer = (drawer: 'toc' | 'settings') => {
     drawerOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -711,8 +709,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       stream: `${scrollStream.head}..${scrollStream.tail}`,
       textCount: scrollChapters.size,
       placeholderCount: scrollPlaceholders.size,
-      y: Math.round(window.scrollY),
-      sh: document.documentElement.scrollHeight,
+      y: Math.round(scrollWindowRef.current?.scrollTop ?? 0),
+      sh: scrollWindowRef.current?.scrollHeight ?? 0,
       liveH: liveEl ? Math.round(liveEl.getBoundingClientRect().height) : null,
     })
     if (store.length > 120) store.splice(0, store.length - 120)
@@ -955,9 +953,10 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
 
     if (overrideIdx === undefined) {
       const tailEl = scrollSectionRefs.current.get(tail)
-      if (!tailEl) return
-      const tailBottom = tailEl.getBoundingClientRect().bottom
-      if (!shouldAppendDownstream(tailBottom, window.innerHeight)) return
+      const scrollport = scrollWindowRef.current
+      if (!tailEl || !scrollport) return
+      const tailBottom = tailEl.getBoundingClientRect().bottom - scrollport.getBoundingClientRect().top
+      if (!shouldAppendDownstream(tailBottom, scrollport.clientHeight)) return
     }
 
     const nextChapter = currentBook.chapters[nextIdx]
@@ -1024,14 +1023,17 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     if (settings.pageMode !== 'scroll') return
     if (scrollStream.tail < scrollStream.head) return
 
-    const viewportHeight = window.innerHeight
+    const scrollport = scrollWindowRef.current
+    if (!scrollport) return
+    const viewportHeight = scrollport.clientHeight
+    const viewportTop = scrollport.getBoundingClientRect().top
     const keepDistance = keepRenderedDistance(viewportHeight)
     const slots: Array<{ index: number; top: number; height: number }> = []
     for (let index = scrollStream.head; index <= scrollStream.tail; index++) {
       const el = scrollSectionRefs.current.get(index)
       if (!el) continue
       const rect = el.getBoundingClientRect()
-      slots.push({ index, top: rect.top, height: rect.height })
+      slots.push({ index, top: rect.top - viewportTop, height: rect.height })
       if (scrollChapters.has(index) && !scrollPlaceholders.has(index) && rect.height > 0) {
         scrollHeightsRef.current.set(index, rect.height)
       }
@@ -1148,15 +1150,16 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     if (!pending) return
     const anchorEl = scrollSectionRefs.current.get(pending.anchorIndex)
     pendingPrependAnchorRef.current = null
-    if (!anchorEl) return
+    const scrollport = scrollWindowRef.current
+    if (!anchorEl || !scrollport) return
     const nextY = computeExplicitPrependScrollY({
-      currentScrollY: window.scrollY,
+      currentScrollY: scrollport.scrollTop,
       anchorTopBefore: pending.anchorTopBefore,
       anchorTopAfter: anchorEl.getBoundingClientRect().top,
-      viewportHeight: window.innerHeight,
+      viewportHeight: scrollport.clientHeight,
     })
     lastScrollYRef.current = nextY
-    window.scrollTo({ top: nextY, behavior: 'auto' })
+    scrollport.scrollTo({ top: nextY, behavior: 'auto' })
   }, [scrollStream.head, scrollChapters, settings.pageMode])
 
   /**
@@ -1319,20 +1322,9 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   const getInitialTtsChunkIndex = useCallback((): number => {
     if (!ttsData.chunks || ttsData.chunks.length === 0) return 0
 
-    let viewportBounds: ViewportBounds
-    if (settings.pageMode === 'paginate') {
-      const vEl = viewportRef.current
-      if (vEl) {
-        const r = vEl.getBoundingClientRect()
-        viewportBounds = { top: r.top, bottom: r.bottom, left: r.left, right: r.right }
-      } else {
-        viewportBounds = { top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth }
-      }
-    } else {
-      // In scroll mode, header bar is fixed at 56px height (top boundary)
-      const topBarHeight = 56
-      viewportBounds = { top: topBarHeight, bottom: window.innerHeight, left: 0, right: window.innerWidth }
-    }
+    const viewport = settings.pageMode === 'paginate' ? viewportRef.current : scrollWindowRef.current
+    if (!viewport) return 0
+    const viewportBounds: ViewportBounds = viewport.getBoundingClientRect()
 
     // 1. 仅在当前激活章节的容器内拾取标题与段落（避免连续流多章共存时误命中流首章 h1）
     const activeContainer: ParentNode | null = settings.pageMode === 'paginate'
@@ -1855,21 +1847,24 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
 
     const el = scrollSectionRefs.current.get(chapterIndex)
       ?? document.querySelector<HTMLElement>(`.reading-scroll-window > .reading-content[data-chapter-index="${chapterIndex}"]`)
-    if (!el) return
+    const scrollport = scrollWindowRef.current
+    if (!el || !scrollport) return
 
+    const viewportTop = scrollport.getBoundingClientRect().top
+    const scrollTop = scrollport.scrollTop
     const indexed = scrollChapters.get(chapterIndex) ?? indexChapterParagraphs(content)
     const sectionRect = el.getBoundingClientRect()
-    const sectionTopDocY = sectionRect.top + window.scrollY
+    const sectionTopDocY = sectionRect.top - viewportTop + scrollTop
     const paragraphEls = Array.from(el.querySelectorAll<HTMLElement>('[data-paragraph-index]'))
     if (indexed.paragraphs.length > 0 && paragraphEls.length === 0) return
 
     const paragraphDocMetrics: ParagraphDocumentMetric[] = paragraphEls.map(node => {
       const idx = parseInt(node.getAttribute('data-paragraph-index') || '0', 10)
       const r = node.getBoundingClientRect()
-      return { index: idx, topDocY: r.top + window.scrollY, height: r.height }
+      return { index: idx, topDocY: r.top - viewportTop + scrollTop, height: r.height }
     })
 
-    const baselineY = computeReadingBaselineY(window.innerHeight)
+    const baselineY = computeReadingBaselineY(scrollport.clientHeight)
     const targetScroll = resolveTargetScrollY({
       targetMode,
       chapterPos: initialCharPos,
@@ -1879,16 +1874,16 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       paragraphDocMetrics,
       indexed,
       baselineY,
-      viewportHeight: window.innerHeight,
+      viewportHeight: scrollport.clientHeight,
     })
 
     lastScrollYRef.current = targetScroll
-    window.scrollTo({ top: targetScroll, behavior: 'auto' })
+    scrollport.scrollTo({ top: targetScroll, behavior: 'auto' })
 
     // 若目标落点贴近本章末尾、且下一章尚未向下接上导致当前文档总高暂时钳制了 scrollY，
     // 保留一次恢复目标待下一章立刻接上后补齐最后半屏；否则立即清空恢复目标，绝不与用户手势争抢滚动条。
     const clampedByUnappendedNext =
-      window.scrollY + 4 < targetScroll &&
+      scrollport.scrollTop + 4 < targetScroll &&
       chapterIndex < currentBook.chapters.length - 1 &&
       scrollStream.tail <= chapterIndex
     if (!clampedByUnappendedNext) {
@@ -2084,22 +2079,19 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
 
   useEffect(() => {
     if (settings.pageMode !== 'scroll') return
+    const scrollport = scrollWindowRef.current
+    if (!scrollport) return
     let rafId: number | null = null
     const onScroll = () => {
       if (rafId !== null) return
       rafId = window.requestAnimationFrame(() => {
         rafId = null
         if (!currentRef.current) return
-        const currentY = window.scrollY
+        const currentY = scrollport.scrollTop
         const scrollDelta = currentY - lastScrollYRef.current
-        if (currentY > 72 && scrollDelta > 12) {
-          setToolbarsVisible(false)
-        } else if (scrollDelta < -8) {
-          setToolbarsVisible(true)
-        }
         lastScrollYRef.current = currentY
-        const clientHeight = window.innerHeight
-        const viewportTopThreshold = computeReadingBaselineY(clientHeight)
+        const clientHeight = scrollport.clientHeight
+        const viewportTopThreshold = scrollport.getBoundingClientRect().top + computeReadingBaselineY(clientHeight)
 
         // 1. 先按阅读基准线确定当前激活章节（包含已折叠占位与已渲染区块，确保上下滑动切换单调准确）
         const slots: Array<{ index: number; top: number }> = []
@@ -2147,7 +2139,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
           if (sample.scrollPosition >= 0.6) preloadNextChapter(activeIdx)
           else if (sample.scrollPosition <= 0.3) preloadPrevChapter(activeIdx)
         } else {
-          activeCurrent.position = scrollPosition(currentY, document.documentElement.scrollHeight, clientHeight)
+          activeCurrent.position = scrollPosition(currentY, scrollport.scrollHeight, clientHeight)
         }
 
         // 3. 检查流尾背压追加与远端已读等高占位折叠（全程零 scrollTo 干预原生惯性）
@@ -2163,9 +2155,9 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         }
       })
     }
-    window.addEventListener('scroll', onScroll, { passive: true })
+    scrollport.addEventListener('scroll', onScroll, { passive: true })
     return () => {
-      window.removeEventListener('scroll', onScroll)
+      scrollport.removeEventListener('scroll', onScroll)
       if (rafId !== null) window.cancelAnimationFrame(rafId)
       if (timerRef.current !== null) {
         window.clearTimeout(timerRef.current)
@@ -2392,8 +2384,11 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       const sectionEl = scrollSectionRefs.current.get(chapterIndex)
         ?? document.querySelector(`.reading-scroll-window > .reading-content[data-chapter-index="${chapterIndex}"]`)
       const el = sectionEl?.querySelector(`[data-paragraph-index="${activeParagraphIndex}"]`)
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      const scrollport = scrollWindowRef.current
+      if (el && scrollport) {
+        const rect = el.getBoundingClientRect()
+        const offset = rect.top - scrollport.getBoundingClientRect().top
+        scrollport.scrollBy({ top: offset - Math.max(0, (scrollport.clientHeight - rect.height) / 2), behavior: 'smooth' })
       }
     } else if (settings.pageMode === 'paginate') {
       const el = bodyRef.current?.querySelector(`[data-paragraph-index="${activeParagraphIndex}"]`) as HTMLElement | null
@@ -2436,11 +2431,6 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         return
       }
       if (target?.closest('input, textarea, select, button, summary') || window.getSelection()?.toString()) return
-      // Keyboard counterpart to the center-tap toolbar toggle.
-      if (event.key.toLowerCase() === 'm' && !event.ctrlKey && !event.altKey && !event.metaKey) {
-        setToolbarsVisible(visible => !visible)
-        return
-      }
       if (settings.pageMode === 'paginate') {
         if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
           event.preventDefault()
@@ -2452,24 +2442,26 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       } else {
         if (event.key === 'ArrowLeft') { event.preventDefault(); changeChapter(chapterIndex - 1, 'last') }
         if (event.key === 'ArrowRight') { event.preventDefault(); changeChapter(chapterIndex + 1, 'first') }
+        const scrollport = scrollWindowRef.current
+        if (!scrollport) return
         if (event.key === 'PageDown' || event.key === ' ') {
           event.preventDefault()
-          if (isAtBottomBoundary(window.scrollY, document.documentElement.scrollHeight, window.innerHeight)) {
+          if (isAtBottomBoundary(scrollport.scrollTop, scrollport.scrollHeight, scrollport.clientHeight)) {
             if (scrollStream.tail < currentBook.chapters.length - 1) {
               maybeAppendDownstream(scrollStream.tail + 1)
             } else {
               showBoundaryNotice(t('reader.lastChapter', '已是最后一章'))
             }
           } else {
-            window.scrollBy({ top: window.innerHeight * 0.85, behavior: 'smooth' })
+            scrollport.scrollBy({ top: scrollport.clientHeight * 0.85, behavior: 'smooth' })
           }
         }
         if (event.key === 'PageUp') {
           event.preventDefault()
-          if (isAtTopBoundary(window.scrollY)) {
+          if (isAtTopBoundary(scrollport.scrollTop)) {
             void handlePrependPrevChapter()
           } else {
-            window.scrollBy({ top: -window.innerHeight * 0.85, behavior: 'smooth' })
+            scrollport.scrollBy({ top: -scrollport.clientHeight * 0.85, behavior: 'smooth' })
           }
         }
       }
@@ -2515,32 +2507,32 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         return
       }
       if (isTapGesture(start.x, start.y, event.clientX, event.clientY)) {
-        const zone = paginateTapZone(event.clientX, window.innerWidth)
+        const viewport = event.currentTarget.getBoundingClientRect()
+        const zone = paginateTapZone(event.clientX - viewport.left, viewport.width)
         if (zone === 'previous') goPrevPage()
         else if (zone === 'next') goNextPage()
-        else setToolbarsVisible(visible => !visible)
       }
     } else {
       if (isTapGesture(start.x, start.y, event.clientX, event.clientY)) {
-        const zone = scrollTapZone(event.clientY, window.innerHeight)
+        const scrollport = scrollWindowRef.current
+        if (!scrollport) return
+        const zone = scrollTapZone(event.clientY - scrollport.getBoundingClientRect().top, scrollport.clientHeight)
         if (zone === 'previous') {
-          if (isAtTopBoundary(window.scrollY)) {
+          if (isAtTopBoundary(scrollport.scrollTop)) {
             void handlePrependPrevChapter()
           } else {
-            window.scrollBy({ top: -window.innerHeight * 0.85, behavior: 'smooth' })
+            scrollport.scrollBy({ top: -scrollport.clientHeight * 0.85, behavior: 'smooth' })
           }
         } else if (zone === 'next') {
-          if (isAtBottomBoundary(window.scrollY, document.documentElement.scrollHeight, window.innerHeight)) {
+          if (isAtBottomBoundary(scrollport.scrollTop, scrollport.scrollHeight, scrollport.clientHeight)) {
             if (scrollStream.tail < currentBook.chapters.length - 1) {
               maybeAppendDownstream(scrollStream.tail + 1)
             } else {
               showBoundaryNotice(t('reader.lastChapter', '已是最后一章'))
             }
           } else {
-            window.scrollBy({ top: window.innerHeight * 0.85, behavior: 'smooth' })
+            scrollport.scrollBy({ top: scrollport.clientHeight * 0.85, behavior: 'smooth' })
           }
-        } else {
-          setToolbarsVisible(visible => !visible)
         }
       }
     }
@@ -2549,7 +2541,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   // 触屏在流起点顶部（scrollY <= 4）继续下拉松手时，显式触发「加载上一章」
   const onScrollWindowTouchStart = (event: ReactTouchEvent<HTMLDivElement>) => {
     if (settings.pageMode !== 'scroll' || scrollStream.head <= 0 || prependingPrevRef.current) return
-    if (window.scrollY > 4 || event.touches.length !== 1) {
+    if (event.currentTarget.scrollTop > 4 || event.touches.length !== 1) {
       topTouchRef.current = null
       return
     }
@@ -2557,7 +2549,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     topTouchRef.current = {
       startX: touch.clientX,
       startY: touch.clientY,
-      startScrollY: window.scrollY,
+      startScrollY: event.currentTarget.scrollTop,
       rawDy: 0,
       rawDx: 0,
     }
@@ -2566,7 +2558,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   const onScrollWindowTouchMove = (event: ReactTouchEvent<HTMLDivElement>) => {
     const tracker = topTouchRef.current
     if (!tracker || event.touches.length !== 1) return
-    if (window.scrollY > 4) {
+    if (event.currentTarget.scrollTop > 4) {
       topTouchRef.current = null
       if (topPullDistance !== 0) setTopPullDistance(0)
       return
@@ -2680,13 +2672,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     )
   }
 
-  return <main className={`reader-workspace theme-${settings.theme} ${toolbarsVisible ? 'toolbars-open' : 'toolbars-hidden'} ${settings.sidebarPinned ? 'sidebar-pinned' : ''}`} style={readerStyle}>
-    {!toolbarsVisible && <button type="button" className="reader-show-tools" onClick={() => {
-      setToolbarsVisible(true)
-      requestAnimationFrame(() => headerRef.current?.querySelector('button')?.focus({ preventScroll: true }))
-    }}>{t('reader.readingTools', '阅读工具')}</button>}
-    {/* Floating Header */}
-    <header ref={headerRef} className="reader-header" inert={!toolbarsVisible || activeDrawer !== null}>
+  return <main className={`reader-workspace reader-workspace-docked theme-${settings.theme} ${settings.sidebarPinned ? 'sidebar-pinned' : ''}`} style={readerStyle}>
+    <header className="reader-header" inert={activeDrawer !== null}>
       <div className="reader-header-left">
         <IconButton label={t('reader.backToShelf', '返回书架')} icon="arrowLeft" onClick={() => { flushProgressNow(); stopTts(); onClose() }} />
         <IconButton
@@ -2984,12 +2971,15 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         /*
          * 滚动模式：流起点锚定 + 向下无感追加 + 已读等高占位 + 流顶显式前插（PROPOSAL-040 / ADR-039）。
          *
-         * 指针手势统一委托在 `.reading-scroll-window` 上，确保双章同屏时点击任意可视章节都能灵敏切换工具栏；
+         * 指针手势统一委托在 `.reading-scroll-window` 上，按正文可视区划分点击翻页区域；
          * 可视相邻章不标 `aria-hidden="true"`，仅等高占位块与骨架修饰节点隐藏于无障碍树。
          */
         <div
           ref={scrollWindowRef}
           className="reading-scroll-window"
+          tabIndex={0}
+          role="region"
+          aria-label={t('reader.readingContent', '正文')}
           onPointerDown={onPointerDown}
           onPointerUp={onPointerUp}
           onTouchStart={onScrollWindowTouchStart}
@@ -3191,8 +3181,8 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       {boundaryMessage && <p className="reader-boundary-message" role="status">{boundaryMessage}</p>}
     </section>
 
-    {/* Floating Bottom Toolbar (Desktop Chapter Bar + Mobile Nav) */}
-    <footer className="reader-floating-footer" inert={!toolbarsVisible || activeDrawer !== null} onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
+    {/* Desktop chapter bar + mobile navigation */}
+    <footer className="reader-floating-footer" inert={activeDrawer !== null} onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
       <div className="reader-chapter-control-bar">
         <button
           type="button"

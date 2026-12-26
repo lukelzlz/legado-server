@@ -1335,7 +1335,7 @@ data class SourceHealthCheckItem(
     val ok: Boolean,
     val latencyMs: Long,
     val statusCode: Int = 0,
-    val statusCategory: String, // "valid", "slow", "failed", "blocked"
+    val statusCategory: String, // "valid", "slow", "failed", "blocked", "unverified"
     val error: String? = null,
 )
 
@@ -1347,6 +1347,7 @@ data class SourceHealthCheckResponse(
     val failedCount: Int,
     val durationMs: Long,
     val results: List<SourceHealthCheckItem>,
+    val unverifiedCount: Int = 0,
 )
 
 

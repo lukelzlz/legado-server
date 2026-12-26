@@ -596,17 +596,50 @@ class ApiRoutesHttpTest {
             assertEquals("精品新组", list2.first { it.id == "https://batch3.com" }.group)
             assertEquals("旧分组", list2.first { it.id == "https://batch2.com" }.group)
 
-            // 5. Health Check Endpoint
+            // 5. Health Check Endpoint; a script-only fixture never needs outbound HTTP.
+            assertEquals(HttpStatusCode.OK, client.post("/api/sources/import") {
+                header(AuthService.CSRF_HEADER, csrf)
+                contentType(ContentType.Application.Json)
+                setBody(ImportRequest(listOf("""{"bookSourceUrl":"health-fixture","mainJs":"function fixture() { return null; }"}""")))
+            }.status)
             val healthResp = client.post("/api/sources/health-check") {
                 header(AuthService.CSRF_HEADER, csrf)
                 contentType(ContentType.Application.Json)
-                setBody(SourceHealthCheckRequest(ids = listOf("https://batch1.com"), timeoutMs = 1000L))
+                setBody(SourceHealthCheckRequest(ids = listOf("health-fixture", "health-fixture"), timeoutMs = 1000L))
             }
             assertEquals(HttpStatusCode.OK, healthResp.status)
             val healthBody = healthResp.body<SourceHealthCheckResponse>()
             assertEquals(1, healthBody.total)
-            assertEquals(1, healthBody.results.size)
-            assertEquals("https://batch1.com", healthBody.results.first().id)
+            assertEquals(1, healthBody.unverifiedCount)
+            assertEquals(0, healthBody.failedCount)
+            assertEquals("health-fixture", healthBody.results.single().id)
+            assertEquals("unverified", healthBody.results.single().statusCategory)
+            assertEquals(0, healthBody.results.single().statusCode)
+
+            assertEquals(0, client.post("/api/sources/health-check") {
+                header(AuthService.CSRF_HEADER, csrf)
+                contentType(ContentType.Application.Json)
+                setBody(SourceHealthCheckRequest(ids = emptyList()))
+            }.body<SourceHealthCheckResponse>().total)
+            assertEquals(HttpStatusCode.BadRequest, client.post("/api/sources/health-check") {
+                header(AuthService.CSRF_HEADER, csrf)
+                contentType(ContentType.Application.Json)
+                setBody("""{"ids":42}""")
+            }.status)
+            assertEquals(HttpStatusCode.BadRequest, client.post("/api/sources/health-check") {
+                header(AuthService.CSRF_HEADER, csrf)
+                contentType(ContentType.Application.Json)
+                setBody(SourceHealthCheckRequest(ids = List(9) { "fixture-$it" }))
+            }.status)
+            assertEquals(HttpStatusCode.BadRequest, client.post("/api/sources/health-check") {
+                header(AuthService.CSRF_HEADER, csrf)
+                contentType(ContentType.Application.Json)
+                setBody(SourceHealthCheckRequest())
+            }.status)
+            assertEquals(HttpStatusCode.Forbidden, client.post("/api/sources/health-check") {
+                contentType(ContentType.Application.Json)
+                setBody(SourceHealthCheckRequest(ids = listOf("health-fixture")))
+            }.status)
 
             // 6. Batch Delete
             val deleteResp = client.post("/api/sources/batch") {
@@ -620,7 +653,7 @@ class ApiRoutesHttpTest {
 
             val listResp3 = client.get("/api/sources")
             val list3 = listResp3.body<List<SourceSummary>>()
-            assertEquals(0, list3.size)
+            assertEquals(listOf("health-fixture"), list3.map { it.id })
         } finally {
             Files.deleteIfExists(Path.of(dbPath))
             tempDir.toFile().deleteRecursively()

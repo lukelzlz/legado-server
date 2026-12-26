@@ -110,15 +110,22 @@ internal fun resolveBookKind(source: JsonObject, bookUrl: String, book: BookCont
  * A deliberately small, server-safe subset of Legado's declarative source protocol.
  * It keeps execution away from Android APIs and rejects private-network targets.
  */
-class RuleRunner(
+class RuleRunner internal constructor(
     private val responseFetcher: ((String) -> String)? = null,
     internal var database: Database? = null,
-    /** 默认请求头：由 `ServerConfig` 从 `config/config.yaml` 注入；缺省用内置值。 */
     private val defaultHeaders: Map<String, String> = HeaderMerger.DEFAULT_HEADERS,
+    private val client: HttpClient,
 ) {
+    /** 默认请求头：由 `ServerConfig` 从 `config/config.yaml` 注入；缺省用内置值。 */
+    constructor(
+        responseFetcher: ((String) -> String)? = null,
+        database: Database? = null,
+        defaultHeaders: Map<String, String> = HeaderMerger.DEFAULT_HEADERS,
+    ) : this(responseFetcher, database, defaultHeaders,
+        HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NEVER).build())
+
     constructor(database: Database) : this(null, database)
     constructor(responseFetcher: (String) -> String) : this(responseFetcher, null)
-    private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NEVER).build()
     private val json = Json { ignoreUnknownKeys = true }
     internal val jsSandbox = JsSandbox(this)
 
@@ -1161,7 +1168,8 @@ class RuleRunner(
         val method: String = "GET",
         val body: String? = null,
         val headers: Map<String, String> = emptyMap(),
-        val charset: Charset = Charsets.UTF_8,
+        // Keep null distinct from a source explicitly requesting UTF-8.
+        val charset: Charset? = null,
     )
 
     private fun splitUrlOptions(value: String): Pair<String, UrlOptions?> {
@@ -1173,7 +1181,7 @@ class RuleRunner(
             method = optionsObject.string("method")?.uppercase() ?: "GET",
             body = optionsObject.string("body"),
             headers = optionsObject.objectValue("headers")?.entries?.filter { it.value is JsonPrimitive }?.associate { it.key to ((it.value as JsonPrimitive).contentOrNull ?: "") } ?: emptyMap(),
-            charset = runCatching { Charset.forName(optionsObject.string("charset") ?: "UTF-8") }.getOrDefault(Charsets.UTF_8),
+            charset = optionsObject.string("charset")?.trim()?.let { runCatching { Charset.forName(it) }.getOrNull() },
         )
     }
 
@@ -1236,8 +1244,12 @@ class RuleRunner(
                 if (response.statusCode() !in 200..299) throw RuleExecutionException("上游返回 HTTP ${response.statusCode()}")
                 val bytes = readLimited(response.body())
                 if (bytes.size > MAX_BODY_BYTES) throw RuleExecutionException("上游响应超过 2 MiB 限制")
-                val charset = (options?.charset) ?: Charsets.UTF_8
-                return decodeBody(bytes, response.headers().firstValue("content-encoding").orElse(""), charset)
+                return decodeBody(
+                    bytes,
+                    response.headers().firstValue("content-encoding").orElse(""),
+                    response.headers().firstValue("content-type").orElse(null),
+                    options?.charset,
+                )
             }
             val location = response.headers().firstValue("location").orElseThrow { RuleExecutionException("重定向缺少 Location") }
             val redirect = request.uri().resolve(location); validateTarget(redirect)
@@ -1263,21 +1275,26 @@ class RuleRunner(
         val body = options?.body
         if (method != "GET" && body != null) {
             val rendered = keyword?.let { renderUrl(body, it, initial.toString()) } ?: body
-            builder.method(method, HttpRequest.BodyPublishers.ofString(rendered, options?.charset ?: Charsets.UTF_8))
+            builder.method(method, HttpRequest.BodyPublishers.ofString(rendered, options.charset ?: Charsets.UTF_8))
         } else {
             builder.method(method, HttpRequest.BodyPublishers.noBody())
         }
         return builder.build()
     }
 
-    private fun decodeBody(bytes: ByteArray, contentEncoding: String, charset: Charset): String {
+    private fun decodeBody(
+        bytes: ByteArray,
+        contentEncoding: String,
+        contentType: String?,
+        explicitCharset: Charset?,
+    ): String {
         val encoding = contentEncoding.lowercase()
         val decoded = when {
             encoding.contains("gzip") -> GZIPInputStream(bytes.inputStream()).use(::readAll)
             encoding.contains("deflate") -> InflaterInputStream(bytes.inputStream()).use(::readAll)
             else -> bytes
         }
-        return decoded.toString(charset)
+        return UpstreamTextDecoder.decode(decoded, contentType, explicitCharset)
     }
 
     private fun readAll(input: InputStream): ByteArray {

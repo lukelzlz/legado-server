@@ -1278,7 +1278,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   padding-right: max(16px, var(--safe-right));
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: 80px minmax(0, 1fr) 110px;
+  grid-template-columns: 122px minmax(0, 1fr) 248px;
   align-items: center;
   border-bottom: 1px solid var(--line);
   background: color-mix(in srgb, var(--surface) 90%, transparent);
@@ -1292,7 +1292,52 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .reader-icon-button { width: 36px; height: 36px; display: grid; place-items: center; padding: 0; color: var(--ink); background: transparent; border-radius: 6px; }
 .reader-icon-button:hover { background: var(--surface-muted); }
 .reader-icon-button svg { width: 18px; }
+.reader-show-tools { position: fixed; z-index: 24; top: calc(8px + var(--safe-top)); left: max(12px, var(--safe-left)); padding: 10px 14px; border-radius: 6px; background: var(--surface); color: var(--ink); }
+.reader-show-tools:not(:focus) { clip-path: inset(50%); }
 .reader-icon-button.refreshing svg { animation: btnSpin .9s linear infinite; }
+.reader-more-dialog {
+  width: min(380px, calc(100% - 32px));
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 16px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  overscroll-behavior: contain;
+}
+.reader-more-dialog::backdrop { background: rgba(0, 0, 0, .38); }
+.reader-more-actions { display: grid; gap: 6px; padding: 12px 16px 16px; }
+.reader-more-actions .subtle-button { min-height: 44px; justify-content: flex-start; text-align: start; }
+.reader-more-actions svg { width: 18px; flex-shrink: 0; }
+.reader-type-preview {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: var(--surface-muted);
+  font-family: var(--reader-font-family, serif);
+  font-size: var(--reader-font-size);
+  line-height: var(--reader-line-height);
+  letter-spacing: var(--reader-letter-spacing);
+  overflow-wrap: anywhere;
+}
+.reader-presets.page-modes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.reader-presets.page-modes button { min-height: 40px; height: auto; }
+.reader-type-preview p { margin: 0; }
+.reader-type-preview p + p { margin-top: var(--reader-paragraph-spacing); }
+.reader-advanced { border-block: 1px solid var(--line); }
+.reader-advanced > summary { padding-block: 12px; font-size: 13px; font-weight: 650; cursor: pointer; }
+.reader-advanced > .setting-range { margin-block: 0 14px; }
+.reader-font-license { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; }
+.reader-workspace button:focus-visible, .reader-advanced summary:focus-visible, .reader-workspace select:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.reader-workspace.theme-dark { --ink: #dbe0d9; }
+@media (prefers-reduced-motion: reduce) {
+  .reader-workspace .reader-header,
+  .reader-workspace .reader-floating-footer,
+  .reader-workspace .reader-drawer,
+  .reader-workspace .reader-main { transition: none; }
+  .reader-workspace .reader-icon-button.refreshing svg { animation: none; }
+}
 
 /* ------------------------------------------------------------------
    小说阅读器书签（顶栏「书签」按钮打开列表；底部悬浮栏「添加书签」）
@@ -1582,6 +1627,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   transition: transform .25s cubic-bezier(0.25, 1, 0.5, 1);
 }
 .reader-drawer-left { left: 0; border-right: 1px solid var(--line); transform: translateX(-100%); }
+.reader-drawer-left:not(.open) { visibility: hidden; }
 .reader-drawer-left.open { transform: translateX(0); }
 .reader-drawer-right { right: 0; border-left: 1px solid var(--line); transform: translateX(100%); }
 .reader-drawer-right.open { transform: translateX(0); }
@@ -1971,6 +2017,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 
   .reader-workspace.sidebar-pinned .reader-drawer-left {
     transform: translateX(0);
+    visibility: visible;
     box-shadow: none;
     width: 300px;
     border-right: 1px solid var(--line);
@@ -1984,9 +2031,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
     margin-left: 300px;
     width: calc(100% - 300px);
   }
-  .reader-workspace.sidebar-pinned .reader-drawer-backdrop {
-    display: none;
-  }
+
 }
 
 .mobile-reader-nav { display: none; }
@@ -2127,9 +2172,17 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
     padding-top: var(--safe-top);
     padding-left: max(10px, var(--safe-left));
     padding-right: max(10px, var(--safe-right));
-    grid-template-columns: 80px minmax(0, 1fr) 80px;
+    grid-template-columns: 92px minmax(0, 1fr) 44px;
   }
-  .reader-header-actions .reader-icon-button:first-child { display: none; }
+  .reader-header .reader-desktop-action { display: none; }
+  .reader-header .reader-icon-button { width: 44px; height: 44px; }
+  .reader-more-dialog {
+    inset: auto 0 0;
+    margin: 0 auto;
+    width: min(100%, 520px);
+    border-radius: 18px 18px 0 0;
+    padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
+  }
   .reader-header-title { font-size: 14px; }
   .reading-content {
     /*
@@ -2137,7 +2190,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
      * 正文只剩 357px，配合中文 19px 字号一行只放得下 18 个字，观感偏窄。
      * 这里改成「安全区 + 左右各 12px」，并把上限提到 640px（平板/横屏也不至于拉成超宽行）。
      */
-    width: min(calc(100% - max(24px, var(--safe-left) + var(--safe-right) + 24px)), 640px);
+    width: min(calc(100% - 24px), var(--reader-max-width), 640px);
     padding-top: calc(64px + var(--safe-top));
     padding-bottom: calc(64px + var(--safe-bottom));
   }
@@ -2149,10 +2202,10 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
     padding-bottom: var(--safe-bottom);
     box-sizing: border-box;
   }
-  .reader-paginated-viewport { width: calc(100% - 32px); height: calc(100% - 40px); margin: 10px auto 0; }
+  .reader-paginated-viewport { width: min(var(--reader-max-width), calc(100% - clamp(20px, var(--reader-content-padding), 100px) - var(--safe-left) - var(--safe-right))); height: calc(100% - 40px); margin: 10px auto 0; }
   .reader-paginated-footer { padding: 0 16px max(8px, var(--safe-bottom)); }
   .reader-chapter-control-bar {
-    padding: 8px 12px 6px;
+    padding: 8px max(12px, var(--safe-right)) 6px max(12px, var(--safe-left));
     gap: 10px;
   }
   .reader-chapter-btn {
@@ -2170,8 +2223,8 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 
   .mobile-reader-nav {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    height: calc(52px + var(--safe-bottom));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    min-height: calc(52px + var(--safe-bottom));
     padding-bottom: var(--safe-bottom);
     padding-left: max(0px, var(--safe-left));
     padding-right: max(0px, var(--safe-right));
@@ -2180,7 +2233,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
     background: transparent;
   }
   .mobile-reader-nav button { display: grid; place-items: center; align-content: center; gap: 3px; padding: 6px 0; background: transparent; color: var(--muted); font-size: 10px; cursor: pointer; border: 0; }
-  .mobile-reader-nav button:first-child { color: var(--accent); }
+  .mobile-reader-nav button[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent-soft); }
   .mobile-reader-nav svg { width: 18px; height: 18px; }
   .mobile-reader-nav .aa { font-family: Georgia, serif; font-size: 16px; line-height: 18px; font-weight: 600; }
 }
@@ -2188,14 +2241,6 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   .login-panel { padding: 30px 24px; }
   .editor-actions { width: 100%; }
   .editor-actions button { flex: 1; }
-  /*
-   * 小屏手机（≤420px）正文再放宽一档：左右各 10px。
-   *
-   * ⚠️ 这条规则在层叠上晚于上面的 720px 断点，**实际生效的是它** ——
-   * 只在 720px 断点里改宽度是没用的（实测：改了 720px 那条，393px 机器上仍量到 365px = 100%-28px）。
-   */
-  .reading-content { width: calc(100% - 20px); }
-  .reader-header { grid-template-columns: 40px minmax(0, 1fr) 76px; }
 }
 /* Toast Notification System */
 .toast-container {

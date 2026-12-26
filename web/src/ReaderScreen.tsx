@@ -33,7 +33,7 @@ import {
   shouldPromptRemoteProgress,
 } from './readerProgressAnchor'
 import type { IndexedChapterContent, ParagraphDocumentMetric, ParagraphViewportMetric } from './readerProgressAnchor'
-import { clampScrollPosition, defaultReaderSettings, getReaderFontFamily, ReaderSettings, scrollPosition, TtsEngineType } from './readerSettings'
+import { clampScrollPosition, defaultReaderSettings, getReaderFontFamily, parseReaderFont, ReaderSettings, scrollPosition, TtsEngineType } from './readerSettings'
 import { SourceSwitchModal, switchBookSource } from './sourceSwitch'
 import { toast } from './Toast'
 import { processChapterForTts, TtsChapterData } from './ttsTextProcessor'
@@ -78,7 +78,7 @@ type ReaderScreenProps = {
 }
 
 function IconButton({ label, icon, onClick, className = '' }: { label: string; icon: Parameters<typeof Icon>[0]['name']; onClick: () => void; className?: string }) {
-  return <button className={`reader-icon-button ${className}`} title={label} aria-label={label} onClick={onClick}><Icon name={icon} /></button>
+  return <button type="button" className={`reader-icon-button ${className}`} title={label} aria-label={label} onClick={onClick}><Icon name={icon} /></button>
 }
 
 function SettingRange({ label, value, min, max, step, onChange, display }: { label: string; value: number; min: number; max: number; step: number; onChange: (value: number) => void; display: string }) {
@@ -101,9 +101,38 @@ function ReaderSettingsControls({
     ['dark', t('reader.themeDark', '夜读')],
   ] as const
   const update = (value: Partial<ReaderSettings>) => onChange({ ...settings, ...value })
+  const presets = [
+    { id: 'paper', label: t('reader.presetPaper', '纸页'), values: { theme: 'paper', fontSize: 19, lineHeight: 1.95, paragraphSpacing: 1.15, maxWidth: 760 } },
+    { id: 'night', label: t('reader.themeDark', '夜读'), values: { theme: 'dark', fontSize: 19, lineHeight: 2.05, paragraphSpacing: 1.15, maxWidth: 760 } },
+    { id: 'large', label: t('reader.presetLarge', '大字'), values: { fontSize: 26, lineHeight: 2.05, paragraphSpacing: 1.15, maxWidth: 860 } },
+  ] as const
   return <div className="drawer-scroll-content">
+    <section className="setting-section">
+      <span className="setting-label">{t('reader.presets', '排版预设')}</span>
+      <div className="page-modes reader-presets">{presets.map(({ id, label, values }) => {
+        const selected = Object.entries(values).every(([key, value]) => settings[key as keyof ReaderSettings] === value)
+        return <button key={id} type="button" className={selected ? 'selected' : ''} aria-pressed={selected} onClick={() => update(values)}>{label}</button>
+      })}</div>
+    </section>
     <section className="setting-section"><span className="setting-label">{t('reader.themeSection', '主题')}</span><div className="theme-grid">{themes.map(([theme, label]) => <button key={theme} className={`theme-choice theme-${theme} ${settings.theme === theme ? 'selected' : ''}`} onClick={() => update({ theme })}><i>{settings.theme === theme && <Icon name="check" />}</i><small>{label}</small></button>)}</div></section>
-    <section className="setting-section"><span className="setting-label">{t('reader.fontSection', '字体')}</span><label className="font-select"><select value={settings.font} onChange={event => update({ font: event.target.value as ReaderSettings['font'] })}><option value="song">{t('reader.fontSong', '思源宋体')}</option><option value="hei">{t('reader.fontHei', '黑体 / 苹方')}</option><option value="kai">{t('reader.fontKai', '华文楷体')}</option><option value="fangsong">{t('reader.fontFangsong', '华文仿宋')}</option><option value="system">{t('reader.fontSystem', '系统字体')}</option></select><Icon name="chevronDown" /></label></section>
+    <section className="setting-section">
+      <span className="setting-label">{t('reader.fontSection', '字体')}</span>
+      <label className="font-select">
+        <select aria-label={t('reader.fontSection', '字体')} value={settings.font} onChange={event => update({ font: parseReaderFont(event.target.value) })}>
+          <option value="song">{t('reader.fontSong', '思源宋体')}</option>
+          <option value="source-han-sans-sc">{t('reader.fontSourceHanSans', '思源黑体')}</option>
+          <option value="lxgw-neoxihei">{t('reader.fontNeoXiHei', '霞鹜新晰黑')}</option>
+          <option value="ipaex-gothic">{t('reader.fontIpaex', 'IPAex 黑体（原版）')}</option>
+          <option value="lxgw-wenkai">{t('reader.fontWenKai', '霞鹜文楷')}</option>
+          <option value="hei">{t('reader.fontHei', '黑体 / 苹方')}</option>
+          <option value="kai">{t('reader.fontKai', '华文楷体')}</option>
+          <option value="fangsong">{t('reader.fontFangsong', '华文仿宋')}</option>
+          <option value="system">{t('reader.fontSystem', '系统字体')}</option>
+        </select>
+        <Icon name="chevronDown" />
+      </label>
+      <small><a className="reader-font-license" href="/fonts/licenses.html#lxgw-neoxihei" target="_blank" rel="noreferrer">{t('reader.fontLicenses', '字体许可与 IPA 恢复说明')}</a></small>
+    </section>
     <section className="setting-section compact-settings">
       <div className="font-stepper">
         <span>{t('reader.fontSize', '字号')}</span>
@@ -121,12 +150,22 @@ function ReaderSettingsControls({
           onClick={() => update({ fontSize: Math.min(28, settings.fontSize + 1) })}
         >+</button>
       </div>
+    </section>
+    <section className="setting-section">
+      <span className="setting-label">{t('reader.preview', '排版预览')}</span>
+      <div className="reader-type-preview">
+        <p>{t('reader.previewFirst', '窗外落了细雨，远处的灯依次亮起。')}</p>
+        <p>{t('reader.previewSecond', '她翻了一页，任夜色慢慢沉下来。')}</p>
+      </div>
+    </section>
+    <details className="reader-advanced">
+      <summary>{t('reader.advancedTypography', '高级排版')}</summary>
       <SettingRange label={t('reader.letterSpacing', '字间距')} value={settings.letterSpacing} min={-.25} max={1.5} step={.05} display={settings.letterSpacing.toFixed(2)} onChange={letterSpacing => update({ letterSpacing })} />
       <SettingRange label={t('reader.lineHeight', '行间距')} value={settings.lineHeight} min={1.45} max={2.4} step={.05} display={settings.lineHeight.toFixed(2)} onChange={lineHeight => update({ lineHeight })} />
       <SettingRange label={t('reader.paragraphSpacing', '段间距')} value={settings.paragraphSpacing} min={.7} max={2} step={.05} display={settings.paragraphSpacing.toFixed(2)} onChange={paragraphSpacing => update({ paragraphSpacing })} />
       <SettingRange label={t('reader.contentPadding', '左右边距')} value={settings.contentPadding} min={20} max={120} step={2} display={`${settings.contentPadding}`} onChange={contentPadding => update({ contentPadding })} />
       <SettingRange label={t('reader.maxWidth', '版心宽度')} value={settings.maxWidth} min={560} max={1400} step={20} display={`${settings.maxWidth}px`} onChange={maxWidth => update({ maxWidth })} />
-    </section>
+    </details>
     <section className="setting-section"><span className="setting-label">{t('reader.pageMode', '翻页方式')}</span><div className="page-modes"><button className={settings.pageMode === 'scroll' ? 'selected' : ''} onClick={() => update({ pageMode: 'scroll' })}>{t('reader.pageScroll', '连续滚动')}</button><button className={settings.pageMode === 'paginate' ? 'selected' : ''} onClick={() => update({ pageMode: 'paginate' })}>{t('reader.pagePaginate', '平移分页')}</button></div><small className="setting-hint">{settings.pageMode === 'paginate' ? t('reader.pagePaginateHint', '左右轻扫或点击屏幕两侧平滑翻页') : t('reader.pageScrollHint', '垂直滚动阅读，点击上下可快速翻滚')}</small></section>
     <section className="setting-section"><span className="setting-label">{t('reader.columnMode', '分栏排版')}</span><div className="page-modes column-modes"><button className={settings.columnMode === 'auto' ? 'selected' : ''} onClick={() => update({ columnMode: 'auto' })}>{t('reader.columnAuto', '自适应')}</button><button className={settings.columnMode === 'single' ? 'selected' : ''} onClick={() => update({ columnMode: 'single' })}>{t('reader.columnSingle', '单栏')}</button><button className={settings.columnMode === 'double' ? 'selected' : ''} onClick={() => update({ columnMode: 'double' })}>{t('reader.columnDouble', '双栏')}</button></div><small className="setting-hint">{settings.columnMode === 'auto' ? t('reader.columnAutoHint', '宽屏 (≥800px) 自动开启双页分栏') : settings.columnMode === 'double' ? t('reader.columnDoubleHint', '固定双栏双页排版') : t('reader.columnSingleHint', '固定单栏排版')}</small></section>
     {onOpenReplaceRules && (
@@ -321,6 +360,26 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   const [activeDrawer, setActiveDrawer] = useState<'toc' | 'settings' | null>(null)
   const [refreshingChapter, setRefreshingChapter] = useState(false)
   const [toolbarsVisible, setToolbarsVisible] = useState(false)
+  const moreDialogRef = useRef<HTMLDialogElement>(null)
+  const headerRef = useRef<HTMLElement>(null)
+  const drawerOpenerRef = useRef<HTMLElement | null>(null)
+  const openDrawer = (drawer: 'toc' | 'settings') => {
+    drawerOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setActiveDrawer(drawer)
+  }
+  useLayoutEffect(() => {
+    if (activeDrawer) {
+      document.querySelector<HTMLElement>(`.reader-drawer-${activeDrawer === 'toc' ? 'left' : 'right'}.open .drawer-header button:not(.desktop-pin-btn)`)?.focus({ preventScroll: true })
+    } else if (drawerOpenerRef.current) {
+      drawerOpenerRef.current.focus({ preventScroll: true })
+      drawerOpenerRef.current = null
+    }
+  }, [activeDrawer])
+  const previousDayThemeRef = useRef<Exclude<ReaderSettings['theme'], 'dark'>>(settings.theme === 'dark' ? 'light' : settings.theme)
+  useEffect(() => {
+    if (settings.theme !== 'dark') previousDayThemeRef.current = settings.theme
+  }, [settings.theme])
+  const toggleNightMode = () => onSettingsChange({ ...settings, theme: settings.theme === 'dark' ? previousDayThemeRef.current : 'dark' })
   const [sliderChapterIndex, setSliderChapterIndex] = useState(chapterIndex)
   const [isDraggingSlider, setIsDraggingSlider] = useState(false)
   const [boundaryMessage, setBoundaryMessage] = useState('')
@@ -1119,13 +1178,21 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     setBookmarkJumpTick(tick => tick + 1)
   }, [loading, scrollChapters, scrollPlaceholders, settings.pageMode])
 
-  const typographySignature = `${settings.fontSize}|${settings.lineHeight}|${settings.letterSpacing}|${settings.paragraphSpacing}|${settings.contentPadding}|${settings.maxWidth}|${settings.font}|${settings.sidebarPinned}`
+  const typographySignature = `${settings.fontSize}|${settings.lineHeight}|${settings.letterSpacing}|${settings.paragraphSpacing}|${settings.contentPadding}|${settings.maxWidth}|${settings.font}|${settings.sidebarPinned}|${settings.columnMode}`
   const prevTypographyRef = useRef(typographySignature)
+  const stagePaginationReanchor = useCallback(() => {
+    const cur = currentRef.current
+    if (!cur || cur.chapter.url !== chapter?.url || loading || targetInitialPageRef.current !== null || initialChapterPosRef.current !== null || initialPagePositionRef.current !== null) return
+    initialChapterPosRef.current = cur.chapterPos
+    initialPagePositionRef.current = cur.position
+  }, [chapter?.url, loading])
+
   useLayoutEffect(() => {
     if (prevTypographyRef.current === typographySignature) return
     prevTypographyRef.current = typographySignature
-    triggerReflowReanchor()
-  }, [triggerReflowReanchor, typographySignature])
+    if (settings.pageMode === 'paginate') stagePaginationReanchor()
+    else triggerReflowReanchor()
+  }, [settings.pageMode, stagePaginationReanchor, triggerReflowReanchor, typographySignature])
 
   useEffect(() => {
     if (settings.pageMode !== 'scroll') return
@@ -1922,6 +1989,24 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     bookmarkJumpTick,
   ])
 
+  // With font-display: swap the first measurement can use fallback glyphs.
+  // Measure again when the chosen face replaces them, against the reader's current anchor.
+  useLayoutEffect(() => {
+    if (!document.fonts || loading || !content) return
+    const family = getReaderFontFamily(settings.font).split(',')[0].trim().replace(/^["']|["']$/g, '')
+    const handleFontLoad = (event: FontFaceSetLoadEvent) => {
+      if (!event.fontfaces.some(face => face.family.replace(/^["']|["']$/g, '') === family)) return
+      if (settings.pageMode === 'paginate') {
+        stagePaginationReanchor()
+        measurePagination()
+      } else {
+        triggerReflowReanchor()
+      }
+    }
+    document.fonts.addEventListener('loadingdone', handleFontLoad)
+    return () => document.fonts.removeEventListener('loadingdone', handleFontLoad)
+  }, [content, loading, measurePagination, settings.font, settings.pageMode, stagePaginationReanchor, triggerReflowReanchor])
+
   /**
    * 跨章过渡的兜底解除。
    *
@@ -2342,12 +2427,19 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
-      if (target?.closest('input, textarea, select, button')) return
-      if (event.key === 'Escape') {
-        if (activeDrawer) {
+      if (event.defaultPrevented || moreDialogRef.current?.open || showSourceSwitch || showBookmarks || showContentSearch || showTtsSettings || showReplaceRules || offlineStatsModal || offlineTtsConfirmOpen || illustrationLightbox) return
+      if (activeDrawer) {
+        if (event.key === 'Escape') {
+          event.preventDefault()
           setActiveDrawer(null)
-          return
         }
+        return
+      }
+      if (target?.closest('input, textarea, select, button, summary') || window.getSelection()?.toString()) return
+      // Keyboard counterpart to the center-tap toolbar toggle.
+      if (event.key.toLowerCase() === 'm' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+        setToolbarsVisible(visible => !visible)
+        return
       }
       if (settings.pageMode === 'paginate') {
         if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
@@ -2384,7 +2476,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [activeDrawer, chapterIndex, changeChapter, currentBook.chapters.length, goNextPage, goPrevPage, handlePrependPrevChapter, maybeAppendDownstream, scrollStream.tail, settings.pageMode, showBoundaryNotice, t])
+  }, [activeDrawer, chapterIndex, changeChapter, currentBook.chapters.length, goNextPage, goPrevPage, handlePrependPrevChapter, maybeAppendDownstream, scrollStream.tail, settings.pageMode, showBoundaryNotice, showSourceSwitch, showBookmarks, showContentSearch, showTtsSettings, showReplaceRules, offlineStatsModal, offlineTtsConfirmOpen, illustrationLightbox, t])
 
   const readerStyle = {
     '--reader-font-size': `${settings.fontSize}px`,
@@ -2589,11 +2681,16 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
   }
 
   return <main className={`reader-workspace theme-${settings.theme} ${toolbarsVisible ? 'toolbars-open' : 'toolbars-hidden'} ${settings.sidebarPinned ? 'sidebar-pinned' : ''}`} style={readerStyle}>
+    {!toolbarsVisible && <button type="button" className="reader-show-tools" onClick={() => {
+      setToolbarsVisible(true)
+      requestAnimationFrame(() => headerRef.current?.querySelector('button')?.focus({ preventScroll: true }))
+    }}>{t('reader.readingTools', '阅读工具')}</button>}
     {/* Floating Header */}
-    <header className="reader-header">
+    <header ref={headerRef} className="reader-header" inert={!toolbarsVisible || activeDrawer !== null}>
       <div className="reader-header-left">
         <IconButton label={t('reader.backToShelf', '返回书架')} icon="arrowLeft" onClick={() => { flushProgressNow(); stopTts(); onClose() }} />
         <IconButton
+          className="reader-desktop-action"
           label={t('reader.catalog', '目录')}
           icon="list"
           onClick={() => {
@@ -2601,7 +2698,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
               onSettingsChange({ ...settings, sidebarPinned: false })
               setActiveDrawer(null)
             } else {
-              setActiveDrawer(d => d === 'toc' ? null : 'toc')
+              openDrawer('toc')
             }
           }}
         />
@@ -2614,20 +2711,16 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
       </div>
       <strong className="reader-header-title" title={bookName}>{bookName}</strong>
       <div className="reader-header-actions">
-        <IconButton
-          className={refreshingChapter ? 'refreshing' : ''}
-          label={t('reader.refreshChapter', '刷新当前章节')}
-          icon="refresh"
-          onClick={() => void refreshCurrentChapter()}
-        />
-        <IconButton label={t('reader.switchSource', '切换书源')} icon="sliders" onClick={() => setShowSourceSwitch(true)} />
-        <IconButton label={t('reader.bookmarks', '书签')} icon="bookmark" onClick={() => setShowBookmarks(true)} />
-        <IconButton label={t('reader.settings', '阅读设置')} icon="settings" onClick={() => setActiveDrawer(d => d === 'settings' ? null : 'settings')} />
+        <IconButton className={`reader-desktop-action${refreshingChapter ? ' refreshing' : ''}`} label={t('reader.refreshChapter', '刷新当前章节')} icon="refresh" onClick={() => void refreshCurrentChapter()} />
+        <IconButton className="reader-desktop-action" label={t('reader.switchSource', '切换书源')} icon="sliders" onClick={() => setShowSourceSwitch(true)} />
+        <IconButton className="reader-desktop-action" label={t('reader.bookmarks', '书签')} icon="bookmark" onClick={() => setShowBookmarks(true)} />
+        <IconButton className="reader-desktop-action" label={t('reader.settings', '阅读设置')} icon="settings" onClick={() => openDrawer('settings')} />
         <IconButton
           label={!ttsActive ? t('reader.readChapter', '朗读本章') : ttsPlayState === 'playing' ? t('reader.pauseReading', '暂停朗读') : t('reader.resumeReading', '继续朗读')}
           icon={ttsActive && ttsPlayState === 'playing' ? 'pause' : 'volume2'}
           onClick={toggleTts}
         />
+        <IconButton className="reader-desktop-action" label={t('common.more', '更多')} icon="more" onClick={() => moreDialogRef.current?.showModal()} />
       </div>
     </header>
 
@@ -2640,7 +2733,11 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
             className={`desktop-pin-btn ${settings.sidebarPinned ? 'pinned' : ''}`}
             label={settings.sidebarPinned ? t('reader.unpinSidebar', '取消固定目录') : t('reader.pinSidebar', '固定目录到侧边栏')}
             icon={settings.sidebarPinned ? 'pinOff' : 'pin'}
-            onClick={() => onSettingsChange({ ...settings, sidebarPinned: !settings.sidebarPinned })}
+            onClick={() => {
+              const sidebarPinned = !settings.sidebarPinned
+              onSettingsChange({ ...settings, sidebarPinned })
+              setActiveDrawer(sidebarPinned ? null : 'toc')
+            }}
           />
           <IconButton
             label={t('reader.closeToc', '关闭目录')}
@@ -2664,9 +2761,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         cachedUrlsSet={cachedChapterUrls}
         onSelect={index => {
           changeChapter(index)
-          if (!settings.sidebarPinned) {
-            setActiveDrawer(null)
-          }
+          setActiveDrawer(null)
         }}
         itemHeight={currentBook.chapters.some(chapter => Boolean(chapter.tag)) ? 58 : 40}
         overscan={8}
@@ -2825,7 +2920,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     </aside>
 
     {/* Settings Drawer (Right) */}
-    <aside className={`reader-drawer reader-drawer-right ${activeDrawer === 'settings' ? 'open' : ''}`} aria-label={t('reader.settingsDrawer', '阅读设置')}>
+    <aside className={`reader-drawer reader-drawer-right ${activeDrawer === 'settings' ? 'open' : ''}`} inert={activeDrawer !== 'settings'} aria-label={t('reader.settingsDrawer', '阅读设置')}>
       <header className="drawer-header">
         <div className="drawer-title"><Icon name="settings" /><strong>{t('reader.settingsDrawer', '阅读设置')}</strong></div>
         <IconButton label={t('reader.closeSettings', '关闭设置')} icon="close" onClick={() => setActiveDrawer(null)} />
@@ -2838,12 +2933,12 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     </aside>
 
     {/* Backdrop for Drawers */}
-    {activeDrawer && (activeDrawer !== 'toc' || !settings.sidebarPinned) && (
+    {activeDrawer && (
       <div className="reader-drawer-backdrop" onClick={() => setActiveDrawer(null)} aria-hidden="true" />
     )}
 
     {/* Central Reading Canvas */}
-    <section className="reader-main">
+    <section className="reader-main" inert={activeDrawer !== null}>
       {settings.pageMode === 'paginate' ? (
         <div className="reader-paginated-wrap" onPointerDown={onPointerDown} onPointerUp={onPointerUp} onWheel={onWheelPaginate}>
           <div ref={viewportRef} className={`reader-paginated-viewport ${isDoubleColumn ? 'is-double-column' : ''}`}>
@@ -3097,7 +3192,7 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
     </section>
 
     {/* Floating Bottom Toolbar (Desktop Chapter Bar + Mobile Nav) */}
-    <footer className="reader-floating-footer" onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
+    <footer className="reader-floating-footer" inert={!toolbarsVisible || activeDrawer !== null} onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
       <div className="reader-chapter-control-bar">
         <button
           type="button"
@@ -3150,14 +3245,33 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
         </button>
       </div>
 
-      <nav className="mobile-reader-nav">
-        <button type="button" className="subtle-button mobile-nav-btn" onClick={() => setActiveDrawer('toc')}><Icon name="list" /><span>{t('reader.catalog', '目录')}</span></button>
-        <button type="button" className="subtle-button mobile-nav-btn" onClick={() => setShowSourceSwitch(true)}><Icon name="sliders" /><span>{t('reader.switchSource', '换源')}</span></button>
-        <button type="button" className="subtle-button mobile-nav-btn" onClick={toggleTts}><Icon name={ttsActive && ttsPlayState === 'playing' ? 'pause' : 'volume2'} /><span>{ttsActive ? (ttsPlayState === 'playing' ? t('common.pause', '暂停') : t('common.continue', '继续')) : t('reader.listen', '朗读')}</span></button>
-        <button type="button" className="subtle-button mobile-nav-btn" onClick={() => void addBookmarkHere()}><Icon name="bookmark" /><span>{t('reader.addBookmark', '添加书签')}</span></button>
-        <button type="button" className="subtle-button mobile-nav-btn" onClick={() => setActiveDrawer('settings')}><span className="aa">Aa</span><span>{t('reader.settings', '设置')}</span></button>
+      <nav className="mobile-reader-nav" aria-label={t('reader.readingTools', '阅读工具')}>
+        <button type="button" className="subtle-button mobile-nav-btn" onClick={() => openDrawer('toc')}><Icon name="list" /><span>{t('reader.catalog', '目录')}</span></button>
+        <button type="button" className="subtle-button mobile-nav-btn" onClick={() => openDrawer('settings')}><span className="aa" aria-hidden="true">Aa</span><span>{t('reader.typography', '排版')}</span></button>
+        <button type="button" className="subtle-button mobile-nav-btn" aria-pressed={settings.theme === 'dark'} onClick={toggleNightMode}><Icon name="moon" /><span>{t('reader.themeDark', '夜读')}</span></button>
+        <button type="button" className="subtle-button mobile-nav-btn" aria-haspopup="dialog" onClick={() => moreDialogRef.current?.showModal()}><Icon name="more" /><span>{t('common.more', '更多')}</span></button>
       </nav>
     </footer>
+
+    <dialog ref={moreDialogRef} className="reader-more-dialog" aria-labelledby="reader-more-title" onClick={event => {
+      if (event.target === event.currentTarget) event.currentTarget.close()
+    }}>
+      <div className="reader-more-content">
+        <header className="drawer-header"><strong id="reader-more-title">{t('reader.readingTools', '阅读工具')}</strong><IconButton label={t('common.close', '关闭')} icon="close" onClick={() => moreDialogRef.current?.close()} /></header>
+        <div className="reader-more-actions">
+          {([
+            ['bookmark', t('reader.addBookmark', '添加书签'), () => void addBookmarkHere()],
+            ['list', t('reader.bookmarks', '书签'), () => setShowBookmarks(true)],
+            ['sliders', t('reader.switchSource', '切换书源'), () => setShowSourceSwitch(true)],
+            ['refresh', t('reader.refreshChapter', '刷新当前章节'), () => void refreshCurrentChapter(), refreshingChapter],
+            ['download', t('reader.manageOfflineCache', '管理本设备离线缓存'), () => setOfflineStatsModal(true)],
+          ] as const).map(([icon, label, action, disabled]) => <button key={label} type="button" className="subtle-button" disabled={disabled} onClick={() => {
+            moreDialogRef.current?.close()
+            action()
+          }}><Icon name={icon} />{label}</button>)}
+        </div>
+      </div>
+    </dialog>
 
     {/* In-reader Source Switch Modal */}
     {showSourceSwitch && (

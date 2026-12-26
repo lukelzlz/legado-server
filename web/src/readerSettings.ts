@@ -1,5 +1,6 @@
 export type ReaderTheme = 'light' | 'paper' | 'dark'
 export type ReaderFont = 'song' | 'hei' | 'kai' | 'fangsong' | 'system'
+  | 'source-han-sans-sc' | 'lxgw-neoxihei' | 'lxgw-wenkai' | 'ipaex-gothic'
 export type ReaderPageMode = 'scroll' | 'paginate'
 export type ReaderColumnMode = 'auto' | 'single' | 'double'
 export type TtsEngineType = 'webSpeech' | 'edge' | 'custom'
@@ -63,7 +64,8 @@ export function scrollPosition(scrollTop: number, scrollHeight: number, clientHe
 }
 
 export function parseReaderFont(font: unknown): ReaderFont {
-  if (font === 'hei' || font === 'kai' || font === 'fangsong' || font === 'system') return font
+  if (font === 'hei' || font === 'kai' || font === 'fangsong' || font === 'system'
+    || font === 'source-han-sans-sc' || font === 'lxgw-neoxihei' || font === 'lxgw-wenkai' || font === 'ipaex-gothic') return font
   return 'song'
 }
 
@@ -151,6 +153,10 @@ export const readerFontFamilies: Record<ReaderFont, string> = {
   kai: '"Kaiti SC", "STKaiti", "KaiTi", "SimKai", "KaiTi_GB2312", "STKaiti-SC-Regular", "BiauKai", "DFKai-SB", 楷体, 楷体_GB2312, serif',
   fangsong: '"FangSong", "STFangsong", "FangSong_GB2312", "STFangsong-SC-Regular", "SimFang", 仿宋, 仿宋_GB2312, serif',
   system: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif',
+  'source-han-sans-sc': '"Legado Source Han Sans SC", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
+  'lxgw-neoxihei': '"Legado LXGW Neo XiHei", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
+  'lxgw-wenkai': '"Legado LXGW WenKai", "Kaiti SC", "STKaiti", "KaiTi", "Noto Serif CJK SC", serif',
+  'ipaex-gothic': '"Legado IPAexGothic", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
 }
 
 export function getReaderFontFamily(font: ReaderFont): string {

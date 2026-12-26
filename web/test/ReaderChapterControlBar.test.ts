@@ -33,7 +33,7 @@ test('ReaderChapterControlBar - ReaderScreen markup and event handler wiring', (
   assert.match(readerScreenTsx, /className="reader-chapter-slider"/)
 
   // 2. Click propagation stop guards on floating footer
-  assert.match(readerScreenTsx, /<footer className="reader-floating-footer" onClick=\{e => e\.stopPropagation\(\)\} onPointerDown=\{e => e\.stopPropagation\(\)\}>/)
+  assert.match(readerScreenTsx, /<footer className="reader-floating-footer" inert=\{!toolbarsVisible \|\| activeDrawer !== null\} onClick=\{e => e\.stopPropagation\(\)\} onPointerDown=\{e => e\.stopPropagation\(\)\}>/)
 
   // 3. State management for slider dragging and committing
   assert.match(readerScreenTsx, /const \[sliderChapterIndex, setSliderChapterIndex\] = useState\(chapterIndex\)/)

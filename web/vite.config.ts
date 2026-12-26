@@ -73,6 +73,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff,woff2,ttf}'],
+        // 完整字库按阅读器选项加载，不随应用壳预下载。
+        globIgnores: ['**/node_modules/**/*', 'fonts/**'],
         navigateFallback: '/index.html',
         // ⚠️ `/simple/`（墨水屏版）与 `/kindle` 是**独立的静态多页应用**，绝不能被 SPA 的 navigateFallback 接管：
         // 否则这台浏览器只要访问过一次桌面版（SW 装好并控制页面），带 `simple` 的地址就会被回退成
@@ -82,6 +84,7 @@ export default defineConfig({
           /^\/api\//,
           /^\/simple(\/|$)/,
           /^\/kindle(\/|$)/,
+          /^\/fonts\//,
         ],
         runtimeCaching: [
           {

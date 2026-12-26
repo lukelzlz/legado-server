@@ -1,0 +1,33 @@
+/* Reader-only font registrations. A font is fetched only if its family is used. */
+@font-face {
+  font-family: 'Legado Source Han Sans SC';
+  src: url('/fonts/source-han-sans-sc-2.005R/SourceHanSansSC-Regular.otf') format('opentype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Legado LXGW Neo XiHei';
+  src: url('/fonts/lxgw-neoxihei-v1.309/LXGWNeoXiHei.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Legado LXGW WenKai';
+  src: url('/fonts/lxgw-wenkai-v1.530/LXGWWenKai-Regular.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+/* Separately selectable, original IPA font for the IPA license's restoration requirement. */
+@font-face {
+  font-family: 'Legado IPAexGothic';
+  src: url('/fonts/ipaexg00401/ipaexg.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}

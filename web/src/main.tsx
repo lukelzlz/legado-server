@@ -45,6 +45,7 @@ import { ButtonSpinner } from './ButtonSpinner'
 import { READER_STORAGE_KEY, readReaderSnapshot } from './readerSnapshot'
 import { toast, ToastContainer } from './Toast'
 import './styles.css'
+import './readerFonts.css'
 import './i18n'
 import { changeAppLanguage, normalizeLocale } from './i18n'
 

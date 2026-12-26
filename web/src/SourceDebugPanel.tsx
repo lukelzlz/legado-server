@@ -117,7 +117,7 @@ export function SourceDebugPanel({ sourceId, text, savedJson, onSave }: Props) {
           <tbody>
             <tr><th>序号</th><th>标题</th><th>URL</th></tr>
             {show.map((item, i) => 'gap' in item ? (
-              <tr key={`gap-${i}`}><td colSpan={3} className="dj-mini" style={{ textAlign: 'center', background: '#fafbfd' }}>
+              <tr key={`gap-${i}`} className="dj-mini"><td colSpan={3} style={{ textAlign: 'center' }}>
                 …… 省略 {item.gap} 章 ……
               </td></tr>
             ) : (
@@ -322,7 +322,7 @@ export function SourceDebugPanel({ sourceId, text, savedJson, onSave }: Props) {
         {isDirty && (
           <div className="dj-warn">
             <span>编辑器有未保存改动，调试前会自动保存当前内容。</span>
-            <button type="button" className="dj-btn" onClick={() => void runAll()}>保存并调试</button>
+            <button type="button" className="dj-btn" disabled={busy} onClick={() => void runAll()}>保存并调试</button>
           </div>
         )}
         {msg && <div className="dj-ok">{msg}</div>}

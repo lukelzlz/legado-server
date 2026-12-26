@@ -18,6 +18,8 @@ export function formatSourceJson(raw: string): string {
       order.forEach(k => { if (Object.prototype.hasOwnProperty.call(obj, k)) out[k] = obj[k] })
       Object.keys(obj).forEach(k => { if (!Object.prototype.hasOwnProperty.call(out, k)) out[k] = obj[k] })
       let s = JSON.stringify(out, null, 2)
+      // section 空行规范化：把 {}, 块之间的多个换行折叠为单个空行
+      s = s.replace(/\n{2,}/g, '\n\n')
       ;['ruleBookInfo', 'ruleToc', 'ruleContent'].forEach(k => {
         s = s.replace(new RegExp('\\n(\\s+)\\},\\n\\1"' + k + '"'), '\n$1},\n\n$1"' + k + '"')
       })
@@ -25,8 +27,8 @@ export function formatSourceJson(raw: string): string {
     }
     if (Array.isArray(data)) {
       // 单元素数组结构，保存为数组格式（避免 [obj] → obj 的结构改变）
-      if (data.length === 1) return '[\n  ' + formatOne(data[0]) + '\n]'
-      return '[\n' + data.map(o => formatOne(o).split('\n').map(l => '  ' + l).join('\n')).join(',\n') + '\n]'
+      const arr = data.map(o => formatOne(o).split('\n').map(l => '  ' + l).join('\n'))
+      return '[\n' + arr.join(',\n') + '\n]'
     }
     return formatOne(data)
   } catch {

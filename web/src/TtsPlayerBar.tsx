@@ -18,6 +18,8 @@ export interface TtsPlayerBarProps {
   onNextChunk: () => void
   onPrevChapter: () => void
   onNextChapter: () => void
+  canPrevChapter?: boolean
+  canNextChapter?: boolean
   onOpenSettings: () => void
   onClose: () => void
 }
@@ -36,6 +38,8 @@ export const TtsPlayerBar: React.FC<TtsPlayerBarProps> = ({
   onNextChunk,
   onPrevChapter,
   onNextChapter,
+  canPrevChapter = true,
+  canNextChapter = true,
   onOpenSettings,
   onClose,
 }) => {
@@ -55,6 +59,9 @@ export const TtsPlayerBar: React.FC<TtsPlayerBarProps> = ({
   }
 
   const timerLabel = formatTimerLabel()
+  const displaySnippet = activeSentenceText
+    ? (currentParagraphIndex < 0 ? activeSentenceText.replace(/。$/, '') : activeSentenceText)
+    : t('tts.readyToRead', '准备朗读...')
 
   return (
     <aside className="tts-floating-bar" aria-label={t('tts.playerBarAria', '朗读播放控制器')}>
@@ -86,8 +93,8 @@ export const TtsPlayerBar: React.FC<TtsPlayerBarProps> = ({
               </span>
             )}
           </div>
-          <div className="tts-bar-snippet" title={activeSentenceText}>
-            {activeSentenceText || t('tts.readyToRead', '准备朗读...')}
+          <div className="tts-bar-snippet" title={displaySnippet}>
+            {displaySnippet}
           </div>
         </div>
       </button>
@@ -96,11 +103,12 @@ export const TtsPlayerBar: React.FC<TtsPlayerBarProps> = ({
         <button
           type="button"
           className="tts-bar-btn nav-btn"
+          disabled={!canPrevChapter}
           onClick={onPrevChapter}
           title={t('reader.prevChapter', '上一章')}
           aria-label={t('reader.prevChapter', '上一章')}
         >
-          <Icon name="arrowLeft" />
+          <Icon name="skipBack" />
         </button>
 
         <button
@@ -111,7 +119,7 @@ export const TtsPlayerBar: React.FC<TtsPlayerBarProps> = ({
           title={t('tts.prevChunk', '上一句 / 上一段')}
           aria-label={t('tts.prevChunk', '上一句 / 上一段')}
         >
-          <Icon name="skipBack" />
+          <Icon name="chevronLeft" />
         </button>
 
         <button
@@ -132,17 +140,18 @@ export const TtsPlayerBar: React.FC<TtsPlayerBarProps> = ({
           title={t('tts.nextChunk', '下一句 / 下一段')}
           aria-label={t('tts.nextChunk', '下一句 / 下一段')}
         >
-          <Icon name="skipForward" />
+          <Icon name="chevronRight" />
         </button>
 
         <button
           type="button"
           className="tts-bar-btn nav-btn"
+          disabled={!canNextChapter}
           onClick={onNextChapter}
           title={t('reader.nextChapter', '下一章')}
           aria-label={t('reader.nextChapter', '下一章')}
         >
-          <Icon name="arrowRight" />
+          <Icon name="skipForward" />
         </button>
       </div>
 

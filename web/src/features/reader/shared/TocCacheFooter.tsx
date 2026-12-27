@@ -177,7 +177,7 @@ export function TocCacheFooter({
                 <button
                   type="button"
                   className="cache-range-btn"
-                  disabled={disabled}
+                  disabled={disabled || (totalChapters > 0 && totalChapters <= 50)}
                   aria-busy={requestingRange === 'next50'}
                   title={t('reader.cacheNext50Title', '缓存当前章节后续 50 章')}
                   onClick={onCacheNext50}
@@ -188,7 +188,7 @@ export function TocCacheFooter({
                 <button
                   type="button"
                   className="cache-range-btn"
-                  disabled={disabled}
+                  disabled={disabled || (totalChapters > 0 && totalChapters <= 100)}
                   aria-busy={requestingRange === 'next100'}
                   title={t('reader.cacheNext100Title', '缓存当前章节后续 100 章')}
                   onClick={onCacheNext100}
@@ -271,8 +271,9 @@ export function TocCacheFooter({
                   className="cache-manage-btn"
                   onClick={onOpenManageCache}
                   title={t('reader.manageOfflineCache', '管理本设备离线缓存')}
+                  aria-label={t('reader.manageOfflineCache', '管理本设备离线缓存')}
                 >
-                  <Icon name="sliders" />
+                  <Icon name="database" />
                 </button>
               </div>
             </div>
@@ -293,7 +294,7 @@ export function TocCacheFooter({
           className="shelf-button switch-source-btn"
           onClick={onSwitchSource}
         >
-          <Icon name="sliders" />{t('reader.switchSource', '换源')}
+          <Icon name="compass" />{t('reader.switchSource', '换源')}
         </button>
         <button
           type="button"

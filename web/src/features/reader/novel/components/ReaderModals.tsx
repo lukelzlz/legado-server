@@ -127,6 +127,8 @@ export function ReaderModals(props: ReaderModalsProps) {
           onNextChunk={props.onNextChunk}
           onPrevChapter={props.onPrevChapterTts}
           onNextChapter={props.onNextChapterTts}
+          canPrevChapter={chapterIndex > 0}
+          canNextChapter={chapterIndex < currentBook.chapters.length - 1}
           onOpenSettings={props.onOpenTtsSettings}
           onClose={props.onStopTts}
         />

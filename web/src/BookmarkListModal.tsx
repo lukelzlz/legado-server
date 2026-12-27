@@ -7,6 +7,7 @@ import { Icon } from './icons'
 import { matchBestChapter } from './sourceSwitchRemap'
 import { toast } from './Toast'
 import { ButtonSpinner } from './ButtonSpinner'
+import { useEscapeKey } from './ui/useEscapeKey'
 
 /**
  * 书签列表（阅读器顶栏「书签」按钮打开的那个）。
@@ -51,6 +52,7 @@ export function BookmarkListModal({
   onClose,
 }: BookmarkListModalProps) {
   const { t } = useTranslation()
+  useEscapeKey(true, onClose)
   const [items, setItems] = useState<BookmarkRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -155,11 +157,11 @@ export function BookmarkListModal({
               <span>{t('reader.bookmarks', '书签')}</span>
             </div>
             <h2 title={bookName}>{bookName}</h2>
-            <small>
-              {items.length > 0
-                ? t('reader.bookmarkCount', { count: items.length, defaultValue: `共 ${items.length} 条` })
-                : t('reader.noBookmarks', '暂无书签')}
-            </small>
+            {items.length > 0 && (
+              <small>
+                {t('reader.bookmarkCount', { count: items.length, defaultValue: `共 ${items.length} 条` })}
+              </small>
+            )}
           </div>
           <div className="bookmark-dialog-actions">
             <button

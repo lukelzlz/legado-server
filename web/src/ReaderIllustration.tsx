@@ -1,5 +1,7 @@
 import React, { useCallback, useState } from 'react'
+import { Icon } from './icons'
 import { illustrationProxyUrl, type IllustrationContext } from './inlineIllustrations'
+import { useEscapeKey } from './ui/useEscapeKey'
 
 /**
  * 阅读器正文插图的**渲染组件**（图片本体 + 点击放大灯箱）。
@@ -187,9 +189,10 @@ export type IllustrationLightboxProps = {
  * 不用 Portal 还能让静态渲染断言直接拿到结构。
  */
 export function IllustrationLightbox(props: IllustrationLightboxProps): React.ReactElement {
+  useEscapeKey(true, props.onClose)
   const backdrop = buildLightboxBackdropProps(props.onClose)
   return (
-    <div {...backdrop}>
+    <div {...backdrop} aria-label={props.alt || props.closeLabel}>
       <button
         type="button"
         className="illustration-lightbox-close"
@@ -199,7 +202,7 @@ export function IllustrationLightbox(props: IllustrationLightboxProps): React.Re
           props.onClose()
         }}
       >
-        ×
+        <Icon name="close" />
       </button>
       <img
         className="illustration-lightbox-image"

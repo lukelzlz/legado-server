@@ -4,6 +4,7 @@ import { api, type HttpTts, type TtsVoice } from './api'
 import { HttpTtsManagerModal } from './HttpTtsManagerModal'
 import { Icon } from './icons'
 import type { ReaderSettings, TtsEngineType } from './readerSettings'
+import { useEscapeKey } from './ui/useEscapeKey'
 
 export type SleepTimerOption = 'off' | '15' | '30' | '45' | '60' | 'chapter' | 'paragraph'
 
@@ -47,6 +48,7 @@ export const TtsSettingsModal: React.FC<TtsSettingsModalProps> = ({
   const [localVoices, setLocalVoices] = useState<SpeechSynthesisVoice[]>([])
   const [httpTtsList, setHttpTtsList] = useState<HttpTts[]>([])
   const [managerOpen, setManagerOpen] = useState(false)
+  useEscapeKey(!managerOpen, onClose)
 
   const reloadHttpTts = () => {
     api.getHttpTtsList()
@@ -138,13 +140,14 @@ export const TtsSettingsModal: React.FC<TtsSettingsModalProps> = ({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="tts-settings-dialog" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true">
-        <header className="source-login-header">
-          <div className="source-login-title-group">
-            <h3 className="source-login-title"><Icon name="volume2" /> {t('tts.title', '听书朗读设置')}</h3>
+        <header className="source-login-header reader-flat-modal-header">
+          <div className="reader-flat-modal-title-wrap">
+            <span className="reader-flat-modal-icon"><Icon name="volume2" /></span>
+            <h3 className="source-login-title">{t('tts.title', '听书朗读设置')}</h3>
           </div>
           <button
             type="button"
-            className="source-login-action-btn close-btn"
+            className="subtle-button close-btn reader-modal-close-btn"
             onClick={onClose}
             title={t('common.close', '关闭')}
             aria-label={t('common.close', '关闭')}
@@ -163,7 +166,7 @@ export const TtsSettingsModal: React.FC<TtsSettingsModalProps> = ({
                 onClick={() => handleEngineChange('edge')}
               >
                 <strong>{t('tts.engineEdge', '微软 Edge-TTS')}</strong>
-                <span>{t('tts.engineEdgeDesc', '高拟真 AI 神经网络音色 (推荐)')}</span>
+                <span>{t('tts.engineEdgeDesc', '高拟真云端神经网络音色')}</span>
               </button>
               <button
                 type="button"
@@ -227,13 +230,6 @@ export const TtsSettingsModal: React.FC<TtsSettingsModalProps> = ({
               ) : (
                 <div className="tts-custom-empty">
                   <span>{t('tts.noCustomEnginesConfigured', '暂未添加任何 HTTP 朗读源')}</span>
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    onClick={() => setManagerOpen(true)}
-                  >
-                    {t('tts.openManager', '打开管理')}
-                  </button>
                 </div>
               )}
             </div>
@@ -365,6 +361,13 @@ export const TtsSettingsModal: React.FC<TtsSettingsModalProps> = ({
               </button>
               <button
                 type="button"
+                className={`tts-timer-btn ${sleepTimer === 'paragraph' ? 'active' : ''}`}
+                onClick={() => onSleepTimerChange('paragraph')}
+              >
+                {t('tts.timerParagraph', '读完本段')}
+              </button>
+              <button
+                type="button"
                 className={`tts-timer-btn ${sleepTimer === 'chapter' ? 'active' : ''}`}
                 onClick={() => onSleepTimerChange('chapter')}
               >
@@ -375,20 +378,24 @@ export const TtsSettingsModal: React.FC<TtsSettingsModalProps> = ({
 
           <div className="tts-setting-section">
             <div className="tts-toggle-row">
-              <label className="login-ui-toggle-label">
+              <label className="reader-flat-switch-row">
                 <span>{t('tts.autoNextChapter', '读完本章自动连播下一章')}</span>
                 <input
                   type="checkbox"
+                  className="reader-flat-switch"
+                  role="switch"
                   checked={settings.ttsAutoNextChapter}
                   onChange={e => onChange({ ...settings, ttsAutoNextChapter: e.target.checked })}
                 />
               </label>
             </div>
             <div className="tts-toggle-row">
-              <label className="login-ui-toggle-label">
+              <label className="reader-flat-switch-row">
                 <span>{t('tts.filterSpecialChars', '过滤特殊标点与多余装饰符号')}</span>
                 <input
                   type="checkbox"
+                  className="reader-flat-switch"
+                  role="switch"
                   checked={settings.ttsFilterSymbols}
                   onChange={e => onChange({ ...settings, ttsFilterSymbols: e.target.checked })}
                 />

@@ -10,6 +10,18 @@ import { cleanAuthor, cleanTitle } from './searchFilters'
 import { matchBestChapter, normalizeChapterTitle, remapChapterAfterSourceSwitch } from './sourceSwitchRemap'
 import { ButtonSpinner } from './ButtonSpinner'
 import { toast } from './Toast'
+import { useEscapeKey } from './ui/useEscapeKey'
+
+function formatSourceLabel(sourceId: string): string {
+  try {
+    if (/^https?:\/\//i.test(sourceId)) {
+      return new URL(sourceId).hostname || sourceId
+    }
+  } catch {
+    // Non-URL custom source identifier — return as-is
+  }
+  return sourceId
+}
 
 /**
  * 换源（书源切换）的**单一实现**：弹窗 + 候选源编排 + 换源后的书籍落库。
@@ -63,6 +75,7 @@ export function SourceSwitchModal({
   onClose,
 }: SourceSwitchModalProps) {
   const { t } = useTranslation()
+  useEscapeKey(true, onClose)
   const [candidates, setCandidates] = useState<SourceCandidate[]>([])
   const [searchProgress, setSearchProgress] = useState<SearchStreamEvent | null>(null)
   const [searching, setSearching] = useState(true)
@@ -286,13 +299,13 @@ export function SourceSwitchModal({
         <header className="source-switch-header">
           <div>
             <div className="source-switch-kicker">
-              <Icon name="sliders" />
+              <Icon name="compass" />
               <span>{t('source.switchSourceTitle', '切换书源')}</span>
             </div>
             <h2>{bookName}</h2>
-            <small>{author ? `${t('library.author', '作者')}: ${author}` : t('library.unknownAuthor', '未知作者')} · {t('source.currentSourceBadge', '当前书源')}：{currentSourceId}</small>
+            <small title={currentSourceId}>{author ? `${t('library.author', '作者')}: ${author}` : t('library.unknownAuthor', '未知作者')} · {t('source.currentSourceBadge', '当前书源')}：{formatSourceLabel(currentSourceId)}</small>
           </div>
-          <button className="subtle-button close-btn" onClick={onClose} aria-label={t('common.close', '关闭')}>
+          <button type="button" className="subtle-button close-btn reader-modal-close-btn" onClick={onClose} aria-label={t('common.close', '关闭')}>
             <Icon name="close" />
           </button>
         </header>
@@ -349,13 +362,15 @@ export function SourceSwitchModal({
               >
                 <div className="candidate-main">
                   <div className="candidate-title-row">
-                    <strong>{c.result.sourceId}</strong>
+                    <strong title={c.result.sourceId}>{formatSourceLabel(c.result.sourceId)}</strong>
                     {isCurrent && <span className="source-badge current">{t('source.currentSourceBadge', '当前书源')}</span>}
                     {c.isKnownAlternate && !isCurrent && (
                       <span className="source-badge alternate">{t('source.candidateBadge', '已收录候选')}</span>
                     )}
                   </div>
-                  <p className="candidate-meta">{metaText}</p>
+                  <p className="candidate-meta" title={c.result.sourceId}>
+                    {/^https?:\/\//i.test(c.result.sourceId) ? `${c.result.sourceId} · ` : ''}{metaText}
+                  </p>
                   {c.matchedChapterTitle && !isCurrent && (
                     <small className="candidate-match">
                       {t('source.smartMatchedPosition', { index: (c.matchedChapterIndex ?? 0) + 1, title: c.matchedChapterTitle, defaultValue: `智能定位至：第 ${(c.matchedChapterIndex ?? 0) + 1} 章 · ${c.matchedChapterTitle}` })}
@@ -368,6 +383,7 @@ export function SourceSwitchModal({
                     <span className="current-indicator">{t('source.inUse', '使用中')}</span>
                   ) : (
                     <button
+                      type="button"
                       className={`primary-button switch-btn ${isSwitching ? 'is-loading' : ''}`}
                       disabled={isSwitching || switchingSourceId !== null}
                       aria-busy={isSwitching}

@@ -175,7 +175,7 @@ export function ReaderSettingsDrawer({
             >
               −
             </button>
-            <output>{settings.fontSize}</output>
+            <output>{settings.fontSize}px</output>
             <button
               type="button"
               className="subtle-button font-step-btn"
@@ -196,7 +196,10 @@ export function ReaderSettingsDrawer({
         </section>
 
         <details className="reader-advanced">
-          <summary>{t('reader.advancedTypography', '高级排版')}</summary>
+          <summary>
+            <span>{t('reader.advancedTypography', '高级排版')}</span>
+            <Icon name="chevronDown" className="reader-advanced-chevron" />
+          </summary>
           <SettingRange
             label={t('reader.letterSpacing', '字间距')}
             value={settings.letterSpacing}
@@ -230,7 +233,7 @@ export function ReaderSettingsDrawer({
             min={20}
             max={120}
             step={2}
-            display={`${settings.contentPadding}`}
+            display={`${settings.contentPadding}px`}
             onChange={contentPadding => update({ contentPadding })}
           />
           <SettingRange
@@ -271,60 +274,66 @@ export function ReaderSettingsDrawer({
           </small>
         </section>
 
-        <section className="setting-section">
-          <span className="setting-label">{t('reader.columnMode', '分栏排版')}</span>
-          <div className="page-modes column-modes">
-            <button
-              type="button"
-              className={settings.columnMode === 'auto' ? 'selected' : ''}
-              aria-pressed={settings.columnMode === 'auto'}
-              onClick={() => update({ columnMode: 'auto' })}
-            >
-              {t('reader.columnAuto', '自适应')}
-            </button>
-            <button
-              type="button"
-              className={settings.columnMode === 'single' ? 'selected' : ''}
-              aria-pressed={settings.columnMode === 'single'}
-              onClick={() => update({ columnMode: 'single' })}
-            >
-              {t('reader.columnSingle', '单栏')}
-            </button>
-            <button
-              type="button"
-              className={settings.columnMode === 'double' ? 'selected' : ''}
-              aria-pressed={settings.columnMode === 'double'}
-              onClick={() => update({ columnMode: 'double' })}
-            >
-              {t('reader.columnDouble', '双栏')}
-            </button>
-          </div>
-          <small className="setting-hint">
-            {settings.columnMode === 'auto'
-              ? t('reader.columnAutoHint', '宽屏 (≥800px) 自动开启双页分栏')
-              : settings.columnMode === 'double'
-                ? t('reader.columnDoubleHint', '固定双栏双页排版')
-                : t('reader.columnSingleHint', '固定单栏排版')}
-          </small>
-        </section>
+        {settings.pageMode === 'paginate' && (
+          <section className="setting-section">
+            <span className="setting-label">{t('reader.columnMode', '分栏排版')}</span>
+            <div className="page-modes column-modes">
+              <button
+                type="button"
+                className={settings.columnMode === 'auto' ? 'selected' : ''}
+                aria-pressed={settings.columnMode === 'auto'}
+                onClick={() => update({ columnMode: 'auto' })}
+              >
+                {t('reader.columnAuto', '自适应')}
+              </button>
+              <button
+                type="button"
+                className={settings.columnMode === 'single' ? 'selected' : ''}
+                aria-pressed={settings.columnMode === 'single'}
+                onClick={() => update({ columnMode: 'single' })}
+              >
+                {t('reader.columnSingle', '单栏')}
+              </button>
+              <button
+                type="button"
+                className={settings.columnMode === 'double' ? 'selected' : ''}
+                aria-pressed={settings.columnMode === 'double'}
+                onClick={() => update({ columnMode: 'double' })}
+              >
+                {t('reader.columnDouble', '双栏')}
+              </button>
+            </div>
+            <small className="setting-hint">
+              {settings.columnMode === 'auto'
+                ? t('reader.columnAutoHint', '宽屏 (≥800px) 自动开启双页分栏')
+                : settings.columnMode === 'double'
+                  ? t('reader.columnDoubleHint', '固定双栏双页排版')
+                  : t('reader.columnSingleHint', '固定单栏排版')}
+            </small>
+          </section>
+        )}
 
         <section className="setting-section reader-chrome-options">
           <span className="setting-label">{t('reader.chromeSection', '界面与沉浸')}</span>
-          <label className="reader-toggle-option">
+          <label className="reader-toggle-option reader-desktop-only-option">
             <span>{t('reader.dockToolbars', '常驻工具栏')}</span>
             <input
               type="checkbox"
+              className="reader-flat-switch"
+              role="switch"
               checked={settings.dockToolbars}
               onChange={event => update({ dockToolbars: event.target.checked })}
             />
           </label>
-          <small className="setting-hint">
+          <small className="setting-hint reader-desktop-only-option">
             {t('reader.dockToolbarsHint', '桌面端保持顶底工具栏常驻；关闭后轻触正文中央呼出或隐藏')}
           </small>
           <label className="reader-toggle-option reader-desktop-only-option">
             <span>{t('reader.sidebarPinned', '固定目录抽屉')}</span>
             <input
               type="checkbox"
+              className="reader-flat-switch"
+              role="switch"
               checked={settings.sidebarPinned}
               onChange={event => update({ sidebarPinned: event.target.checked })}
             />

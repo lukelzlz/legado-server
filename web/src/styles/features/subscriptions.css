@@ -1,0 +1,527 @@
+/* @layer components — Subscriptions & Online Import (Modern Flat UI, fixes B01-B10) */
+
+/* =========================================================================
+   1. Page shell & flat panels (B06)
+   ========================================================================= */
+.subscription-page {
+  max-inline-size: 1080px;
+  min-height: calc(100dvh - var(--header-height));
+  margin-inline: auto;
+  padding: var(--space-5) var(--space-5) calc(var(--space-8) + var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  box-sizing: border-box;
+}
+
+.subscription-page .subscription-panel {
+  margin: 0;
+  padding: var(--space-5);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: none;
+  min-width: 0;
+}
+
+.subscription-page .subscription-panel > header {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: var(--space-3);
+}
+
+.subscription-page .subscription-panel > header > div {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.subscription-page .subscription-panel > header > .subtle-button {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: var(--control-h);
+  height: var(--control-h);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.subscription-page .subscription-panel > header > .subtle-button:hover:not(:disabled) {
+  background: var(--surface-muted);
+  border-color: var(--border-strong);
+}
+
+.subscription-page .subscription-panel h2 {
+  margin: var(--space-1) 0 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.subscription-page .subscription-panel > header p {
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+/* =========================================================================
+   2. Forms & unified control heights (B01, B05, B09)
+   ========================================================================= */
+.subscription-page .subscription-panel form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.subscription-page .subscription-panel form input[type="text"],
+.subscription-page .subscription-panel form input[type="url"],
+.subscription-page .subscription-panel form input[type="number"],
+.subscription-page .subscription-panel form input:not([type]),
+.subscription-page .subscription-panel form select {
+  box-sizing: border-box;
+  height: var(--control-h);
+  min-height: var(--control-h);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  outline: none;
+  box-shadow: none;
+  transition: border-color var(--duration-fast) var(--ease-standard), background-color var(--duration-fast) var(--ease-standard);
+}
+
+.subscription-page .subscription-panel form input:focus-visible,
+.subscription-page .subscription-panel form select:focus-visible {
+  border-color: var(--accent);
+  background: var(--surface);
+  outline: none;
+}
+
+.subscription-page .subscription-panel form > input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.subscription-page .subscription-panel form .rule-sub-name {
+  flex: 0 1 160px;
+  min-width: 0;
+}
+
+.subscription-page .subscription-panel form select {
+  flex: 0 0 auto;
+  padding-inline: var(--space-2) var(--space-3);
+}
+
+.subscription-page .rss-source-import-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 0 0 auto;
+}
+
+.subscription-page .subscription-panel form .primary-button,
+.subscription-page .subscription-panel form .subtle-button {
+  box-sizing: border-box;
+  height: var(--control-h);
+  min-height: var(--control-h);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  font-weight: 550;
+  white-space: nowrap;
+  box-shadow: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+}
+
+.subscription-page .subscription-panel form .subtle-button {
+  border: 1px solid var(--border-subtle);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.subscription-page .subscription-panel form .subtle-button:hover:not(:disabled) {
+  background: var(--surface-muted);
+  border-color: var(--border-strong);
+}
+
+.subscription-page .rule-sub-auto,
+.subscription-page .rule-sub-interval {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--control-h);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.subscription-page .subscription-panel form .rule-sub-auto input[type="checkbox"] {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  min-height: 15px;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.subscription-page .subscription-panel form .rule-sub-interval input[type="number"] {
+  flex: none;
+  width: 72px;
+  padding-inline: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* =========================================================================
+   3. RSS Source grid — flat tiles, zero lift (B07)
+   ========================================================================= */
+.subscription-page .rss-source-empty {
+  padding: var(--space-4) 0 var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.subscription-page .rss-source-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.subscription-page .rss-source-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.subscription-page .rss-source-open {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-3) var(--space-2) var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--ink);
+  box-shadow: none;
+  transform: none;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard);
+}
+
+.subscription-page .rss-source-open:hover {
+  border-color: var(--border-strong);
+  background: var(--surface);
+  transform: none;
+}
+
+.subscription-page .rss-source-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.subscription-page .rss-source-icon.is-letter {
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  border: 1px solid color-mix(in oklab, var(--accent) 20%, var(--border-subtle));
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.subscription-page .rss-source-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+  color: var(--ink);
+}
+
+.subscription-page .rss-source-manage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+}
+
+.subscription-page .rss-source-manage .subtle-button {
+  min-height: var(--control-h-sm);
+  height: var(--control-h-sm);
+  padding-inline: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-xs);
+}
+
+/* =========================================================================
+   4. Rule subscription list — zero overflow, 12px floor, danger errors (B02, B05, B10)
+   ========================================================================= */
+.subscription-page .subscription-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.subscription-page .subscription-list > p {
+  padding: var(--space-4) 0 var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.subscription-page .subscription-list article {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.subscription-page .subscription-list article:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.subscription-page .subscription-list-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+
+.subscription-page .subscription-list strong {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: none;
+  min-width: 0;
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--ink);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.subscription-page .subscription-list small {
+  display: block;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.subscription-page .subscription-list small.is-error {
+  color: var(--danger);
+}
+
+.subscription-page .rule-sub-type {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 2px 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.subscription-page .subscription-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
+.subscription-page .subscription-actions .subtle-button {
+  min-height: 34px;
+  height: 34px;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.subscription-page .subscription-actions .subtle-button:hover:not(:disabled) {
+  background: var(--surface-muted);
+  border-color: var(--border-strong);
+}
+
+.subscription-page .shelf-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--danger);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.subscription-page .shelf-remove:hover:not(:disabled) {
+  background: var(--danger-soft);
+  border-color: color-mix(in oklab, var(--danger) 35%, var(--border-subtle));
+}
+
+.subscription-page .shelf-remove svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* =========================================================================
+   5. Online Import Dialog body (B08)
+   ========================================================================= */
+.online-import-dialog-body {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.online-import-dialog-body .online-import-url {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.online-import-dialog-body .online-import-count {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+
+.online-import-dialog-body .online-import-names {
+  max-height: 180px;
+  margin: 0;
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-6);
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+
+.online-import-dialog-body .online-import-names .more {
+  list-style: none;
+  color: var(--muted);
+}
+
+.online-import-dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+/* =========================================================================
+   6. Mobile (<= 720px) — B01, B02, B04, B09
+   ========================================================================= */
+@media (max-width: 720px) {
+  .subscription-page {
+    padding: var(--space-3) var(--space-3) calc(var(--bottom-nav-height) + var(--safe-bottom) + var(--space-6));
+    gap: var(--space-3);
+  }
+
+  .subscription-page .subscription-panel {
+    padding: var(--space-4);
+  }
+
+  /* Keep header horizontal so 管理 / 全部更新 never stretch to 100% width (B04) */
+  .subscription-page .subscription-panel > header {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+
+  .subscription-page .subscription-panel > header > .subtle-button {
+    width: auto;
+    align-self: flex-start;
+  }
+
+  .subscription-page .subscription-panel form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  /* Fix B01: reset flex-basis so inputs never become 150px tall vertically */
+  .subscription-page .subscription-panel form > input,
+  .subscription-page .subscription-panel form .rule-sub-name,
+  .subscription-page .subscription-panel form select {
+    flex: 0 0 auto;
+    width: 100%;
+    height: var(--control-h);
+    min-height: var(--control-h);
+  }
+
+  /* Fix B09: 2-column action row under RSS URL input */
+  .subscription-page .rss-source-import-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .subscription-page .rss-source-import-actions .primary-button,
+  .subscription-page .rss-source-import-actions .subtle-button {
+    width: 100%;
+  }
+
+  .subscription-page .subscription-list article {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+  }
+
+  .subscription-page .subscription-actions {
+    justify-content: flex-end;
+    width: 100%;
+  }
+}

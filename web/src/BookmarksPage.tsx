@@ -8,6 +8,7 @@ import { ButtonSpinner } from './ButtonSpinner'
 import { bookKeyOf, filterBookmarkBooks, filterBookmarkRecords, sortBookmarks } from './bookmarkGroups'
 import { useConfirm } from './ui/ConfirmDialog'
 import { Dialog } from './ui/Dialog'
+import { EmptyState } from './ui/EmptyState'
 
 /**
  * 「书签」一级页面：左栏 = 有书签的书（书名 / 作者 / 封面），右栏 = 选中那本书的书签。
@@ -394,7 +395,7 @@ export function BookmarksPage({ onOpenBookmark }: BookmarksPageProps = {}) {
               type="button"
               className="subtle-button"
               title={t('bookmarks.requestCoversHint', '按书名 + 作者去书源补封面（连续 5 次找不到会标记并停止自动重试）')}
-              disabled={fetchingCovers}
+              disabled={fetchingCovers || books.length === 0}
               onClick={() => void requestCovers()}
             >
               {fetchingCovers ? <ButtonSpinner size={12} /> : <Icon name="image" />}
@@ -404,6 +405,7 @@ export function BookmarksPage({ onOpenBookmark }: BookmarksPageProps = {}) {
               type="button"
               className={`subtle-button batch-mode-btn ${leftBatch ? 'active-batch-btn' : ''}`}
               title={t('bookmarks.batchBooksHint', '批量删除整本书的书签')}
+              disabled={books.length === 0 && !leftBatch}
               onClick={() => (leftBatch ? exitBatch() : openLeftBatch())}
             >
               <Icon name="list" />
@@ -483,10 +485,16 @@ export function BookmarksPage({ onOpenBookmark }: BookmarksPageProps = {}) {
       {/* 右栏：选中书的书签 */}
       <section className="rules-content-area">
         {!selectedBook && !loadingBooks && (
-          <div className="bookmark-empty-state">
-            <Icon name="bookmark" />
-            <p>{t('bookmarks.selectBookFirst', '先在左侧选择一本有书签的书')}</p>
-          </div>
+          <EmptyState
+            className="bookmark-empty-state"
+            icon={<Icon name="bookmark" width={36} height={36} />}
+            title={books.length === 0
+              ? t('bookmarks.emptyBooks', '还没有任何书签')
+              : t('bookmarks.selectBookFirst', '先在左侧选择一本有书签的书')}
+            description={books.length === 0
+              ? t('bookmarks.emptyBooksHint', '在阅读器中点击书签图标即可收藏喜欢的章节与段落。')
+              : undefined}
+          />
         )}
 
         {selectedBook && (

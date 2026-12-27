@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api, type BookDetails, type Chapter, type SearchResult } from '../../api'
+import { api, type BookDetails, type Chapter, type SearchResult, type SourceSummary } from '../../api'
 import type { OpenBook } from '../../ReaderScreen'
 import { cleanAuthor, cleanTitle, type SearchGroup } from '../../searchFilters'
 import { searchStore, type SourceChoice } from '../../searchStore'
@@ -10,11 +10,13 @@ import { BookCover } from '../../BookCover'
 import { Icon } from '../../icons'
 import { ButtonSpinner } from '../../ButtonSpinner'
 import { toast } from '../../Toast'
+import { useEscapeKey } from '../../ui/useEscapeKey'
 import { SourceChoiceList } from './SourceChoiceList'
 
 export function BookDetailModal({
   book,
   choices,
+  sources,
   loading,
   error,
   resumeIndex,
@@ -24,6 +26,7 @@ export function BookDetailModal({
 }: {
   book: OpenBook
   choices: SourceChoice[]
+  sources?: SourceSummary[]
   loading: boolean
   error: string
   resumeIndex: number
@@ -146,15 +149,7 @@ export function BookDetailModal({
     }
   }
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        handleClose()
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [handleClose])
+  useEscapeKey(true, handleClose)
 
   const handleSelectChoice = (choice: SourceChoice) => {
     const key = `${choice.result.sourceId}\u0000${choice.result.bookUrl}`
@@ -221,7 +216,7 @@ export function BookDetailModal({
               <Icon name="book" />
               <span>{inShelf ? t('shelf.inShelf', '已在书架') : t('shelf.addToShelf', '加入书架')}</span>
             </button>
-            <button className="primary-button read-btn" disabled={loading || Boolean(error)} onClick={() => handleOpenReader(resumeIndex)}>
+            <button type="button" className="primary-button read-btn" disabled={loading || Boolean(error)} onClick={() => handleOpenReader(resumeIndex)}>
               {book.progress ? t('shelf.continueReading', '继续阅读') : t('shelf.startReading', '开始阅读')}
               <Icon name="arrowRight" />
             </button>
@@ -247,6 +242,7 @@ export function BookDetailModal({
               <SourceChoiceList
                 choices={choices}
                 inspections={inspections}
+                sources={sources}
                 active={book.bookUrl}
                 onChoose={handleSelectChoice}
                 onRecheck={() => runInspection(true)}
@@ -260,7 +256,7 @@ export function BookDetailModal({
               <div className={`book-intro ${introExpanded ? 'expanded' : ''}`}>
                 <p>{book.details.intro}</p>
                 {book.details.intro.length > 120 && (
-                  <button className="intro-toggle" onClick={() => setIntroExpanded(value => !value)}>
+                  <button type="button" className="intro-toggle" onClick={() => setIntroExpanded(value => !value)}>
                     {introExpanded ? t('shelf.collapseIntro', '收起简介') : t('shelf.expandIntro', '展开简介')}
                   </button>
                 )}
@@ -276,6 +272,7 @@ export function BookDetailModal({
             <div className="preview-chapters">
               {book.chapters.slice(0, 16).map(item => (
                 <button
+                  type="button"
                   className={item.index === resumeIndex ? 'resume-chapter' : ''}
                   key={item.url}
                   onClick={() => handleOpenReader(item.index)}

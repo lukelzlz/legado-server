@@ -1,47 +1,50 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { SourceSummary } from '../../api'
 import type { SourceChoice } from '../../searchStore'
 import type { SourceHealthInspection } from '../../sourceInspector'
 import { Icon } from '../../icons'
-import { ButtonSpinner } from '../../ButtonSpinner'
+
+function displaySourceName(sourceId: string, sourceNameMap?: Map<string, string>): string {
+  const named = sourceNameMap?.get(sourceId)
+  if (named && named.trim()) return named.trim()
+  try {
+    const parsed = new URL(sourceId)
+    if (parsed.hostname) return parsed.hostname
+  } catch {
+    // Non-URL custom sourceId (allowed by Legado ecosystem)
+  }
+  return sourceId
+}
 
 export function SourceChoiceList({
   choices,
   inspections,
+  sources,
   active,
   onChoose,
   onRecheck,
-  onInspectSingle,
   checking,
 }: {
   choices: SourceChoice[]
   inspections: Map<string, SourceHealthInspection>
+  sources?: SourceSummary[]
   active?: string
   onChoose: (choice: SourceChoice) => void
   onRecheck: () => void
-  onInspectSingle?: (choice: SourceChoice) => void
   checking: boolean
 }) {
   const { t } = useTranslation()
-  const hoverTimerRef = useRef<Record<string, number>>({})
 
-  const handleMouseEnter = (choice: SourceChoice) => {
-    const key = `${choice.result.sourceId}\u0000${choice.result.bookUrl}`
-    const insp = inspections.get(key)
-    if (!insp || insp.status === 'idle') {
-      hoverTimerRef.current[key] = window.setTimeout(() => {
-        onInspectSingle?.(choice)
-      }, 100)
+  const sourceNameMap = useMemo(() => {
+    const map = new Map<string, string>()
+    if (sources) {
+      for (const s of sources) {
+        if (s.id && s.name) map.set(s.id, s.name)
+      }
     }
-  }
-
-  const handleMouseLeave = (choice: SourceChoice) => {
-    const key = `${choice.result.sourceId}\u0000${choice.result.bookUrl}`
-    if (hoverTimerRef.current[key]) {
-      clearTimeout(hoverTimerRef.current[key])
-      delete hoverTimerRef.current[key]
-    }
-  }
+    return map
+  }, [sources])
 
   const sortedChoices = useMemo(() => {
     return [...choices].sort((a, b) => {
@@ -95,6 +98,7 @@ export function SourceChoiceList({
           const isSelected = active === choice.result.bookUrl
           const isLoading = choice.status === 'loading'
           const inspection = inspections.get(key)
+          const label = displaySourceName(choice.result.sourceId, sourceNameMap)
 
           let badge = null
           let statusText = t('source.clickToSwitch', '点击切换为此书源')
@@ -144,9 +148,10 @@ export function SourceChoiceList({
               className={`source-choice-item ${isSelected ? 'selected' : ''} ${isLoading ? 'loading' : ''}`}
               disabled={isLoading}
               onClick={() => onChoose(choice)}
+              title={choice.result.sourceId}
             >
               <div className="source-choice-top">
-                <strong>{choice.result.sourceId}</strong>
+                <strong>{label}</strong>
                 {badge}
               </div>
               <small>{statusText}</small>
@@ -157,4 +162,3 @@ export function SourceChoiceList({
     </section>
   )
 }
-

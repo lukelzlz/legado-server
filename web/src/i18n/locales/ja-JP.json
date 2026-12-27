@@ -191,7 +191,8 @@
     "inShelf": "本棚にあり",
     "readNow": "今すぐ読む",
     "sourceCount": "{{count}} 件のソースが利用可能",
-    "selectSourceHint": "ソースとカテゴリ別に作品を探す"
+    "selectSourceHint": "ソースとカテゴリ別に作品を探す",
+    "loadBooksFailed": "書籍一覧の読み込みに失敗しました。再試行してください"
   },
   "shelf": {
     "headerTitle": "私の本棚",
@@ -1702,7 +1703,8 @@
     "openMark": "このしおりへ移動",
     "notInShelf": "この本は本棚にないため移動できません（しおりは保持されます）",
     "quoteLabel": "引用",
-    "noteLabel": "メモ"
+    "noteLabel": "メモ",
+    "emptyBooksHint": "リーダーでブックマークアイコンをタップすると、お気に入りの章や一節を保存できます。"
   },
   "bottomNav": {
     "title": "下部ナビゲーション",

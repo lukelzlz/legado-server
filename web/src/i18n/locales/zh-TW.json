@@ -191,7 +191,8 @@
     "inShelf": "已在書架",
     "readNow": "立即閱讀",
     "sourceCount": "{{count}} 個書源可用",
-    "selectSourceHint": "依書源與分類瀏覽推薦書籍"
+    "selectSourceHint": "依書源與分類瀏覽推薦書籍",
+    "loadBooksFailed": "書籍列表載入失敗，請重試"
   },
   "shelf": {
     "headerTitle": "我的書架",
@@ -1702,7 +1703,8 @@
     "openMark": "跳到這條書籤的位置",
     "notInShelf": "這本書不在書架裡，無法跳轉（書籤仍保留）",
     "quoteLabel": "原文摘錄",
-    "noteLabel": "備註"
+    "noteLabel": "備註",
+    "emptyBooksHint": "在閱讀器中點擊書籤圖示即可收藏喜歡的章節與段落。"
   },
   "bottomNav": {
     "title": "底部導覽列",

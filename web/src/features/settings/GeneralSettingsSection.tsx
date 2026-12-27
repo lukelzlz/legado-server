@@ -5,7 +5,7 @@ import { APP_THEMES, syncDocumentTheme, type AppTheme } from '../../AppHeader'
 import { SUPPORTED_LOCALES, changeAppLanguage, getCurrentLocale, type SupportedLocale } from '../../i18n'
 import { Icon } from '../../icons'
 import { checkForAppUpdate, promptPwaInstall, subscribePwaInstall } from '../../PwaManager'
-import { loadReaderSettings, saveReaderSettings, type ReaderSettings } from '../../readerSettings'
+import { defaultReaderSettings, loadReaderSettings, saveReaderSettings, type ReaderSettings } from '../../readerSettings'
 import { toast } from '../../Toast'
 import { Button } from '../../ui/Button'
 import { BottomNavConfigurator } from './BottomNavConfigurator'
@@ -19,25 +19,7 @@ export interface GeneralSettingsSectionProps {
 function readSafeSettings(propSettings?: ReaderSettings): ReaderSettings {
   if (propSettings) return propSettings
   if (typeof window === 'undefined') {
-    return {
-      theme: 'light',
-      fontSize: 19,
-      lineHeight: 1.95,
-      letterSpacing: 0,
-      paragraphSpacing: 1.15,
-      contentPadding: 80,
-      font: 'song',
-      pageMode: 'scroll',
-      maxWidth: 860,
-      columnMode: 'auto',
-      sidebarPinned: false,
-      ttsEngine: 'edge',
-      ttsVoice: 'zh-CN-XiaoxiaoNeural',
-      ttsSpeed: 1.0,
-      ttsPitch: 1.0,
-      ttsAutoNextChapter: true,
-      ttsFilterSymbols: true,
-    }
+    return { ...defaultReaderSettings }
   }
   return loadReaderSettings()
 }

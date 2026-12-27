@@ -379,7 +379,11 @@ export function App() {
             ) : page === 'rules' ? (
               <ReplaceRulesPage />
             ) : page === 'webdav' ? (
-              <WebDavSettingsPage />
+              <WebDavSettingsPage
+                settings={settings}
+                onSettingsChange={setSettings}
+                onOpenOfflineCache={() => setShowOfflineCache(true)}
+              />
             ) : page === 'explore' ? (
               <ExplorePage onOpen={(book, index) => openReader(book, index, 'explore')} />
             ) : page === 'detail' ? (

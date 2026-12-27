@@ -26,10 +26,10 @@ export function ReaderMoreDialog({
 
   const actions: ReadonlyArray<readonly [IconName, string, () => void, boolean?]> = [
     ['bookmark', t('reader.addBookmark', '添加书签'), onAddBookmark],
-    ['list', t('reader.bookmarks', '书签'), onOpenBookmarks],
-    ['sliders', t('reader.switchSource', '切换书源'), onOpenSwitchSource],
+    ['bookmark', t('reader.bookmarks', '书签'), onOpenBookmarks],
+    ['refresh', t('reader.switchSource', '切换书源'), onOpenSwitchSource],
     ['refresh', t('reader.refreshChapter', '刷新当前章节'), onRefreshChapter, refreshingChapter],
-    ['download', t('reader.manageOfflineCache', '管理本设备离线缓存'), onOpenOfflineCache],
+    ['database', t('reader.manageOfflineCache', '管理本设备离线缓存'), onOpenOfflineCache],
   ]
 
   return (

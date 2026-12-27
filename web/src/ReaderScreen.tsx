@@ -361,6 +361,7 @@ export function ReaderScreen({
     isEffectiveDocked ? 'reader-workspace-docked' : 'reader-workspace-immersive',
     `theme-${settings.theme}`,
     settings.sidebarPinned ? 'sidebar-pinned' : '',
+    tts.ttsActive ? 'tts-bar-active' : '',
     !isEffectiveDocked ? (toolbarsVisible ? 'toolbars-open' : 'toolbars-hidden') : '',
   ].filter(Boolean).join(' ')
 
@@ -378,9 +379,10 @@ export function ReaderScreen({
               onClick={() => { chapterState.flushProgressNow(); tts.stopTts(); onClose() }}
             />
             <ReaderIconButton
-              className="reader-desktop-action"
+              className="reader-desktop-action reader-toc-toggle-btn"
               label={t('reader.catalog', '目录')}
               icon="list"
+              ariaPressed={settings.sidebarPinned}
               onClick={() => {
                 if (settings.sidebarPinned) {
                   onSettingsChange({ ...settings, sidebarPinned: false })
@@ -401,7 +403,7 @@ export function ReaderScreen({
               icon="refresh"
               onClick={() => void chapterState.refreshCurrentChapter()}
             />
-            <ReaderIconButton className="reader-desktop-action" label={t('reader.switchSource', '切换书源')} icon="sliders" onClick={() => setShowSourceSwitch(true)} />
+            <ReaderIconButton className="reader-desktop-action" label={t('reader.switchSource', '切换书源')} icon="compass" onClick={() => setShowSourceSwitch(true)} />
             <ReaderIconButton className="reader-desktop-action" label={t('reader.bookmarks', '书签')} icon="bookmark" onClick={() => setShowBookmarks(true)} />
             <ReaderIconButton className="reader-desktop-action" label={t('reader.settings', '阅读设置')} icon="settings" onClick={() => chrome.openDrawer('settings')} />
             <ReaderIconButton
@@ -450,7 +452,7 @@ export function ReaderScreen({
         onCacheAll={() => void cacheSync.handleCacheRange('all')}
         onCacheCustomRange={(s, e) => void cacheSync.handleCacheRange('custom', s, e)}
         onSyncToLocal={() => void cacheSync.handleSyncToLocal()}
-        onOpenManageCache={() => setOfflineStatsModal(true)}
+        onOpenManageCache={() => { chrome.closeDrawer(); setOfflineStatsModal(true) }}
         onSwitchSource={() => { chrome.closeDrawer(); setShowSourceSwitch(true) }}
         onToggleShelf={() => void cacheSync.toggleShelf()}
       />

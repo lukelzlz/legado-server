@@ -120,7 +120,7 @@ export function ReaderFooterBar({
           <Icon name="list" /><span>{t('reader.catalog', '目录')}</span>
         </button>
         <button type="button" className="subtle-button mobile-nav-btn" onClick={onOpenSettings}>
-          <span className="aa" aria-hidden="true">Aa</span><span>{t('reader.typography', '排版')}</span>
+          <Icon name="sliders" /><span>{t('reader.typography', '排版')}</span>
         </button>
         <button type="button" className="subtle-button mobile-nav-btn" aria-pressed={isDarkTheme} onClick={onToggleNightMode}>
           <Icon name="moon" /><span>{t('reader.themeDark', '夜读')}</span>

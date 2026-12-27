@@ -990,9 +990,9 @@
     "sourcesCount": "{{count}}",
     "enabledCountBadge": "Enabled {{count}}",
     "healthCheckTitle": "Source Connectivity & Health Check",
-    "statusValid": "🟢 Normal ({{count}})",
-    "statusSlow": "🟡 Slow ({{count}})",
-    "statusFailed": "🔴 Failed ({{count}})",
+    "statusValid": "Normal ({{count}})",
+    "statusSlow": "Slow ({{count}})",
+    "statusFailed": "Failed ({{count}})",
     "recheckAll": "Recheck All",
     "retryFailed": "Retry Failed ({{count}})",
     "disableFailed": "Failed to disable",
@@ -1278,7 +1278,8 @@
     "filterEnabled": "Enabled",
     "filterDisabled": "Disabled",
     "filterLogin": "Login required",
-    "emptyFilteredSources": "No book sources match the current filters"
+    "emptyFilteredSources": "No book sources match the current filters",
+    "batchExit": "Exit"
   },
   "rules": {
     "title": "Replace Rules",
@@ -1534,7 +1535,7 @@
     "scheduledTimeSaved": "Scheduled export time saved: daily at {{time}}",
     "scheduledTimeInvalid": "Time must be HH:mm on a 24-hour clock, e.g. 03:00",
     "autoCacheTitle": "Auto caching",
-    "autoCacheDesc": "Configured per book kind: every N **hours**, queue a few books that are not fully cached yet. Novel / comic / audio are independent; the checkbox applies immediately, interval and books-per-round are applied with that group's Save button.",
+    "autoCacheDesc": "Configured per book kind: every N hours, queue a few books that are not fully cached yet. Novel / comic / audio are independent; the checkbox applies immediately, interval and books-per-round are applied with that group's Save button.",
     "autoCacheNovel": "Novels",
     "autoCacheComic": "Comics",
     "autoCacheAudio": "Audiobooks",

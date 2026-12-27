@@ -634,7 +634,7 @@ export function WebDavSettingsPage({
 
   const handleImport = async (entry: { name: string; path: string }) => {
     const ok = await confirm({
-      message: t('webdav.importBackupConfirm', { name: entry.name, defaultValue: `导入备份「${entry.name}」？\n会写入其中的书源、替换净化规则、书架、分组、书签与阅读进度（同名书源/规则按其 ID 覆盖，书架按书合并，进度只在更新时间较新时覆盖）。\n\n只有**手机本地图书**会被跳过——content:// / file:// 这类路径指向手机本机文件，服务端读不到。文本、漫画与听书都会正常导入（各自进对应的阅读器）；挂在被跳过书籍上的书签同样跳过。` }),
+      message: t('webdav.importBackupConfirm', { name: entry.name, defaultValue: `导入备份「${entry.name}」？\n会写入其中的书源、替换净化规则、书架、分组、书签与阅读进度（同名书源/规则按其 ID 覆盖，书架按书合并，进度只在更新时间较新时覆盖）。\n\n只有手机本地图书会被跳过——content:// / file:// 这类路径指向手机本机文件，服务端读不到。文本、漫画与听书都会正常导入（各自进对应的阅读器）；挂在被跳过书籍上的书签同样跳过。` }),
     })
     if (!ok) return
     setBusy(true)

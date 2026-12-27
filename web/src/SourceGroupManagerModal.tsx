@@ -5,7 +5,7 @@ import { i18n } from './i18n'
 import { api, SourceGroupSummary, SourceSummary, UNGROUPED_SOURCE_GROUP } from './api'
 import { Icon } from './icons'
 import { toast } from './Toast'
-import { useConfirm } from './ui/ConfirmDialog'
+import { useConfirm, useEscapeKey } from './ui'
 
 /**
  * 目标分组的取值：`__new__` 表示「新建分组」，其余为已有分组名。
@@ -81,6 +81,7 @@ export function SourceGroupManagerModal({ groups, onChanged, onClose }: SourceGr
   const [target, setTarget] = useState('')
   const [newGroupName, setNewGroupName] = useState('')
   const [editingGroup, setEditingGroup] = useState<string | null>(null)
+  useEscapeKey(editingGroup === null, onClose)
   const [editingName, setEditingName] = useState('')
   const [busy, setBusy] = useState(false)
 

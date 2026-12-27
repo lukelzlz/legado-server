@@ -5,7 +5,8 @@ import { SourceWebViewModal } from './SourceWebViewModal'
 import { useOnlineImport } from './onlineImport'
 import { isInlineBrowserTarget } from './sourceSettingsResult'
 import { ButtonSpinner } from './ButtonSpinner'
-import { useConfirm } from './ui/ConfirmDialog'
+import { Icon } from './icons'
+import { useConfirm, useEscapeKey } from './ui'
 
 interface SourceLoginModalProps {
   sourceId: string
@@ -22,6 +23,7 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
 }) => {
   const { t } = useTranslation()
   const confirm = useConfirm()
+  useEscapeKey(true, onClose)
   const [loading, setLoading] = useState(true)
   const [executing, setExecuting] = useState(false)
   const [executingAction, setExecutingAction] = useState<string | null>(null)
@@ -354,8 +356,9 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
               className="login-ui-eye-btn"
               onClick={() => setShowPasswords(prev => ({ ...prev, [key]: !prev[key] }))}
               title={isShowing ? t('source.hidePassword', '隐藏密码') : t('source.showPassword', '显示密码')}
+              aria-label={isShowing ? t('source.hidePassword', '隐藏密码') : t('source.showPassword', '显示密码')}
             >
-              {isShowing ? '🙈' : '👁️'}
+              <Icon name={isShowing ? 'eyeOff' : 'eye'} />
             </button>
           )}
         </div>

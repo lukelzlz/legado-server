@@ -18,7 +18,7 @@
   align-items: center;
   justify-content: space-between;
   border-bottom: 1px solid var(--line);
-  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  background: color-mix(in oklab, var(--surface) 90%, transparent);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   transition: background-color 0.2s ease, border-color 0.2s ease;
@@ -206,7 +206,7 @@
   font-size: 12px;
   font-weight: 500;
   position: relative;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
   cursor: pointer;
 }
 .menu-theme-btn:hover {
@@ -250,7 +250,7 @@
   font-size: 12px;
   font-weight: 500;
   position: relative;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
   cursor: pointer;
 }
 .menu-lang-btn:hover {
@@ -318,7 +318,7 @@
   text-align: left;
 }
 .menu-logout-btn:hover {
-  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  background: color-mix(in oklab, var(--danger) 10%, transparent);
 }
 .menu-logout-btn svg {
   width: 16px;
@@ -350,15 +350,15 @@
   flex-shrink: 0;
 }
 .primary-button, .secondary-button, .subtle-button, .danger-button, .ghost-button { min-height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 14px; border-radius: 5px; font-size: 13px; font-weight: 600; }
-.primary-button { background: var(--accent); color: #fff; }
+.primary-button { background: var(--accent); color: var(--accent-contrast); }
 .primary-button:hover { background: var(--accent-ink); }
-.secondary-button { background: var(--surface-muted); color: var(--ink); border: 1px solid var(--line); transition: all 0.15s ease; }
-.secondary-button:hover { background: var(--line); border-color: color-mix(in srgb, var(--line) 80%, var(--ink)); }
+.secondary-button { background: var(--surface-muted); color: var(--ink); border: 1px solid var(--line); transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease; }
+.secondary-button:hover { background: var(--line); border-color: color-mix(in oklab, var(--line) 80%, var(--ink)); }
 .subtle-button { background: var(--surface-muted); color: var(--ink); border: 1px solid var(--line); }
-.ghost-button { background: transparent; color: var(--muted); border: 1px solid transparent; transition: all 0.15s ease; }
+.ghost-button { background: transparent; color: var(--muted); border: 1px solid transparent; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease; }
 .ghost-button:hover { background: var(--surface-muted); color: var(--ink); border-color: var(--line); }
 .danger-button { color: var(--danger); background: transparent; }
-.danger-button:hover { background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.danger-button:hover { background: color-mix(in oklab, var(--danger) 10%, transparent); }
 
 /* ==========================================================================
    Button Loading Spinner & In-Flight Lock (Issue #67)
@@ -370,7 +370,7 @@
 .btn-spinner {
   width: 14px;
   height: 14px;
-  border: 2px solid color-mix(in srgb, currentColor 28%, transparent);
+  border: 2px solid color-mix(in oklab, currentColor 28%, transparent);
   border-top-color: currentColor;
   border-radius: 50%;
   animation: btnSpin 0.75s linear infinite;
@@ -421,7 +421,7 @@ button[aria-busy="true"] {
 
 .manage-action-row.is-loading {
   opacity: 0.85;
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in oklab, var(--ink) 4%, transparent);
 }
 
 /* 通用图标/关闭按钮基类 */
@@ -437,7 +437,7 @@ button[aria-busy="true"] {
   background: transparent;
   color: var(--muted);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 .close-btn:hover, .close-button:hover, .icon-btn:hover, .icon-only:hover {
   background: var(--surface-muted);
@@ -462,9 +462,9 @@ button[aria-busy="true"] {
 .login-panel input, .source-filter input, .chapter-search input, .desk-header input { min-width: 0; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: var(--ink); padding: 10px 11px; outline: none; }
 .login-panel .primary-button { height: 42px; }
 .login-lang-switch { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--line); }
-.login-lang-btn { background: transparent; border: 1px solid transparent; color: var(--muted); font-size: 12px; padding: 4px 9px; border-radius: 4px; cursor: pointer; transition: all 0.15s ease; }
+.login-lang-btn { background: transparent; border: 1px solid transparent; color: var(--muted); font-size: 12px; padding: 4px 9px; border-radius: 4px; cursor: pointer; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease; }
 .login-lang-btn:hover { color: var(--ink); border-color: var(--line); background: var(--surface-muted); }
-.login-lang-btn.active { color: var(--accent); font-weight: 600; border-color: color-mix(in srgb, var(--accent) 30%, transparent); background: var(--accent-soft); }
+.login-lang-btn.active { color: var(--accent); font-weight: 600; border-color: color-mix(in oklab, var(--accent) 30%, transparent); background: var(--accent-soft); }
 
 /* Source workspace */
 .app-workspace { min-height: 100vh; display: grid; grid-template-columns: 260px minmax(0, 1fr); background: var(--canvas); }
@@ -487,7 +487,7 @@ button[aria-busy="true"] {
 .source-filter { margin: 18px 16px 10px; height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: var(--surface-muted); border: 1px solid var(--line); border-radius: 5px; color: var(--muted); }
 .source-filter input { width: 100%; padding: 0; border: 0; background: transparent; font-size: 13px; }
 .source-filter svg { width: 16px; height: 16px; }
-.import-button { margin: 0 16px 16px; min-height: 36px; display: flex; align-items: center; justify-content: center; gap: 7px; border: 1px dashed color-mix(in srgb, var(--accent) 44%, var(--line)); border-radius: 5px; color: var(--accent); font-size: 13px; cursor: pointer; }
+.import-button { margin: 0 16px 16px; min-height: 36px; display: flex; align-items: center; justify-content: center; gap: 7px; border: 1px dashed color-mix(in oklab, var(--accent) 44%, var(--line)); border-radius: 5px; color: var(--accent); font-size: 13px; cursor: pointer; }
 .import-button:hover { background: var(--accent-soft); }
 .import-button input { display: none; }
 /* 「网络导入」是与「导入 JSON」并列的 <button>（不是 <label>），需显式清掉浏览器默认按钮底色与字体 */
@@ -498,13 +498,13 @@ button[aria-busy="true"] {
 .source-list button { min-height: 58px; display: grid; gap: 5px; padding: 10px 16px; background: transparent; color: var(--ink); text-align: left; border-left: 3px solid transparent; width: 100%; box-sizing: border-box; min-width: 0; }
 .source-list button:hover { background: var(--surface-muted); }
 .source-list button.selected { background: var(--accent-soft); border-left-color: var(--accent); color: var(--accent-ink); }
-.source-list small { color: var(--muted); font-size: 11px; }
+.source-list small { color: var(--muted); font-size: 12px; }
 .source-sidebar footer { margin-top: auto; display: flex; align-items: center; justify-content: space-between; padding: 15px 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 .workspace-themes { display: flex; gap: 6px; }
 .workspace-themes button { width: 18px; height: 18px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: #fff; }
 .workspace-themes .selected { outline: 2px solid var(--accent); outline-offset: 2px; }
 .workspace-content { min-width: 0; min-height: 100vh; display: flex; flex-direction: column; }
-.workspace-topbar { height: 76px; display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 0 clamp(22px, 4vw, 62px); border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 92%, transparent); }
+.workspace-topbar { height: 76px; display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 0 clamp(22px, 4vw, 62px); border-bottom: 1px solid var(--line); background: color-mix(in oklab, var(--surface) 92%, transparent); }
 .workspace-topbar > div { display: flex; align-items: baseline; gap: 13px; }
 .workspace-topbar span { color: var(--muted); font-size: 13px; }
 .workspace-topbar strong { font-family: Georgia, "Noto Serif SC", serif; font-size: 17px; font-weight: 600; }
@@ -523,7 +523,7 @@ button[aria-busy="true"] {
 .subscription-list article { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .subscription-list strong, .subscription-list small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .subscription-list strong { max-width: 540px; font-size: 13px; font-weight: 500; }
-.subscription-list small { margin-top: 5px; color: var(--muted); font-size: 11px; }
+.subscription-list small { margin-top: 5px; color: var(--muted); font-size: 12px; }
 .subscription-actions { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
 /* ---- 订阅页：订阅源宫格 / 规则订阅表单 / 一键导入确认 ---- */
 .rss-source-section > form { flex-wrap: wrap; }
@@ -636,7 +636,7 @@ button[aria-busy="true"] {
   .library-scope-single { margin-left: 0; width: 100%; }
   .library-scope-single select { flex: 1; max-width: none; }
 }
-.search-scope-picker-backdrop { z-index: 120; }
+.search-scope-picker-backdrop { z-index: calc(var(--z-modal) + 10); }
 .search-scope-picker { width: min(720px, 96vw); max-height: min(760px, 92vh); display: flex; flex-direction: column; overflow: hidden; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 24px 64px rgba(0, 0, 0, .32); animation: scaleUp .2s cubic-bezier(0.25, 1, 0.5, 1); }
 .search-scope-picker-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 18px 20px; border-bottom: 1px solid var(--line); }
 .search-scope-picker-header h2 { margin: 3px 0 4px; font-size: 20px; }
@@ -648,10 +648,10 @@ button[aria-busy="true"] {
 .search-scope-picker-section-title strong { font-size: 13px; }
 .search-scope-picker-section-title small { color: var(--muted); font-size: 11px; }
 .search-scope-picker-source { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 9px 10px; border: 1px solid transparent; border-radius: 8px; cursor: pointer; }
-.search-scope-picker-source:hover, .search-scope-picker-source.checked { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 36%, var(--line)); }
+.search-scope-picker-source:hover, .search-scope-picker-source.checked { background: var(--accent-soft); border-color: color-mix(in oklab, var(--accent) 36%, var(--line)); }
 .search-scope-picker-source input { flex: none; accent-color: var(--accent); }
 .search-scope-picker-search { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-muted); color: var(--muted); }
-.search-scope-picker-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
+.search-scope-picker-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 16%, transparent); }
 .search-scope-picker-search input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: 13px; }
 .search-scope-picker-source-list { display: grid; gap: 5px; max-height: 420px; margin-top: 10px; overflow: auto; }
 .search-scope-picker-source-info { display: grid; min-width: 0; gap: 2px; }
@@ -662,7 +662,7 @@ button[aria-busy="true"] {
 .search-scope-picker-source-url { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-scope-picker-source input:disabled { cursor: wait; }
 .search-scope-picker-empty { margin: 22px 8px; color: var(--muted); font-size: 12px; text-align: center; }
-.search-scope-picker-error { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px; border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--line)); border-radius: 8px; color: var(--danger); font-size: 12px; }
+.search-scope-picker-error { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px; border: 1px solid color-mix(in oklab, var(--danger) 30%, var(--line)); border-radius: 8px; color: var(--danger); font-size: 12px; }
 .search-scope-picker-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 .search-scope-picker-footer > div { display: flex; gap: 8px; }
 @media (max-width: 640px) {
@@ -700,7 +700,7 @@ button[aria-busy="true"] {
 mark.search-highlight { background: var(--accent-soft); color: var(--accent); font-weight: 600; padding: 0 2px; border-radius: 2px; }
 
 .result-badge { flex-shrink: 0; display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 3px; font-size: 10px; font-weight: 500; line-height: 1.4; letter-spacing: 0.2px; }
-.result-badge-exact { background: var(--accent); color: #ffffff; }
+.result-badge-exact { background: var(--accent); color: var(--accent-contrast); }
 .result-badge-popular { background: var(--accent-soft); color: var(--accent); border: 1px solid rgba(33, 115, 70, 0.2); }
 .library-book-detail > header { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 24px 22px 18px; }
 .library-book-detail header p { margin-top: 7px; color: var(--muted); font-size: 13px; }
@@ -723,7 +723,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   background: var(--surface);
   color: var(--ink);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 .book-detail-header-actions .shelf-toggle-btn:hover:not(:disabled) {
   background: var(--surface-muted);
@@ -783,9 +783,9 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .shelf-page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .shelf-header-actions { display: flex; align-items: center; gap: 12px; }
 .shelf-page .page-title > small, .shelf-header-actions > small { color: var(--muted); font-size: 13px; }
-.shelf-batch-toggle-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 550; cursor: pointer; transition: all .15s ease; }
+.shelf-batch-toggle-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 550; cursor: pointer; transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease; }
 .shelf-batch-toggle-btn:hover { border-color: var(--accent); color: var(--accent); }
-.shelf-batch-toggle-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.shelf-batch-toggle-btn.active { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
 .shelf-batch-toggle-btn svg { width: 14px; height: 14px; }
 
 /* Group Tabs */
@@ -803,8 +803,8 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 /* Subfilter Status Pills */
 .shelf-subfilter-bar { display: flex; align-items: center; justify-content: space-between; margin-top: -8px; }
 .shelf-status-pills { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.shelf-pill-btn { height: 28px; padding: 0 12px; border: 1px solid var(--line); border-radius: 14px; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; transition: all .15s ease; }
-.shelf-pill-btn:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); color: var(--ink); }
+.shelf-pill-btn { height: 28px; padding: 0 12px; border: 1px solid var(--line); border-radius: 14px; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease; }
+.shelf-pill-btn:hover { border-color: color-mix(in oklab, var(--accent) 50%, var(--line)); color: var(--ink); }
 .shelf-pill-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 
 .source-switcher { padding: 20px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
@@ -819,10 +819,10 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 /* Bookshelf Grid & Split Cards */
 .shelf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 22px; }
 .shelf-card { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; box-shadow: 0 2px 8px rgba(0, 0, 0, .04); transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; position: relative; }
-.shelf-card:hover { transform: translateY(-3px); box-shadow: 0 8px 24px rgba(0, 0, 0, .08); border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); }
+.shelf-card:hover { transform: translateY(-3px); box-shadow: 0 8px 24px rgba(0, 0, 0, .08); border-color: color-mix(in oklab, var(--accent) 30%, var(--line)); }
 .shelf-card.batch-selectable { cursor: pointer; }
-.shelf-card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent); }
-.shelf-card-checkbox { position: absolute; top: 8px; left: 8px; width: 22px; height: 22px; border-radius: 6px; border: 2px solid rgba(255, 255, 255, 0.85); background: rgba(0, 0, 0, 0.4); backdrop-filter: blur(4px); display: grid; place-items: center; z-index: 5; color: #fff; transition: all .15s ease; }
+.shelf-card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 40%, transparent); }
+.shelf-card-checkbox { position: absolute; top: 8px; left: 8px; width: 22px; height: 22px; border-radius: 6px; border: 2px solid rgba(255, 255, 255, 0.85); background: rgba(0, 0, 0, 0.4); backdrop-filter: blur(4px); display: grid; place-items: center; z-index: 5; color: #fff; transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease; }
 .shelf-card-checkbox.checked { background: var(--accent); border-color: var(--accent); }
 .shelf-card-checkbox svg { width: 14px; height: 14px; }
 .shelf-card-cover { position: relative; width: 100%; aspect-ratio: 3 / 4; cursor: pointer; overflow: hidden; background: var(--accent-soft); display: grid; place-items: center; user-select: none; }
@@ -840,9 +840,9 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .shelf-card-tag-audio { position: absolute; top: 8px; right: 8px; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 600; background: rgba(29, 78, 216, 0.92); color: #fff; letter-spacing: 0.5px; backdrop-filter: blur(6px); box-shadow: 0 2px 6px rgba(0,0,0,.15); }
 .shelf-card-tag-novel { position: absolute; top: 8px; right: 8px; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 600; background: rgba(21, 128, 61, 0.92); color: #fff; letter-spacing: 0.5px; backdrop-filter: blur(6px); box-shadow: 0 2px 6px rgba(0,0,0,.15); }
 .shelf-header-actions { display: flex; align-items: center; gap: 12px; }
-.shelf-import-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 8px; font-size: 13px; font-weight: 550; cursor: pointer; border: 1px solid var(--line); background: var(--surface); color: var(--ink); transition: all .15s ease; }
+.shelf-import-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 8px; font-size: 13px; font-weight: 550; cursor: pointer; border: 1px solid var(--line); background: var(--surface); color: var(--ink); transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease; }
 .shelf-import-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-.shelf-page.drag-active { outline: 2px dashed var(--accent); outline-offset: -8px; background: color-mix(in srgb, var(--accent) 3%, transparent); }
+.shelf-page.drag-active { outline: 2px dashed var(--accent); outline-offset: -8px; background: color-mix(in oklab, var(--accent) 3%, transparent); }
 .shelf-card-info { padding: 12px 14px 6px; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 4px; }
 /* 网格项默认 min-width:auto 会被 nowrap 的长章节名撑宽，导致卡片 overflow:hidden 直接裁字（无省略号） */
 .shelf-card-info > * { min-width: 0; }
@@ -852,12 +852,12 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .shelf-card-meta { display: flex; align-items: center; gap: 8px; margin-top: 2px; min-width: 0; }
 .shelf-meta-chapter { flex: 1 1 auto; min-width: 0; max-width: 100%; font-size: 12px; line-height: 1.3; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .shelf-meta-chapter.completed { color: var(--accent-ink); font-weight: 600; }
-.shelf-card-group-tag { flex-shrink: 0; font-size: 10px; line-height: 1.3; padding: 1px 6px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font-weight: 550; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.shelf-card-footer { display: flex; align-items: center; gap: 8px; padding: 8px 12px 12px; margin-top: auto; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
-.shelf-btn-read { flex: 1; height: 34px; border: 1px solid var(--accent); border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer; transition: all .15s ease; }
-.shelf-btn-read:hover { background: var(--accent); color: #fff; }
-.shelf-btn-manage { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; transition: all .15s ease; }
-.shelf-btn-manage:hover { color: var(--ink); border-color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.shelf-card-group-tag { flex-shrink: 0; font-size: 10px; line-height: 1.3; padding: 1px 6px; border-radius: 4px; background: color-mix(in oklab, var(--accent) 12%, transparent); color: var(--accent); font-weight: 550; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shelf-card-footer { display: flex; align-items: center; gap: 8px; padding: 8px 12px 12px; margin-top: auto; border-top: 1px solid color-mix(in oklab, var(--line) 60%, transparent); }
+.shelf-btn-read { flex: 1; height: 34px; border: 1px solid var(--accent); border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer; transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease; }
+.shelf-btn-read:hover { background: var(--accent); color: var(--accent-contrast); }
+.shelf-btn-manage { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease; }
+.shelf-btn-manage:hover { color: var(--ink); border-color: var(--ink); background: color-mix(in oklab, var(--ink) 6%, transparent); }
 
 /* 悬浮翻页钮的安全沟槽（Issue #103 复审实测修复）。
  *
@@ -880,16 +880,16 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 
 .shelf-load-more-wrap
 .shelf-load-more-wrap { display: flex; justify-content: center; margin-top: 4px; }
-.shelf-load-more-btn { height: 38px; padding: 0 22px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 550; cursor: pointer; transition: all .15s ease; }
+.shelf-load-more-btn { height: 38px; padding: 0 22px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 550; cursor: pointer; transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease; }
 .shelf-load-more-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .shelf-pagination { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 6px 0 12px; flex-wrap: wrap; }
-.shelf-page-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 550; cursor: pointer; transition: all .15s ease; }
+.shelf-page-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 550; cursor: pointer; transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease; }
 .shelf-page-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .shelf-page-btn:disabled { opacity: 0.42; cursor: not-allowed; }
 .shelf-page-btn svg { width: 14px; height: 14px; }
 .shelf-page-indicator { font-size: 13px; color: var(--ink); font-weight: 550; }
 .shelf-page-indicator small { color: var(--muted); font-weight: 400; }
-.shelf-page-floating-nav { position: fixed; top: 50%; transform: translateY(-50%); z-index: 40; width: 42px; height: 64px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(10px); color: var(--ink); box-shadow: 0 6px 20px rgba(0, 0, 0, .14); cursor: pointer; transition: all .15s ease; }
+.shelf-page-floating-nav { position: fixed; top: 50%; transform: translateY(-50%); z-index: 40; width: 42px; height: 64px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in oklab, var(--surface) 88%, transparent); backdrop-filter: blur(10px); color: var(--ink); box-shadow: 0 6px 20px rgba(0, 0, 0, .14); cursor: pointer; transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease; }
 .shelf-page-floating-nav.prev { left: 8px; }
 .shelf-page-floating-nav.next { right: 8px; }
 .shelf-page-floating-nav:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: var(--surface); }
@@ -897,7 +897,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .shelf-page-floating-nav svg { width: 18px; height: 18px; }
 
 /* Floating Batch Action Toolbar */
-.shelf-batch-bar { position: fixed; bottom: calc(16px + var(--safe-bottom)); left: 50%; transform: translateX(-50%); z-index: 95; width: min(640px, calc(100vw - 32px)); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; row-gap: 8px; padding: 10px 16px; background: color-mix(in srgb, var(--surface) 90%, transparent); backdrop-filter: blur(16px); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, .24); animation: slideUpBatch .2s cubic-bezier(0.25, 1, 0.5, 1); }
+.shelf-batch-bar { position: fixed; bottom: calc(16px + var(--safe-bottom)); left: 50%; transform: translateX(-50%); z-index: var(--z-floating); width: min(640px, calc(100vw - 32px)); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; row-gap: 8px; padding: 10px 16px; background: color-mix(in oklab, var(--surface) 90%, transparent); backdrop-filter: blur(16px); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, .24); animation: slideUpBatch .2s cubic-bezier(0.25, 1, 0.5, 1); }
 @keyframes slideUpBatch { from { transform: translate(-50%, 20px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
 .shelf-batch-info { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink); flex: 1 1 200px; min-width: 0; flex-wrap: wrap; row-gap: 2px; }
 .shelf-batch-info strong { font-weight: 650; }
@@ -916,11 +916,11 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 }
 .shelf-batch-info .subtle-button { font-size: 12px; padding: 2px 6px; }
 .shelf-batch-buttons { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; }
-.shelf-batch-action-btn { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 550; cursor: pointer; transition: all .15s ease; white-space: nowrap; }
+.shelf-batch-action-btn { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 550; cursor: pointer; transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease; white-space: nowrap; }
 .shelf-batch-action-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .shelf-batch-action-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .shelf-batch-action-btn.danger:hover:not(:disabled) { border-color: var(--danger); color: var(--danger); }
-.shelf-batch-action-btn.complete-btn { background: var(--accent); border-color: var(--accent); color: #fff; }
+.shelf-batch-action-btn.complete-btn { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
 .shelf-batch-action-btn svg { width: 13px; height: 13px; }
 
 /* Group Manage Row in Book Manage Sheet */
@@ -955,13 +955,13 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 /* Batch Move Modal */
 .batch-move-modal { width: min(380px, 92vw); max-height: 80vh; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 24px 64px rgba(0, 0, 0, .32); display: flex; flex-direction: column; overflow: hidden; animation: scaleUp .2s cubic-bezier(0.25, 1, 0.5, 1); }
 .batch-move-list { padding: 12px 16px 18px; display: grid; gap: 6px; max-height: 60vh; overflow-y: auto; }
-.batch-move-option { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); cursor: pointer; text-align: left; transition: all .15s ease; }
+.batch-move-option { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); cursor: pointer; text-align: left; transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease; }
 .batch-move-option:hover { border-color: var(--accent); background: var(--accent-soft); }
 .batch-move-option .option-name { font-size: 14px; font-weight: 600; }
 .batch-move-option small { font-size: 12px; color: var(--muted); }
 
 /* Book Manage Modal Sheet */
-.modal-backdrop { position: fixed; inset: 0; z-index: 100; background: rgba(0, 0, 0, .45); backdrop-filter: blur(4px); display: grid; place-items: center; padding: 18px; animation: fadeIn .18s ease; }
+.modal-backdrop { position: fixed; inset: 0; z-index: var(--z-modal); background: rgba(0, 0, 0, .45); backdrop-filter: blur(4px); display: grid; place-items: center; padding: 18px; animation: fadeIn .18s ease; }
 
 /* ------------------------------------------------------------------
    内置浏览器（iframe）打开时**必须**关掉毛玻璃。
@@ -1001,18 +1001,18 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .manage-sheet-actions { padding: 10px 12px 14px; display: grid; gap: 4px; }
 .manage-sheet-actions[hidden] { display: none; }
 .manage-action-row { width: 100%; display: grid; grid-template-columns: 36px minmax(0, 1fr) 20px; align-items: center; gap: 12px; padding: 11px 12px; border: 0; border-radius: 8px; background: transparent; text-align: left; cursor: pointer; color: var(--ink); transition: background .15s ease; }
-.manage-action-row:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.manage-action-row:hover:not(:disabled) { background: color-mix(in oklab, var(--ink) 5%, transparent); }
 .manage-action-row:disabled { opacity: .6; cursor: wait; }
 .manage-action-row.danger { color: var(--danger); }
-.manage-action-row.danger:hover { background: color-mix(in srgb, var(--danger) 8%, transparent); }
-.action-icon { width: 36px; height: 36px; border-radius: 7px; display: grid; place-items: center; background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
-.manage-action-row.danger .action-icon { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+.manage-action-row.danger:hover { background: color-mix(in oklab, var(--danger) 8%, transparent); }
+.action-icon { width: 36px; height: 36px; border-radius: 7px; display: grid; place-items: center; background: color-mix(in oklab, var(--ink) 6%, transparent); color: var(--ink); }
+.manage-action-row.danger .action-icon { background: color-mix(in oklab, var(--danger) 12%, transparent); color: var(--danger); }
 .action-text { display: grid; gap: 2px; }
 .action-text strong { font-size: 14px; font-weight: 600; }
 .action-text small { font-size: 11px; color: var(--muted); }
 
 /* Book Info Edit Modal (Top-level Overlay) */
-.top-layer-modal-backdrop { z-index: 120; }
+.top-layer-modal-backdrop { z-index: calc(var(--z-modal) + 20); }
 .book-info-edit-modal { width: min(540px, 94vw); max-height: 88vh; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 24px 64px rgba(0, 0, 0, .32); display: flex; flex-direction: column; overflow: hidden; animation: scaleUp .2s cubic-bezier(0.25, 1, 0.5, 1); }
 .book-info-edit-header { display: flex; justify-content: space-between; align-items: center; padding: 18px 22px; border-bottom: 1px solid var(--line); background: var(--surface); flex-shrink: 0; }
 .book-info-edit-header h2 { font-size: 18px; font-weight: 650; margin: 2px 0 0; }
@@ -1047,7 +1047,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .candidate-covers-picker { display: grid; gap: 8px; margin-top: 4px; }
 .candidate-covers-title { font-size: 12px; color: var(--muted); font-weight: 500; }
 .candidate-covers-grid { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; }
-.candidate-cover-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-muted); cursor: pointer; flex-shrink: 0; width: 68px; transition: all .15s ease; }
+.candidate-cover-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-muted); cursor: pointer; flex-shrink: 0; width: 68px; transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease; }
 .candidate-cover-card:hover { border-color: var(--accent); }
 .candidate-cover-card.selected { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent); }
 .candidate-cover-card img { width: 60px; height: 80px; object-fit: cover; border-radius: 4px; }
@@ -1163,11 +1163,11 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 /* Meta Search Completion (In Book Info Edit Modal) */
 .meta-search-container { display: grid; gap: 10px; border-bottom: 1px solid var(--line); padding-bottom: 16px; }
 .meta-search-header-row { display: flex; justify-content: space-between; align-items: center; }
-.meta-search-toggle-btn { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; font-size: 13px; font-weight: 600; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-muted); color: var(--ink); cursor: pointer; transition: all .15s ease; }
+.meta-search-toggle-btn { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; font-size: 13px; font-weight: 600; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-muted); color: var(--ink); cursor: pointer; transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease; }
 .meta-search-toggle-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .meta-search-toggle-btn.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .meta-search-toggle-btn svg { width: 15px; height: 15px; }
-.meta-search-badge { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 10px; background: var(--accent); color: #fff; }
+.meta-search-badge { font-size: 12px; font-weight: 700; padding: 1px 6px; border-radius: var(--radius-pill); background: var(--accent); color: var(--accent-contrast); }
 .meta-search-status-inline { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .meta-search-status-inline svg { width: 14px; height: 14px; }
 
@@ -1178,7 +1178,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .meta-search-input-wrap input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .meta-search-btn { height: 36px; padding: 0 14px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .meta-search-btn.stop-btn { color: var(--danger); border: 1px solid var(--danger); background: transparent; }
-.meta-search-btn.stop-btn:hover { background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.meta-search-btn.stop-btn:hover { background: color-mix(in oklab, var(--danger) 10%, transparent); }
 
 .meta-search-progress-bar { display: grid; gap: 6px; }
 .meta-search-progress-text { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--muted); }
@@ -1186,12 +1186,12 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .meta-progress-track { width: 100%; height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
 .meta-progress-fill { height: 100%; background: var(--accent); transition: width .2s ease; }
 
-.meta-search-error-msg { font-size: 12px; color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, transparent); padding: 6px 10px; border-radius: 6px; }
+.meta-search-error-msg { font-size: 12px; color: var(--danger); background: color-mix(in oklab, var(--danger) 8%, transparent); padding: 6px 10px; border-radius: 6px; }
 .meta-search-empty-tip { font-size: 12px; color: var(--muted); text-align: center; padding: 12px 0; }
 
 .meta-search-results-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; max-height: 220px; overflow-y: auto; overflow-x: hidden; padding-right: 4px; }
-.meta-search-card { display: flex; gap: 12px; align-items: center; min-width: 0; box-sizing: border-box; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; transition: all .15s ease; }
-.meta-search-card:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.meta-search-card { display: flex; gap: 12px; align-items: center; min-width: 0; box-sizing: border-box; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease; }
+.meta-search-card:hover { border-color: color-mix(in oklab, var(--accent) 50%, var(--line)); }
 .meta-search-card.chosen { border-color: var(--accent); background: var(--accent-soft); }
 .meta-search-card-cover img, .meta-cover-fallback { width: 44px; height: 60px; object-fit: cover; border-radius: 4px; border: 1px solid var(--line); flex-shrink: 0; }
 .meta-cover-fallback { display: grid; place-items: center; background: var(--surface-muted); color: var(--accent); font-weight: bold; font-size: 18px; }
@@ -1203,9 +1203,9 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .meta-search-card-author span { color: var(--ink); font-weight: 500; }
 .meta-search-card-intro { font-size: 11px; color: var(--muted); line-height: 1.4; margin: 2px 0 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .meta-search-card-action { flex-shrink: 0; margin-left: 6px; }
-.meta-apply-btn { height: 32px; padding: 0 12px; font-size: 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface-muted); color: var(--ink); display: inline-flex; align-items: center; gap: 4px; cursor: pointer; transition: all .15s ease; }
+.meta-apply-btn { height: 32px; padding: 0 12px; font-size: 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface-muted); color: var(--ink); display: inline-flex; align-items: center; gap: 4px; cursor: pointer; transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease; }
 .meta-apply-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-.meta-apply-btn.applied { border-color: var(--accent); background: var(--accent); color: #fff; }
+.meta-apply-btn.applied { border-color: var(--accent); background: var(--accent); color: var(--accent-contrast); }
 .meta-apply-btn svg { width: 14px; height: 14px; }
 
 /* Reader Workspace & Overlay Drawers */
@@ -1225,7 +1225,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   grid-template-columns: 122px minmax(0, 1fr) 248px;
   align-items: center;
   border-bottom: 1px solid var(--line);
-  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  background: color-mix(in oklab, var(--surface) 90%, transparent);
   backdrop-filter: blur(16px);
   transition: transform .25s ease, opacity .25s ease;
 }
@@ -1339,7 +1339,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   border-radius: 10px;
   background: var(--surface-muted);
 }
-.bookmark-item.current { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: var(--accent-soft); }
+.bookmark-item.current { border-color: color-mix(in oklab, var(--accent) 45%, var(--line)); background: var(--accent-soft); }
 .bookmark-item.editing { grid-template-columns: minmax(0, 1fr); }
 .bookmark-jump {
   display: grid;
@@ -1374,7 +1374,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   font-size: 12px;
   font-style: normal;
   color: var(--accent-ink);
-  border-left: 2px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-left: 2px solid color-mix(in oklab, var(--accent) 40%, transparent);
   padding-left: 8px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -1424,7 +1424,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   right: 0;
   z-index: 20;
   border-top: 1px solid var(--line);
-  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  background: color-mix(in oklab, var(--surface) 90%, transparent);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   transition: transform .25s ease, opacity .25s ease;
@@ -1654,7 +1654,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
  * 实测行盒只到 266px 而段落宽 365px ⇒ 每行右边空出约 40px，视觉上就是「右边占不满」。
  * 中文正文用 `text-align: justify` 本身就能两端对齐，不需要 pretty 的避孤行处理。
  */
-.reader-boundary-message { position: fixed; z-index: 25; top: calc(18px + var(--safe-top)); left: 50%; transform: translateX(-50%); padding: 8px 14px; border: 1px solid var(--line); border-radius: 6px; background: color-mix(in srgb, var(--surface) 96%, transparent); box-shadow: 0 6px 20px rgba(0, 0, 0, .12); color: var(--ink); font-size: 13px; pointer-events: none; }
+.reader-boundary-message { position: fixed; z-index: 25; top: calc(18px + var(--safe-top)); left: 50%; transform: translateX(-50%); padding: 8px 14px; border: 1px solid var(--line); border-radius: 6px; background: color-mix(in oklab, var(--surface) 96%, transparent); box-shadow: 0 6px 20px rgba(0, 0, 0, .12); color: var(--ink); font-size: 13px; pointer-events: none; }
 .reader-status, .reader-error { color: var(--muted) !important; text-align: center !important; padding: 60px 0; }
 .reader-error { color: var(--danger) !important; }
 
@@ -1671,8 +1671,8 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   gap: 10px;
   align-self: flex-start;
   padding: 6px 14px;
-  background: color-mix(in srgb, var(--accent-soft) 70%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  background: color-mix(in oklab, var(--accent-soft) 70%, transparent);
+  border: 1px solid color-mix(in oklab, var(--accent) 30%, transparent);
   border-radius: 20px;
   font-size: 12px;
   color: var(--accent);
@@ -1681,7 +1681,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .reader-loading-spinner-ring {
   width: 12px;
   height: 12px;
-  border: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border: 2px solid color-mix(in oklab, var(--accent) 35%, transparent);
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: readerSpin 0.75s linear infinite;
@@ -1698,9 +1698,9 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   height: 1.15em;
   border-radius: 4px;
   background: linear-gradient(90deg, 
-    color-mix(in srgb, var(--line) 45%, transparent) 0%, 
-    color-mix(in srgb, var(--line) 90%, transparent) 50%, 
-    color-mix(in srgb, var(--line) 45%, transparent) 100%
+    color-mix(in oklab, var(--line) 45%, transparent) 0%, 
+    color-mix(in oklab, var(--line) 90%, transparent) 50%, 
+    color-mix(in oklab, var(--line) 45%, transparent) 100%
   );
   background-size: 200% 100%;
   animation: readerSkeletonShimmer 1.8s ease-in-out infinite;
@@ -1849,7 +1849,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   margin: 16px auto 56px;
   padding: 18px 20px;
   border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--line));
+  border: 1px solid color-mix(in oklab, var(--danger) 35%, var(--line));
   background: var(--surface-muted);
   display: flex;
   flex-wrap: wrap;
@@ -1883,8 +1883,8 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   width: min(560px, calc(100vw - 28px));
   padding: 10px 14px;
   border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
-  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  border: 1px solid color-mix(in oklab, var(--accent) 40%, var(--line));
+  background: color-mix(in oklab, var(--surface) 96%, transparent);
   backdrop-filter: blur(10px);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
   display: flex;
@@ -2046,7 +2046,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   .menu-logout-btn {
     min-height: 46px;
     justify-content: center;
-    background: color-mix(in srgb, var(--danger) 8%, transparent);
+    background: color-mix(in oklab, var(--danger) 8%, transparent);
     font-size: 14px;
   }
   .sources-page { min-height: calc(100vh - 58px); grid-template-columns: 1fr; }
@@ -2244,7 +2244,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   position: fixed;
   top: 24px;
   right: 24px;
-  z-index: 9999;
+  z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -2319,7 +2319,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .source-switch-header small { color: var(--muted); font-size: 12px; margin-top: 2px; display: block; }
 .source-search-banner {
   padding: 10px 20px;
-  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+  background: color-mix(in oklab, var(--accent) 6%, var(--surface));
   border-bottom: 1px solid var(--line);
   display: grid;
   gap: 6px;
@@ -2334,7 +2334,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .search-banner-text small { color: var(--muted); }
 .search-progress-bar-track {
   height: 4px;
-  background: color-mix(in srgb, var(--line) 80%, transparent);
+  background: color-mix(in oklab, var(--line) 80%, transparent);
   border-radius: 2px;
   overflow: hidden;
 }
@@ -2364,12 +2364,12 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 .source-candidate-card:hover {
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
-  background: color-mix(in srgb, var(--surface) 95%, var(--accent-soft));
+  border-color: color-mix(in oklab, var(--accent) 40%, var(--line));
+  background: color-mix(in oklab, var(--surface) 95%, var(--accent-soft));
 }
 .source-candidate-card.current {
-  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
-  background: color-mix(in srgb, var(--accent-soft) 30%, var(--surface));
+  border-color: color-mix(in oklab, var(--accent) 50%, var(--line));
+  background: color-mix(in oklab, var(--accent-soft) 30%, var(--surface));
 }
 .candidate-main {
   display: grid;
@@ -2401,9 +2401,9 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   border: 1px solid var(--accent);
 }
 .source-badge.alternate {
-  background: color-mix(in srgb, #3b82f6 12%, transparent);
+  background: color-mix(in oklab, #3b82f6 12%, transparent);
   color: #2563eb;
-  border: 1px solid color-mix(in srgb, #3b82f6 30%, transparent);
+  border: 1px solid color-mix(in oklab, #3b82f6 30%, transparent);
 }
 .candidate-meta {
   margin: 0;
@@ -2488,13 +2488,13 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   height: 26px;
   font-size: 11px;
   color: var(--danger);
-  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
+  border: 1px solid color-mix(in oklab, var(--danger) 30%, transparent);
   border-radius: 4px;
-  background: color-mix(in srgb, var(--danger) 6%, transparent);
+  background: color-mix(in oklab, var(--danger) 6%, transparent);
   cursor: pointer;
 }
 .cache-cancel-btn:hover {
-  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  background: color-mix(in oklab, var(--danger) 14%, transparent);
 }
 .cache-action-btn {
   width: 100%;
@@ -2503,8 +2503,8 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   align-items: center;
   justify-content: center;
   gap: 6px;
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+  background: color-mix(in oklab, var(--accent) 8%, var(--surface));
+  border: 1px solid color-mix(in oklab, var(--accent) 30%, var(--line));
   border-radius: 6px;
   color: var(--accent-ink);
   font-size: 12px;
@@ -2513,7 +2513,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   transition: background 0.15s ease;
 }
 .cache-action-btn:hover {
-  background: color-mix(in srgb, var(--accent) 15%, var(--surface));
+  background: color-mix(in oklab, var(--accent) 15%, var(--surface));
 }
 .cache-action-btn svg { width: 14px; height: 14px; }
 .drawer-footer-actions {
@@ -2541,8 +2541,8 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .manage-cache-box {
   padding: 10px 12px;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line));
+  background: color-mix(in oklab, var(--accent) 8%, var(--surface));
+  border: 1px solid color-mix(in oklab, var(--accent) 25%, var(--line));
   display: grid;
   gap: 8px;
 }
@@ -2560,7 +2560,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   cursor: pointer;
 }
 .cancel-cache-link:hover {
-  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  background: color-mix(in oklab, var(--danger) 10%, transparent);
 }
 .manage-cache-bar-track {
   height: 6px;
@@ -2614,9 +2614,9 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   line-height: 1.2;
   padding: 2px 6px;
   border-radius: 4px;
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  background: color-mix(in oklab, var(--accent) 15%, transparent);
   color: var(--accent);
-  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border: 1px solid color-mix(in oklab, var(--accent) 35%, transparent);
   letter-spacing: 0.5px;
   flex-shrink: 0;
   white-space: nowrap;
@@ -2687,7 +2687,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   color: var(--muted);
   cursor: pointer;
   font-size: 16px;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 
 .source-login-action-btn:hover {
@@ -2701,7 +2701,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 }
 
 .source-login-action-btn.primary:hover {
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  background: color-mix(in oklab, var(--accent) 15%, transparent);
 }
 
 .source-login-menu-container {
@@ -2746,7 +2746,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 }
 
 .source-login-dropdown-menu button.danger-text:hover {
-  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  background: color-mix(in oklab, var(--danger) 10%, transparent);
 }
 
 .source-login-body {
@@ -2821,7 +2821,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   border-radius: 6px;
   border: 1px solid var(--line);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 
 .source-login-btn.primary {
@@ -2831,13 +2831,13 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 }
 
 .source-login-btn.primary-subtle {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
   color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  border-color: color-mix(in oklab, var(--accent) 30%, transparent);
 }
 
 .source-login-btn.primary-subtle:hover {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  background: color-mix(in oklab, var(--accent) 20%, transparent);
 }
 
 .login-ui-item-toggle-container {
@@ -2961,15 +2961,15 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 }
 
 .tts-active-paragraph {
-  background: color-mix(in srgb, var(--accent) 14%, transparent) !important;
+  background: color-mix(in oklab, var(--accent) 14%, transparent) !important;
   border-left: 4px solid var(--accent) !important;
   padding-left: 10px !important;
   border-radius: 4px;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow: 0 2px 8px color-mix(in oklab, var(--accent) 10%, transparent);
 }
 
 .tts-active-sentence {
-  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  background: color-mix(in oklab, var(--accent) 28%, transparent);
   border-radius: 3px;
   padding: 1px 3px;
   font-weight: 550;
@@ -2981,16 +2981,16 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 950;
+  z-index: var(--z-floating);
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 6px 12px 6px 16px;
   border-radius: 36px;
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  background: color-mix(in oklab, var(--surface) 92%, transparent);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border: 1px solid color-mix(in srgb, var(--line) 75%, var(--accent) 25%);
+  border: 1px solid color-mix(in oklab, var(--line) 75%, var(--accent) 25%);
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.08);
   max-width: min(680px, 94vw);
   animation: tts-slide-up 0.25s cubic-bezier(0.16, 1, 0.3, 1);
@@ -3010,7 +3010,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 }
 
 .tts-bar-info:hover {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  background: color-mix(in oklab, var(--accent) 10%, transparent);
 }
 
 .tts-bar-status-dot-wrap {
@@ -3064,7 +3064,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  background: color-mix(in oklab, var(--accent) 15%, transparent);
   color: var(--accent-ink);
   padding: 1px 5px;
   border-radius: 10px;
@@ -3096,7 +3096,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   border-radius: 50%;
   background: transparent;
   color: var(--ink);
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
   padding: 0;
 }
 
@@ -3125,7 +3125,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   height: 40px;
   background: var(--accent);
   color: #ffffff;
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 40%, transparent);
+  box-shadow: 0 4px 12px color-mix(in oklab, var(--accent) 40%, transparent);
 }
 
 .tts-bar-btn.primary-play-btn:hover:not(:disabled) {
@@ -3155,7 +3155,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 
 .tts-bar-btn.close-btn:hover:not(:disabled) {
   color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  background: color-mix(in oklab, var(--danger) 12%, transparent);
 }
 
 /* TTS Settings Modal */
@@ -3189,7 +3189,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   font-weight: 550;
   padding: 2px 6px;
   border-radius: 4px;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 .tts-link-btn:hover {
   background: var(--accent-soft);
@@ -3225,7 +3225,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   background: var(--surface-muted);
   color: var(--ink);
   text-align: left;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 
 .tts-engine-btn strong {
@@ -3243,7 +3243,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 }
 
 .tts-engine-btn.active {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
   border-color: var(--accent);
 }
 
@@ -3261,7 +3261,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   font-size: 12px;
   font-weight: 600;
   color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
   padding: 2px 8px;
   border-radius: 12px;
 }
@@ -3270,7 +3270,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   font-size: 12px;
   font-weight: 500;
   color: var(--accent-ink);
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  background: color-mix(in oklab, var(--accent) 15%, transparent);
   padding: 2px 8px;
   border-radius: 12px;
 }
@@ -3294,7 +3294,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   background: var(--surface-muted);
   border: 1px solid var(--line);
   color: var(--ink);
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 
 .tts-chip:hover {
@@ -3328,7 +3328,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   background: var(--surface-muted);
   border: 1px solid var(--line);
   color: var(--ink);
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 
 .tts-timer-btn:hover {
@@ -3455,7 +3455,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 
 .source-webview-cookie-badge {
   padding: 4px 9px;
-  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  border: 1px solid color-mix(in oklab, var(--accent) 35%, var(--line));
   border-radius: 20px;
   background: var(--accent-soft);
   color: var(--accent-ink);
@@ -3480,7 +3480,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   inset: 0;
   display: grid;
   place-items: center;
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  background: color-mix(in oklab, var(--surface) 94%, transparent);
   color: var(--muted);
   font-size: 13px;
 }
@@ -3538,7 +3538,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   color: var(--ink);
   font-size: 12px;
   cursor: pointer;
-  transition: all .15s ease;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease;
 }
 .cache-range-btn:hover:not(:disabled) {
   background: var(--accent-soft);
@@ -3630,11 +3630,11 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   left: 50%;
   transform: translateX(-50%);
   width: min(480px, calc(100vw - 32px));
-  z-index: 999;
+  z-index: var(--z-floating);
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
   padding: 12px 16px;
   display: flex;
   align-items: center;
@@ -3993,7 +3993,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   background: var(--surface-muted);
   color: var(--muted);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 
 .rules-group-pill:hover,
@@ -4005,7 +4005,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .rules-group-pill.active,
 .scope-tab.active {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--accent-contrast);
   border-color: var(--accent);
   font-weight: 600;
 }
@@ -4030,12 +4030,12 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   color: var(--ink);
   text-align: left;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 
 .rule-list-card:hover {
   background: var(--surface-muted);
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+  border-color: color-mix(in oklab, var(--accent) 40%, var(--line));
 }
 
 .rule-list-card.selected {
@@ -4082,21 +4082,21 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 }
 
 .rule-tag.tag-regex {
-  background: color-mix(in srgb, #3b82f6 12%, transparent);
+  background: color-mix(in oklab, #3b82f6 12%, transparent);
   color: #2563eb;
-  border-color: color-mix(in srgb, #3b82f6 25%, transparent);
+  border-color: color-mix(in oklab, #3b82f6 25%, transparent);
 }
 
 .rule-tag.tag-js {
-  background: color-mix(in srgb, #ec4899 12%, transparent);
+  background: color-mix(in oklab, #ec4899 12%, transparent);
   color: #db2777;
-  border-color: color-mix(in srgb, #ec4899 25%, transparent);
+  border-color: color-mix(in oklab, #ec4899 25%, transparent);
 }
 
 .rule-tag.tag-scope {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
   color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 25%, transparent);
+  border-color: color-mix(in oklab, var(--accent) 25%, transparent);
 }
 
 .rule-status-badge {
@@ -4108,13 +4108,13 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   border-radius: 10px;
   cursor: pointer;
   user-select: none;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 
 .rule-status-badge.enabled {
-  background: color-mix(in srgb, #10b981 18%, transparent);
+  background: color-mix(in oklab, #10b981 18%, transparent);
   color: #059669;
-  border: 1px solid color-mix(in srgb, #10b981 35%, transparent);
+  border: 1px solid color-mix(in oklab, #10b981 35%, transparent);
 }
 
 .rule-status-badge.disabled {
@@ -4170,13 +4170,13 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 }
 
 .rule-toggle-btn.is-enabled {
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  background: color-mix(in oklab, var(--accent) 12%, var(--surface));
   color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 30%, var(--line));
+  border-color: color-mix(in oklab, var(--accent) 30%, var(--line));
 }
 
 .rule-toggle-btn.is-enabled:hover {
-  background: color-mix(in srgb, var(--accent) 20%, var(--surface));
+  background: color-mix(in oklab, var(--accent) 20%, var(--surface));
   border-color: var(--accent);
 }
 
@@ -4316,8 +4316,8 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 
 .rules-sandbox-result.changed {
   color: #059669;
-  border-color: color-mix(in srgb, #10b981 35%, var(--line));
-  background: color-mix(in srgb, #10b981 6%, var(--surface-muted));
+  border-color: color-mix(in oklab, #10b981 35%, var(--line));
+  background: color-mix(in oklab, #10b981 6%, var(--surface-muted));
 }
 
 .rules-sandbox-result.unchanged {
@@ -4521,7 +4521,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 }
 
 .source-sidebar-top-actions .subtle-button:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--accent) 38%, var(--line));
+  border-color: color-mix(in oklab, var(--accent) 38%, var(--line));
   background: var(--accent-soft);
   color: var(--accent-ink);
   transform: translateY(-1px);
@@ -4534,13 +4534,13 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 /* 开启态用「实心主色 + 白字」，与 `.scope-tab.active` / `.rules-group-pill.active` 保持一致；
    和 hover 的浅色反馈区分开，一眼能看出批量模式正在开着。 */
 .active-batch-btn {
-  background: var(--accent) !important;
-  color: #fff !important;
-  border: 1px solid var(--accent) !important;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  border: 1px solid var(--accent);
 }
 
 .active-batch-btn svg {
-  color: #fff !important;
+  color: var(--accent-contrast);
 }
 
 .source-group-filter-bar {
@@ -4582,7 +4582,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   align-items: center;
   padding: 8px 14px;
   gap: 10px;
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 40%, transparent);
+  border-bottom: 1px solid color-mix(in oklab, var(--line) 40%, transparent);
   cursor: pointer;
   transition: background 0.15s ease;
   user-select: none;
@@ -4631,18 +4631,16 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   left: 50%;
   transform: translateX(-50%);
   width: min(900px, 94vw);
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--line);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.2), 0 2px 8px rgba(0, 0, 0, 0.08);
+  background: color-mix(in oklab, var(--surface) 92%, transparent);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-sm);
   border-radius: 14px;
   padding: 10px 18px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  z-index: 150;
+  z-index: var(--z-floating);
   animation: slideUpFloat 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   box-sizing: border-box;
 }
@@ -4723,6 +4721,19 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
 }
 
+.health-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.health-modal-header .close-button {
+  flex-shrink: 0;
+}
+
 .health-modal-title {
   display: flex;
   align-items: center;
@@ -4793,7 +4804,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   background: transparent;
   color: var(--muted);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 
 .health-tab-btn:hover {
@@ -4879,7 +4890,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 }
 
 .health-item-card:hover {
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+  border-color: color-mix(in oklab, var(--accent) 40%, var(--line));
 }
 
 .health-item-card.failed,
@@ -5031,7 +5042,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 
 /* 「未分组」是有待处理的一类，给一点强调色把注意力引过去（没有时保持静默） */
 .sgm-stat.is-attention {
-  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+  border-color: color-mix(in oklab, var(--accent) 42%, var(--line));
   background: var(--accent-soft);
 }
 
@@ -5130,8 +5141,8 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 }
 
 .source-group-manager .group-item-row:hover {
-  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
-  background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface));
+  border-color: color-mix(in oklab, var(--accent) 42%, var(--line));
+  background: color-mix(in oklab, var(--accent-soft) 55%, var(--surface));
 }
 
 .sgm-group-avatar {
@@ -5169,8 +5180,8 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 }
 
 .source-group-manager .group-item-actions .danger-icon-btn:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--danger) 38%, transparent);
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  border-color: color-mix(in oklab, var(--danger) 38%, transparent);
+  background: color-mix(in oklab, var(--danger) 12%, transparent);
   color: var(--danger);
 }
 
@@ -5368,7 +5379,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 }
 
 .group-item-row.pick-item:hover {
-  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+  border-color: color-mix(in oklab, var(--accent) 42%, var(--line));
 }
 
 .group-item-row.pick-item.checked {
@@ -5663,9 +5674,9 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 }
 .progress-sync-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .progress-sync-status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
-.progress-sync-badge { padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
-.progress-sync-badge.is-ok { background: rgba(36, 140, 72, .14); color: #248c48; }
-.progress-sync-badge.is-warn { background: rgba(204, 130, 10, .16); color: #a06a06; }
+.progress-sync-badge { padding: 2px 10px; border-radius: var(--radius-pill); font-size: 12px; font-weight: 600; }
+.progress-sync-badge.is-ok { background: var(--success-soft); color: var(--accent-ink); }
+.progress-sync-badge.is-warn { background: var(--warning-soft); color: var(--warning); }
 .progress-sync-path { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.5px; word-break: break-all; }
 
 .webdav-guide-grid {
@@ -6046,9 +6057,9 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   white-space: nowrap;
 }
 
-.network-import-badge.is-new { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); color: var(--accent-ink); }
+.network-import-badge.is-new { border-color: color-mix(in oklab, var(--accent) 45%, var(--line)); color: var(--accent-ink); }
 .network-import-badge.is-update { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft); }
-.network-import-badge.is-invalid { border-color: color-mix(in srgb, var(--danger) 55%, var(--line)); color: var(--danger); }
+.network-import-badge.is-invalid { border-color: color-mix(in oklab, var(--danger) 55%, var(--line)); color: var(--danger); }
 
 .network-import-detail-btn {
   flex: none;
@@ -6059,12 +6070,12 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--ink) 12%, transparent);
+  background: color-mix(in oklab, var(--ink) 12%, transparent);
   color: var(--ink);
   cursor: pointer;
 }
 
-.network-import-detail-btn:hover { background: color-mix(in srgb, var(--ink) 20%, transparent); }
+.network-import-detail-btn:hover { background: color-mix(in oklab, var(--ink) 20%, transparent); }
 .network-import-detail-btn svg { width: 16px; height: 16px; }
 
 .network-import-reason {
@@ -6096,7 +6107,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   cursor: pointer;
 }
 
-.network-import-selectall-pill:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.network-import-selectall-pill:hover { background: color-mix(in oklab, var(--ink) 12%, transparent); }
 
 .network-import-footer {
   display: flex;
@@ -6107,9 +6118,9 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 
 .network-import-cancel-btn,
 .network-import-confirm-btn {
-  min-width: 112px;
-  height: 42px;
-  border-radius: 999px;
+  min-width: 104px;
+  height: var(--control-h);
+  border-radius: var(--radius-sm);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -6129,7 +6140,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   color: var(--accent-ink);
 }
 
-.network-import-confirm-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 26%, var(--surface)); }
+.network-import-confirm-btn:hover:not(:disabled) { background: color-mix(in oklab, var(--accent) 26%, var(--surface)); }
 .network-import-confirm-btn:disabled { opacity: .55; cursor: default; }
 
 @media (max-width: 720px) {
@@ -6241,7 +6252,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   font-size: 13px;
   text-align: left;
   cursor: pointer;
-  transition: all .15s ease;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease;
 }
 
 .explore-source-item:hover {
@@ -6252,7 +6263,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   background: var(--accent-soft);
   color: var(--accent-ink);
   font-weight: 600;
-  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  border-color: color-mix(in oklab, var(--accent) 30%, transparent);
 }
 
 .explore-source-item-title {
@@ -6266,7 +6277,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   font-size: 11px;
   padding: 1px 6px;
   border-radius: 4px;
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  background: color-mix(in oklab, var(--ink) 8%, transparent);
   color: var(--muted);
   max-width: 100%;
   overflow-wrap: anywhere;
@@ -6310,14 +6321,14 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   color: var(--ink);
   font-size: 12px;
   cursor: pointer;
-  transition: all .15s ease;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease;
   white-space: normal;
   max-width: 100%;
   overflow-wrap: anywhere;
 }
 
 .explore-category-tag:hover {
-  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  background: color-mix(in oklab, var(--ink) 10%, transparent);
 }
 
 .explore-category-tag.active {
@@ -6325,7 +6336,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   background: var(--accent-soft);
   border-color: var(--accent);
   font-weight: 600;
-  box-shadow: 0 2px 6px color-mix(in srgb, var(--accent) 35%, transparent);
+  box-shadow: 0 2px 6px color-mix(in oklab, var(--accent) 35%, transparent);
 }
 
 .explore-category-tag.standalone {
@@ -6408,7 +6419,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 
 .explore-book-card:hover {
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.06);
-  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+  border-color: color-mix(in oklab, var(--accent) 35%, var(--line));
 }
 
 .explore-book-cover-wrapper {
@@ -6437,7 +6448,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 25%, var(--surface-muted)), var(--surface-muted));
+  background: linear-gradient(135deg, color-mix(in oklab, var(--accent) 25%, var(--surface-muted)), var(--surface-muted));
   padding: 6px;
   box-sizing: border-box;
 }
@@ -6508,13 +6519,13 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   background: var(--surface-muted);
   color: var(--ink);
   cursor: pointer;
-  transition: all .15s ease;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease;
   white-space: nowrap;
   flex: 1;
 }
 
 .explore-action-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 12%, transparent);
+  background: color-mix(in oklab, var(--ink) 12%, transparent);
 }
 
 .explore-action-btn.primary {
@@ -6524,11 +6535,11 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 }
 
 .explore-action-btn.primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  background: color-mix(in oklab, var(--accent) 30%, transparent);
 }
 
 .explore-action-btn.in-shelf {
-  background: color-mix(in srgb, #2e7d32 15%, var(--surface));
+  background: color-mix(in oklab, #2e7d32 15%, var(--surface));
   color: #2e7d32;
   border-color: transparent;
   cursor: default;
@@ -6580,7 +6591,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   font-weight: 600;
   cursor: pointer;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-  transition: all .2s;
+  transition: background-color .2s, border-color .2s, color .2s, opacity .2s;
 }
 
 .explore-load-more-btn:hover:not(:disabled) {
@@ -7170,10 +7181,10 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .audiobook-header { position: relative; z-index: 3; flex-shrink: 0; }
 .audiobook-body { position: relative; z-index: 2; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 14px clamp(16px, 5vw, 40px) 20px; overflow-y: auto; }
 .audiobook-cover-section { flex-shrink: 0; animation: audiobook-fade .5s ease; }
-.audiobook-cover-wrapper { position: relative; width: min(240px, 54vw); aspect-ratio: 1 / 1; border-radius: 20px; overflow: hidden; background: var(--accent-soft); box-shadow: var(--shadow), 0 20px 60px color-mix(in srgb, var(--ink) 22%, transparent); }
+.audiobook-cover-wrapper { position: relative; width: min(240px, 54vw); aspect-ratio: 1 / 1; border-radius: 20px; overflow: hidden; background: var(--accent-soft); box-shadow: var(--shadow), 0 20px 60px color-mix(in oklab, var(--ink) 22%, transparent); }
 .audiobook-cover { display: block; width: 100%; height: 100%; object-fit: cover; }
 .audiobook-cover-fallback { display: grid; place-items: center; font-family: Georgia, "Noto Serif SC", serif; font-size: 76px; font-weight: 600; color: var(--accent); }
-.audiobook-cover-overlay { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(transparent 52%, color-mix(in srgb, var(--ink) 32%, transparent)); }
+.audiobook-cover-overlay { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(transparent 52%, color-mix(in oklab, var(--ink) 32%, transparent)); }
 .audiobook-playing { position: absolute; right: 13px; bottom: 13px; display: flex; gap: 3px; opacity: 0; transition: opacity .3s ease; }
 .audiobook-playing.active { opacity: 1; }
 .audiobook-playing .bar { display: block; width: 3px; height: 16px; border-radius: 2px; background: var(--accent); animation: audiobook-wave 1s ease-in-out infinite; }
@@ -7190,7 +7201,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .audiobook-progress-section { display: grid; gap: 8px; }
 .audiobook-progress { -webkit-appearance: none; appearance: none; width: 100%; height: 4px; border-radius: 2px; outline: none; cursor: pointer;
   background: linear-gradient(to right, var(--accent) 0%, var(--accent) var(--audiobook-progress, 0%), var(--line) var(--audiobook-progress, 0%), var(--line) 100%); }
-.audiobook-progress::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%; background: var(--surface); border: 2px solid var(--accent); box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 40%, transparent); cursor: grab; }
+.audiobook-progress::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%; background: var(--surface); border: 2px solid var(--accent); box-shadow: 0 2px 8px color-mix(in oklab, var(--accent) 40%, transparent); cursor: grab; }
 .audiobook-progress::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--surface); border: 2px solid var(--accent); cursor: grab; }
 .audiobook-time-display { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .audiobook-controls { display: flex; align-items: center; justify-content: center; gap: clamp(10px, 4vw, 20px); }
@@ -7202,7 +7213,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .audiobook-skip { position: relative; }
 .audiobook-skip-value { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -52%); font-size: 9px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--muted); pointer-events: none; }
 .audiobook-skip.forward svg { transform: scaleX(-1); }
-.audiobook-control.main { width: 64px; height: 64px; border-radius: 50%; background: var(--accent); color: var(--surface); box-shadow: 0 8px 25px color-mix(in srgb, var(--accent) 35%, transparent); }
+.audiobook-control.main { width: 64px; height: 64px; border-radius: 50%; background: var(--accent); color: var(--surface); box-shadow: 0 8px 25px color-mix(in oklab, var(--accent) 35%, transparent); }
 .audiobook-control.main:hover { transform: scale(1.05); }
 .audiobook-control.main:active { transform: scale(.98); }
 .audiobook-control.main svg { width: 24px; height: 24px; }
@@ -7212,7 +7223,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .audiobook-error-box { width: 100%; }
 .audiobook-audio { display: none; }
 .audiobook-offline-banner { position: relative; z-index: 3; }
-.audiobook-bottom-controls { position: relative; z-index: 3; flex-shrink: 0; display: flex; gap: 4px; padding: 10px 8px calc(10px + var(--safe-bottom)); border-top: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 92%, transparent); }
+.audiobook-bottom-controls { position: relative; z-index: 3; flex-shrink: 0; display: flex; gap: 4px; padding: 10px 8px calc(10px + var(--safe-bottom)); border-top: 1px solid var(--line); background: color-mix(in oklab, var(--surface) 92%, transparent); }
 .audiobook-feature { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 10px; cursor: pointer; transition: color .15s ease, background .15s ease; }
 .audiobook-feature > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .audiobook-feature:hover, .audiobook-feature.active { color: var(--accent); background: var(--accent-soft); }
@@ -7220,7 +7231,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .audiobook-feature-value svg { width: 18px; height: 18px; }
 /* 倍速弹窗的遮罩**直接复用项目既有的 `.modal-backdrop`**（避免第二套遮罩实现，且它的
    半透明黑是按全站统一口径给的）；这里只定义面板本身，且**全部用主题变量**。 */
-.audiobook-modal { width: min(420px, 100%); overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--ink); box-shadow: 0 24px 64px color-mix(in srgb, var(--ink) 34%, transparent); animation: scaleUp .18s cubic-bezier(.25, 1, .5, 1); }
+.audiobook-modal { width: min(420px, 100%); overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--ink); box-shadow: 0 24px 64px color-mix(in oklab, var(--ink) 34%, transparent); animation: scaleUp .18s cubic-bezier(.25, 1, .5, 1); }
 .audiobook-modal-header { display: flex; align-items: center; justify-content: space-between; padding: 13px 16px; border-bottom: 1px solid var(--line); }
 .audiobook-modal-body { display: grid; gap: 14px; padding: 18px; }
 .audiobook-rate-value { margin: 0; color: var(--accent); font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
@@ -7258,7 +7269,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   border-radius: 14px;
   /* 阴影用主题变量 + color-mix，不写死色值：本块落在 styles.css 末尾，
      而 `manga-reader.test.ts` 会对「漫画样式块之后」的全部 CSS 断言"只能用主题变量"。 */
-  box-shadow: var(--shadow), 0 20px 50px color-mix(in srgb, var(--ink) 22%, transparent);
+  box-shadow: var(--shadow), 0 20px 50px color-mix(in oklab, var(--ink) 22%, transparent);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -7310,7 +7321,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   cursor: pointer;
 }
 .global-search-tabs button.active {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-color: color-mix(in oklab, var(--accent) 45%, var(--line));
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
@@ -7334,7 +7345,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .global-search-input { transition: border-color .15s ease, box-shadow .15s ease; }
 .global-search-input:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent);
 }
 .global-search-input input:focus,
 .global-search-input input:focus-visible { outline: none; }
@@ -7377,7 +7388,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   text-align: left;
   cursor: pointer;
 }
-.global-search-item:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: var(--accent-soft); }
+.global-search-item:hover { border-color: color-mix(in oklab, var(--accent) 45%, var(--line)); background: var(--accent-soft); }
 .global-search-item > svg { width: 15px; height: 15px; color: var(--muted); flex-shrink: 0; }
 .global-search-item:hover > svg { color: var(--accent); }
 /* 目录/正文结果没有封面 ⇒ 两列布局（否则左侧会留一个空洞的 auto 列） */
@@ -7417,7 +7428,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
-.global-search-mark { background: color-mix(in srgb, var(--accent) 35%, transparent); color: inherit; padding: 0 1px; border-radius: 2px; }
+.global-search-mark { background: color-mix(in oklab, var(--accent) 35%, transparent); color: inherit; padding: 0 1px; border-radius: 2px; }
 
 .global-search-truncated { margin: 2px 4px 0; color: var(--muted); font-size: 12px; text-align: center; }
 
@@ -7434,7 +7445,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   font-size: 13px;
   cursor: pointer;
 }
-.shelf-search-btn:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); color: var(--accent); }
+.shelf-search-btn:hover { border-color: color-mix(in oklab, var(--accent) 45%, var(--line)); color: var(--accent); }
 .shelf-search-btn svg { width: 15px; height: 15px; }
 
 @media (max-width: 640px) {
@@ -7467,8 +7478,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .modal-backdrop > .source-webview-dialog,
 .modal-backdrop > .tts-settings-dialog,
 .modal-backdrop > .global-search-dialog {
-  min-height: min(88vh, 820px);
-  max-height: min(88vh, 820px);
+  max-height: min(88dvh, 820px);
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -7524,7 +7534,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .sgm-stat-label { font-size: 11px; color: var(--muted); letter-spacing: .02em; }
 .sgm-stat-val { font-size: 18px; font-weight: 700; line-height: 1.15; color: var(--ink); font-variant-numeric: tabular-nums; }
 .sgm-stat-pill.is-warning {
-  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+  border-color: color-mix(in oklab, var(--accent) 42%, var(--line));
   background: var(--accent-soft);
 }
 .sgm-stat-pill.is-warning .sgm-stat-val { color: var(--accent-ink); }
@@ -7541,7 +7551,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   background: var(--surface);
   cursor: pointer;
 }
-.pick-item:hover { border-color: color-mix(in srgb, var(--accent) 42%, var(--line)); }
+.pick-item:hover { border-color: color-mix(in oklab, var(--accent) 42%, var(--line)); }
 .pick-item.is-checked {
   border-color: var(--accent);
   background: var(--accent-soft);
@@ -7604,7 +7614,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   gap: 8px;
   margin: 0;
   padding: 10px 12px;
-  border: 1px dashed color-mix(in srgb, var(--line) 80%, var(--muted));
+  border: 1px dashed color-mix(in oklab, var(--line) 80%, var(--muted));
   border-radius: 10px;
   color: var(--muted);
   font-size: 12px;
@@ -7659,7 +7669,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   min-width: 0;
   height: 36px;
   padding: 0 12px;
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  border: 1px solid color-mix(in oklab, var(--accent) 40%, var(--line));
   border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
@@ -7672,7 +7682,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .group-picker-input:focus-visible {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent);
 }
 
 /* ===== 书籍详情页（ShelfBookDetail，替代旧书籍管理弹窗） ===== */
@@ -7732,7 +7742,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   border-radius: 10px;
   overflow: hidden;
   background: var(--accent-soft);
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--ink) 18%, transparent);
+  box-shadow: 0 4px 14px color-mix(in oklab, var(--ink) 18%, transparent);
 }
 .book-detail-cover img { width: 100%; height: 100%; object-fit: cover; }
 .book-detail-hero-info { min-width: 0; display: flex; flex-direction: column; gap: 5px; padding-top: 2px; }
@@ -7792,7 +7802,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   color: var(--surface);
   font-size: 13px;
   font-weight: 600;
-  box-shadow: 0 10px 24px color-mix(in srgb, var(--ink) 26%, transparent);
+  box-shadow: 0 10px 24px color-mix(in oklab, var(--ink) 26%, transparent);
   cursor: pointer;
 }
 .book-detail-fab svg { width: 16px; height: 16px; }
@@ -7802,7 +7812,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   z-index: 70;
   display: flex;
   justify-content: flex-end;
-  background: color-mix(in srgb, var(--ink) 40%, transparent);
+  background: color-mix(in oklab, var(--ink) 40%, transparent);
 }
 .book-detail-menu-panel {
   width: min(260px, 78%);
@@ -7812,7 +7822,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   background: var(--surface);
   color: var(--ink);
   border-left: 1px solid var(--line);
-  box-shadow: -14px 0 40px color-mix(in srgb, var(--ink) 18%, transparent);
+  box-shadow: -14px 0 40px color-mix(in oklab, var(--ink) 18%, transparent);
 }
 .book-detail-menu-list { display: flex; flex-direction: column; gap: 2px; }
 .book-detail-menu-item {
@@ -7831,7 +7841,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   cursor: pointer;
   transition: background .15s ease;
 }
-.book-detail-menu-item:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.book-detail-menu-item:hover { background: color-mix(in oklab, var(--ink) 6%, transparent); }
 .book-detail-menu-item:disabled { opacity: .55; cursor: wait; }
 .book-detail-menu-item > span:first-child { flex: 1 1 auto; min-width: 0; }
 .book-detail-menu-check {
@@ -7857,7 +7867,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   border-radius: 14px;
   border: 1px solid var(--line);
   background: var(--surface);
-  box-shadow: 0 24px 64px color-mix(in srgb, var(--ink) 28%, transparent);
+  box-shadow: 0 24px 64px color-mix(in oklab, var(--ink) 28%, transparent);
 }
 .book-detail-group-actions { display: flex; gap: 10px; margin-top: 12px; }
 .book-detail-group-actions > button { flex: 1 1 0; }
@@ -7895,7 +7905,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 14px;
-  box-shadow: 0 24px 64px color-mix(in srgb, var(--ink) 28%, transparent);
+  box-shadow: 0 24px 64px color-mix(in oklab, var(--ink) 28%, transparent);
 }
 .variable-editor-header {
   display: flex;
@@ -7941,7 +7951,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 14px;
-  box-shadow: 0 24px 64px color-mix(in srgb, var(--ink) 28%, transparent);
+  box-shadow: 0 24px 64px color-mix(in oklab, var(--ink) 28%, transparent);
 }
 .book-toc-header {
   display: flex;
@@ -8006,13 +8016,13 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   text-align: left;
   cursor: pointer;
 }
-.book-toc-item:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.book-toc-item:hover { background: color-mix(in oklab, var(--ink) 6%, transparent); }
 .book-toc-item.current { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .book-toc-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .book-toc-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .book-toc-word-count { flex: none; padding: 1px 7px; border: 1px solid var(--line); border-radius: 999px; font-size: 10px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
 .book-toc-tag { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 400; color: var(--muted); line-height: 1.4; }
-.book-toc-item.current .book-toc-tag { color: color-mix(in srgb, var(--accent) 78%, var(--muted)); }
+.book-toc-item.current .book-toc-tag { color: color-mix(in oklab, var(--accent) 78%, var(--muted)); }
 .book-remove-confirm-dialog {
   width: min(420px, 92vw);
   overflow: hidden;
@@ -8020,7 +8030,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 14px;
-  box-shadow: 0 24px 64px color-mix(in srgb, var(--ink) 28%, transparent);
+  box-shadow: 0 24px 64px color-mix(in oklab, var(--ink) 28%, transparent);
 }
 .book-remove-confirm-header { padding: 16px 18px 0; }
 .book-remove-confirm-header h3 { margin: 0; font-size: 15px; font-weight: 650; }
@@ -8040,8 +8050,8 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 }
 .book-remove-confirm-actions .danger-button {
   background: var(--surface);
-  border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--line));
+  border: 1px solid color-mix(in oklab, var(--danger) 45%, var(--line));
 }
 .book-remove-confirm-actions .danger-button:hover {
-  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  background: color-mix(in oklab, var(--danger) 10%, transparent);
 }

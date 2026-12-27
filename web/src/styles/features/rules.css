@@ -271,3 +271,109 @@
     bottom: calc(var(--bottom-nav-height) + var(--space-2) + var(--safe-bottom));
   }
 }
+
+/* =========================================================================
+   Wave 1 Modern Flat UI — Replace Rules Polish (D12–D19)
+   ========================================================================= */
+.rules-page-container .rules-group-pill {
+  font-size: var(--text-xs);
+  min-height: var(--control-h-sm);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-pill);
+}
+
+.rules-page-container .rules-group-pill.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.rules-page-container .rules-action-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.rules-page-container .rules-action-row button {
+  white-space: nowrap;
+  min-height: var(--control-h-sm);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+}
+
+/* Eliminate duplicate sandbox panel on desktop (D13) */
+@media (min-width: 961px) {
+  .rules-page-container .mobile-sandbox-section {
+    display: none;
+  }
+}
+
+/* Flat hairline cards with zero muddy shadow (D16) */
+.rules-sandbox-card,
+.rules-detail-card,
+.rules-detail-empty {
+  box-shadow: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+/* Neutral dialog close button override (D17) */
+.ui-dialog__close {
+  border-color: var(--border-subtle);
+  color: var(--muted);
+}
+
+.ui-dialog__close:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  color: var(--ink);
+  background: var(--surface-muted);
+}
+
+/* Fix ReplaceRuleGroupManagerModal overview & empty layout (D14) */
+.source-group-manager .sgm-overview {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.source-group-manager .sgm-stat-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+}
+
+.source-group-manager .group-empty-line {
+  margin: 0;
+  padding: var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--muted);
+  text-align: center;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+}
+
+.source-group-manager .group-manage-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-5);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.source-group-manager .group-manage-footer p {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}

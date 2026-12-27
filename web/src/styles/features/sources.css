@@ -832,3 +832,155 @@
     width: 104px;
   }
 }
+
+/* =========================================================================
+   Wave 1 Modern Flat UI — Book Sources Polish (D02, D04–D11)
+   ========================================================================= */
+.source-sidebar-heading {
+  font-family: var(--font-ui);
+}
+
+.source-sidebar-actions .import-button,
+.source-sidebar-actions .import-button-network {
+  border-style: solid;
+  border-radius: var(--radius-sm);
+  min-height: var(--control-h);
+}
+
+.source-sidebar .source-group-filter-select {
+  min-height: var(--control-h);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.source-sidebar .source-list button {
+  min-height: 52px;
+}
+
+.source-editor {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.source-editor > header {
+  padding: var(--space-3) var(--space-4);
+}
+
+.source-editor > textarea {
+  max-height: min(64dvh, 620px);
+  padding: var(--space-4);
+}
+
+.source-editor > header .editor-actions button {
+  min-height: var(--control-h);
+  border-radius: var(--radius-sm);
+}
+
+.health-modal-scope {
+  display: block;
+  margin-top: 2px;
+}
+
+.health-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.health-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  flex-shrink: 0;
+}
+
+.health-dot.is-valid { background: var(--success); }
+.health-dot.is-slow { background: var(--warning); }
+.health-dot.is-failed { background: var(--danger); }
+
+.health-tabs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.health-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+/* SourceGroupManagerModal flat row hierarchy (D09) */
+.source-group-manager .sgm-section {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.source-group-manager .group-list {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  gap: 0;
+}
+
+.source-group-manager .group-item-row {
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: var(--surface);
+}
+
+.source-group-manager .group-item-row:last-child {
+  border-bottom: 0;
+}
+
+/* Raise sub-12px debug/source micro-text (D10) */
+.dj-kicker,
+.dj-num,
+.dj-mini {
+  font-size: var(--text-xs);
+}
+
+/* Clean subscription panel flat UI (B06) */
+.subscription-panel {
+  box-shadow: none;
+  border-radius: var(--radius-md);
+}
+
+/* NetworkImportModal unified flat button geometry (D04) */
+.network-import-modal {
+  box-shadow: var(--shadow-md);
+  border-radius: var(--radius-md);
+}
+
+.network-import-header-actions {
+  flex-shrink: 0;
+  gap: var(--space-1);
+}
+
+.network-import-group-btn {
+  min-height: var(--control-h-sm);
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+
+/* Subtle active state on Sources batch toggle (D05) */
+.source-sidebar-top-actions .batch-toggle-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+@media (max-width: 720px) {
+  .source-batch-bar {
+    bottom: calc(var(--bottom-nav-height) + var(--space-2) + var(--safe-bottom));
+    width: calc(100vw - 16px);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+  }
+}

@@ -35,3 +35,4 @@ export {
   subscribeTopLayerPromote,
   useTopLayerPopover,
 } from './topLayer'
+export { useEscapeKey } from './useEscapeKey'

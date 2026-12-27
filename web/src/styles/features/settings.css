@@ -696,3 +696,209 @@
     display: none;
   }
 }
+
+/* =========================================================================
+   Wave 1 Modern Flat UI — Data & Settings Overhaul (D22–D30)
+   ========================================================================= */
+/* Flat opaque sticky anchor bar — zero blur, zero shadow (D22) */
+.settings-anchor-bar {
+  background: var(--surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+/* Flat sections — eliminate shadows and Russian-doll nesting (D25) */
+.settings-section {
+  box-shadow: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.settings-card {
+  box-shadow: none;
+  border-radius: var(--radius-sm);
+}
+
+.settings-card-grid {
+  align-items: stretch;
+}
+
+/* Theme swatch active state: crisp border instead of box-shadow ring (D30) */
+.settings-theme-chip {
+  min-height: 60px;
+  border-radius: var(--radius-sm);
+}
+
+.settings-theme-chip.is-active {
+  box-shadow: none;
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.settings-locale-btn {
+  min-height: var(--control-h);
+  border-radius: var(--radius-sm);
+}
+
+/* BottomNavConfigurator flat preview & larger tap targets (D27) */
+.bnav-preview-wrap {
+  border-style: solid;
+  border-color: var(--border-subtle);
+  background: var(--surface-muted);
+  border-radius: var(--radius-sm);
+}
+
+.bnav-preview-bar {
+  box-shadow: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.bnav-preview-item span {
+  font-size: var(--text-xs);
+}
+
+.bnav-pinned-pill button {
+  min-width: 28px;
+  min-height: 28px;
+  display: inline-grid;
+  place-items: center;
+}
+
+@media (pointer: coarse) {
+  .bnav-pinned-pill button {
+    min-width: 36px;
+    min-height: 36px;
+  }
+}
+
+/* Auto-cache 3-card alignment: flex column + pinned Save button (D23) */
+.auto-cache-groups {
+  align-items: stretch;
+}
+
+.auto-cache-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  padding: var(--space-3);
+}
+
+.auto-cache-group .primary-button,
+.auto-cache-group .subtle-button {
+  margin-top: auto;
+  align-self: flex-start;
+  min-height: var(--control-h-sm);
+  border-radius: var(--radius-sm);
+}
+
+/* Flatten export-auto nested box to single subtle fill (D25) */
+.export-auto-box,
+.export-auto-group {
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  padding-inline: 0;
+}
+
+/* Unified control heights & readable form input width (D26, D28) */
+.webdav-page input[type="text"],
+.webdav-page input[type="number"],
+.webdav-page input[type="time"],
+.webdav-page select {
+  min-height: var(--control-h);
+  border-radius: var(--radius-sm);
+}
+
+.webdav-page .primary-button,
+.webdav-page .subtle-button,
+.webdav-page .danger-button {
+  min-height: var(--control-h);
+  border-radius: var(--radius-sm);
+}
+
+.webdav-page .progress-sync-input,
+.webdav-page .export-path-input,
+.webdav-page .export-device-input {
+  max-width: 480px;
+}
+
+/* Flat hairline diagnostic 5-row list instead of 10-button inline wall (D24) */
+.debug-cache-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.debug-cache-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.debug-cache-item:last-child {
+  border-bottom: 0;
+}
+
+.debug-cache-item > button:first-child {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  border: 0;
+  background: transparent;
+  padding-inline: var(--space-2);
+}
+
+.debug-cache-item > button:first-child:hover:not(:disabled) {
+  background: var(--surface-muted);
+}
+
+.debug-cache-cancel {
+  flex-shrink: 0;
+  min-height: var(--control-h-sm);
+}
+.debug-cache-cancel:disabled {
+  opacity: 0.4;
+}
+
+/* WebDAV file rows: hairline dividers instead of nested boxes (D29) */
+.webdav-file-list {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  gap: 0;
+}
+
+.webdav-file-row {
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+}
+
+.webdav-file-row:last-child {
+  border-bottom: 0;
+}
+
+/* Mobile sticky anchor bar right-edge fade hint (D22) */
+@media (max-width: 720px) {
+  .settings-anchor-bar {
+    -webkit-mask-image: linear-gradient(to right, #000 88%, transparent 100%);
+    mask-image: linear-gradient(to right, #000 88%, transparent 100%);
+    padding-inline-end: var(--space-6);
+  }
+}

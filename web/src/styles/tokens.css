@@ -29,8 +29,10 @@
   --accent: var(--palette-jade-600);
   --accent-soft: #e6f2eb;
   --accent-ink: #14533b;
+  --accent-contrast: #ffffff;
   --accent-hover: color-mix(in oklab, var(--accent) 88%, #000000);
   --danger: var(--palette-cinnabar-600);
+  --danger-contrast: #ffffff;
   --danger-soft: color-mix(in oklab, var(--danger) 11%, var(--surface));
   --warning: var(--palette-amber-500);
   --warning-soft: color-mix(in oklab, var(--warning) 13%, var(--surface));
@@ -50,10 +52,10 @@
   --space-6: 24px;
   --space-8: 32px;
 
-  --radius-xs: 6px;
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 14px;
   --radius-pill: 999px;
 
   --font-ui: Inter, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
@@ -67,9 +69,10 @@
   --text-lg: 1.25rem;
   --text-xl: 1.5rem;
 
-  --shadow-sm: 0 2px 8px rgba(20, 30, 23, 0.06);
-  --shadow-md: 0 10px 26px rgba(20, 30, 23, 0.1);
-  --shadow-lg: 0 20px 48px rgba(15, 23, 18, 0.18);
+  --shadow-flat: none;
+  --shadow-sm: 0 1px 2px rgba(20, 30, 23, 0.05);
+  --shadow-md: 0 8px 24px rgba(20, 30, 23, 0.09);
+  --shadow-lg: 0 16px 40px rgba(15, 23, 18, 0.16);
   --shadow: var(--shadow-md);
 
   --safe-top: env(safe-area-inset-top, 0px);
@@ -91,9 +94,11 @@
   --duration-normal: 220ms;
 
   /* Tier 4: Component tokens */
+  --control-h: 36px;
+  --control-h-sm: 32px;
   --btn-min-height: 36px;
-  --btn-min-height-sm: 30px;
-  --btn-min-height-lg: 44px;
+  --btn-min-height-sm: 32px;
+  --btn-min-height-lg: 42px;
   --header-height: 56px;
   --bottom-nav-height: 56px;
   --sidebar-width: 224px;
@@ -108,7 +113,9 @@
 @media (pointer: coarse) {
   :root {
     --target-size: 44px;
-    --btn-min-height: 44px;
+    --control-h: 40px;
+    --control-h-sm: 36px;
+    --btn-min-height: 40px;
     --btn-min-height-sm: 36px;
   }
 }

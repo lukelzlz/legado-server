@@ -6,7 +6,7 @@ import { api, ReplaceRule, ReplaceRuleGroupSummary, UNGROUPED_SOURCE_GROUP } fro
 import { Icon } from './icons'
 import { toast } from './Toast'
 import { useBackdropWheelForward } from './useBackdropWheel'
-import { useConfirm } from './ui/ConfirmDialog'
+import { useConfirm, useEscapeKey } from './ui'
 
 export const NEW_RULE_GROUP_OPTION = '__new__'
 
@@ -52,6 +52,7 @@ export function ReplaceRuleGroupManagerModal({ groups, onChanged, onClose }: Rep
   const [target, setTarget] = useState('')
   const [newGroupName, setNewGroupName] = useState('')
   const [editingGroup, setEditingGroup] = useState<string | null>(null)
+  useEscapeKey(editingGroup === null, onClose)
   const [editingName, setEditingName] = useState('')
   const [busy, setBusy] = useState(false)
 

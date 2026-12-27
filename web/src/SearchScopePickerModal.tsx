@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, SourceSummary, UNGROUPED_SOURCE_GROUP } from './api'
+import { Icon } from './icons'
 
 export interface SearchScopePickerModalProps {
   selectedGroups: string[]
@@ -130,7 +131,7 @@ export function SearchScopePickerModal({
             <h2>{t('search.scopePickerTitle', '选择搜索范围')}</h2>
             <p>{t('search.scopePickerDesc', '可选择一个或多个书源，并与外部分组组合搜索')}</p>
           </div>
-          <button type="button" className="subtle-button close-btn" onClick={onClose} aria-label={t('common.close', '关闭')}>×</button>
+          <button type="button" className="subtle-button close-btn" onClick={onClose} aria-label={t('common.close', '关闭')}><Icon name="close" /></button>
         </header>
 
         <div className="search-scope-picker-body">
@@ -140,7 +141,7 @@ export function SearchScopePickerModal({
               <small>{t('search.scopePickerSourcesHint', '不输入关键词时显示全部书源')}</small>
             </div>
             <label className="search-scope-picker-search">
-              <span aria-hidden="true">⌕</span>
+              <Icon name="search" />
               <input
                 type="search"
                 autoFocus

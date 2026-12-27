@@ -7,6 +7,7 @@ import { toast } from './Toast'
 import { ButtonSpinner } from './ButtonSpinner'
 import { bookKeyOf, filterBookmarkBooks, filterBookmarkRecords, sortBookmarks } from './bookmarkGroups'
 import { useConfirm } from './ui/ConfirmDialog'
+import { Dialog } from './ui/Dialog'
 
 /**
  * 「书签」一级页面：左栏 = 有书签的书（书名 / 作者 / 封面），右栏 = 选中那本书的书签。
@@ -723,29 +724,16 @@ export function BookmarksPage({ onOpenBookmark }: BookmarksPageProps = {}) {
 
       {/* 设置封面弹层：书源候选 / 上传本地图片 / 移除（与书架换封面同一套效果） */}
       {coverFor && (
-        <div className="modal-backdrop" onClick={() => setCoverFor(null)}>
-          <div
-            className="bookmark-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-label={t('bookmarks.coverTitle', '设置封面')}
-            onClick={event => event.stopPropagation()}
-          >
-            <header className="bookmark-dialog-header">
-              <div className="bookmark-dialog-title">
-                <div className="bookmark-dialog-kicker">
-                  <Icon name="image" />
-                  <span>{t('bookmarks.coverTitle', '设置封面')}</span>
-                </div>
-                <h2 title={coverFor.bookName}>{coverFor.bookName}</h2>
-                <small>{coverFor.bookAuthor || t('common.unknownAuthor', '未知作者')}</small>
-              </div>
-              <button type="button" className="subtle-button close-btn" onClick={() => setCoverFor(null)} aria-label={t('common.close', '关闭')}>
-                <Icon name="close" />
-              </button>
-            </header>
-
-            <div className="bookmark-cover-body">
+        <Dialog
+          open={true}
+          onClose={() => setCoverFor(null)}
+          size="md"
+          title={coverFor.bookName}
+          description={`${t('bookmarks.coverTitle', '设置封面')} · ${coverFor.bookAuthor || t('common.unknownAuthor', '未知作者')}`}
+          closeLabel={t('common.close', '关闭')}
+          className="bookmark-dialog"
+        >
+          <div className="bookmark-cover-body">
               <div className="bookmark-cover-current">
                 <span className="bookmark-book-cover large">
                   <BookCover
@@ -850,8 +838,7 @@ export function BookmarksPage({ onOpenBookmark }: BookmarksPageProps = {}) {
                 </div>
               </div>
             </div>
-          </div>
-        </div>
+        </Dialog>
       )}
     </main>
   )

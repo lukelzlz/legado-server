@@ -10,6 +10,7 @@ import { SearchScopePickerModal } from '../../SearchScopePickerModal'
 import { BookCover } from '../../BookCover'
 import { sanitizeImageUrl } from '../../sourceImport'
 import { Icon } from '../../icons'
+import { EmptyState } from '../../ui/EmptyState'
 import { HighlightText } from './HighlightText'
 import { BookDetailModal } from './BookDetailModal'
 
@@ -160,6 +161,7 @@ export function LibraryPage({ sources, onOpen }: { sources: SourceSummary[]; onO
                 const isPopular = isPopularMatch(group)
                 return (
                   <button
+                    type="button"
                     key={group.key}
                     className={`search-result-item ${isExact ? 'exact-match' : ''}`}
                     onClick={() => void search.openGroup(group)}
@@ -182,7 +184,7 @@ export function LibraryPage({ sources, onOpen }: { sources: SourceSummary[]; onO
                 )
               })}
             </div>
-            {visibleGroups.length === 0 && <p className="library-filter-empty">{t('library.filterEmpty', '没有符合当前筛选条件的书籍。')}</p>}
+            {visibleGroups.length === 0 && <EmptyState compact icon={<Icon name="search" />} title={t('library.filterEmpty', '没有符合当前筛选条件的书籍。')} className="library-filter-empty" />}
           </section>
         </>
       )}

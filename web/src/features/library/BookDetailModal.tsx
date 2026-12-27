@@ -225,7 +225,12 @@ export function BookDetailModal({
               {book.progress ? t('shelf.continueReading', '继续阅读') : t('shelf.startReading', '开始阅读')}
               <Icon name="arrowRight" />
             </button>
-            <button className="subtle-button close-btn" onClick={handleClose} aria-label={t('common.close', '关闭')}>
+            <button
+              type="button"
+              className="subtle-button close-btn"
+              onClick={handleClose}
+              aria-label={t('common.close', '关闭')}
+            >
               <Icon name="close" />
             </button>
           </div>

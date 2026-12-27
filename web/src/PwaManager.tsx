@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { i18n } from './i18n'
 import { Icon } from './icons'
 import { Logo } from './Logo'
+import { useTopLayerPopover } from './ui/topLayer'
 
 interface BeforeInstallPromptEvent extends Event {
   readonly platforms: string[]
@@ -89,6 +90,9 @@ export function PwaManager() {
   const [needRefresh, setNeedRefresh] = useState(false)
   const [registration, setRegistration] = useState<ServiceWorkerRegistration | null>(null)
   const registrationRef = useRef<ServiceWorkerRegistration | null>(null)
+  const updateToastRef = useRef<HTMLDivElement | null>(null)
+
+  useTopLayerPopover(updateToastRef, needRefresh, needRefresh)
 
   useEffect(() => {
     triggerNeedRefresh = setNeedRefresh
@@ -204,7 +208,7 @@ export function PwaManager() {
     <>
       {/* PWA New Version Update Toast */}
       {needRefresh && (
-        <div className="pwa-update-toast" role="alert">
+        <div ref={updateToastRef} popover="manual" className="pwa-update-toast" role="alert">
           <div className="pwa-update-content">
             <span className="pwa-update-dot" />
             <div className="pwa-update-text">

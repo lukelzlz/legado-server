@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Icon } from './icons'
+import { useTopLayerPopover } from './ui/topLayer'
 
 export type ToastType = 'success' | 'info' | 'error' | 'warning'
 
@@ -70,20 +71,30 @@ export const toast = new ToastStore()
 export function ToastContainer() {
   const { t } = useTranslation()
   const [toasts, setToasts] = useState<ToastItem[]>([])
+  const containerRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     return toast.subscribe(setToasts)
   }, [])
 
+  // Re-promote above newly opened modal `<dialog>` elements whenever toasts appear/update
+  useTopLayerPopover(containerRef, toasts.length > 0, toasts.map(item => item.id).join(','))
+
   if (toasts.length === 0) return null
 
   return (
-    <div className="toast-container" aria-live="polite" role="region">
+    <div
+      ref={containerRef}
+      popover="manual"
+      className="toast-container"
+      aria-live="polite"
+      role="region"
+    >
       {toasts.map(item => {
         const iconName = item.type === 'success' ? 'check'
-          : item.type === 'error' ? 'close'
-          : item.type === 'warning' ? 'sliders'
-          : 'book'
+          : item.type === 'error' ? 'alertTriangle'
+          : item.type === 'warning' ? 'alertTriangle'
+          : 'info'
 
         return (
           <div key={item.id} className={`toast-item toast-${item.type}`} role="status">
@@ -92,6 +103,7 @@ export function ToastContainer() {
             </span>
             <span className="toast-message">{item.message}</span>
             <button
+              type="button"
               className="toast-close"
               onClick={() => toast.dismiss(item.id)}
               aria-label={t('common.close')}

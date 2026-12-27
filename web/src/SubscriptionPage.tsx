@@ -7,6 +7,8 @@ import { rssIconCandidates } from './imageUrls'
 import { useOnlineImport } from './onlineImport'
 import { SourceWebViewModal } from './SourceWebViewModal'
 import { toast } from './Toast'
+import { useConfirm } from './ui/ConfirmDialog'
+import { PageHeader } from './ui/PageHeader'
 
 /** 订阅条目类型（开源阅读 RuleSub.type）→ 一键导入类型。 */
 export const SUBSCRIPTION_KINDS = ['bookSource', 'rssSource', 'replaceRule'] as const
@@ -55,6 +57,7 @@ const messageOf = (error: unknown, fallback: string) => error instanceof Error ?
  */
 function RssSourceSection({ onSourcesChange, reloadKey }: { onSourcesChange: () => void; reloadKey: number }) {
   const { t } = useTranslation()
+  const confirm = useConfirm()
   const [items, setItems] = useState<RssSourceSummary[]>([])
   const [url, setUrl] = useState('')
   const [managing, setManaging] = useState(false)
@@ -101,7 +104,8 @@ function RssSourceSection({ onSourcesChange, reloadKey }: { onSourcesChange: () 
     try { await api.setRssSourceEnabled(item.id, !(item.enabled ?? true)); await load() } catch (error) { notify(messageOf(error, t('subscription.updateFailed', '更新失败')), 'error') }
   }
   const remove = async (item: RssSourceSummary) => {
-    if (!confirm(t('rss.deleteConfirm', '删除订阅源“{{name}}”？', { name: item.name }))) return
+    const ok = await confirm({ message: t('rss.deleteConfirm', '删除订阅源“{{name}}”？', { name: item.name }), tone: 'danger' })
+    if (!ok) return
     try { await api.removeRssSource(item.id); await load() } catch (error) { notify(messageOf(error, t('subscription.deleteFailed', '删除失败')), 'error') }
   }
 
@@ -123,10 +127,12 @@ function RssSourceSection({ onSourcesChange, reloadKey }: { onSourcesChange: () 
       </header>
       <form onSubmit={importUrl}>
         <input value={url} onChange={event => setUrl(event.target.value)} placeholder={t('rss.urlPlaceholder', '订阅源 JSON 地址')} inputMode="url" />
-        <button className={`primary-button ${onlineImport.busy ? 'is-loading' : ''}`} disabled={onlineImport.busy || !url.trim()} aria-busy={onlineImport.busy}>
-          {onlineImport.busy && <ButtonSpinner size={12} />}{t('rss.importUrl', '网络导入')}
-        </button>
-        <button type="button" className="subtle-button" onClick={() => fileRef.current?.click()}>{t('rss.importFile', '导入文件')}</button>
+        <div className="rss-source-import-actions">
+          <button type="submit" className={`primary-button ${onlineImport.busy ? 'is-loading' : ''}`} disabled={onlineImport.busy || !url.trim()} aria-busy={onlineImport.busy}>
+            {onlineImport.busy && <ButtonSpinner size={12} />}{t('rss.importUrl', '网络导入')}
+          </button>
+          <button type="button" className="subtle-button" onClick={() => fileRef.current?.click()}>{t('rss.importFile', '导入文件')}</button>
+        </div>
         <input ref={fileRef} type="file" accept=".json,application/json,text/plain" hidden onChange={event => void importFile(event.target.files?.[0])} />
       </form>
       {visible.length === 0 ? (
@@ -176,6 +182,7 @@ const EMPTY_DRAFT: Draft = { url: '', name: '', type: 0, autoUpdate: false, upda
  */
 function RuleSubscriptionSection({ onSourcesChange, onRssChange }: { onSourcesChange: () => void; onRssChange: () => void }) {
   const { t } = useTranslation()
+  const confirm = useConfirm()
   const [items, setItems] = useState<SourceSubscription[]>([])
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT)
   const [busy, setBusy] = useState<number | 'all' | 'save' | null>(null)
@@ -246,7 +253,8 @@ function RuleSubscriptionSection({ onSourcesChange, onRssChange }: { onSourcesCh
   }
 
   const remove = async (item: SourceSubscription) => {
-    if (!confirm(t('subscription.deleteConfirm', '删除订阅“{{url}}”？已导入的内容会保留。', { url: item.name || item.url }))) return
+    const ok = await confirm({ message: t('subscription.deleteConfirm', '删除订阅“{{url}}”？已导入的内容会保留。', { url: item.name || item.url }), tone: 'danger' })
+    if (!ok) return
     setBusy(item.id)
     try { await api.removeSubscription(item.id); await load() } catch (error) { notify(messageOf(error, t('subscription.deleteFailed', '删除失败')), 'error') } finally { setBusy(null) }
   }
@@ -294,9 +302,9 @@ function RuleSubscriptionSection({ onSourcesChange, onRssChange }: { onSourcesCh
       <div className="subscription-list">
         {items.length === 0 ? <p>{t('subscription.emptySubscriptions', '还没有订阅。')}</p> : items.map(item => (
           <article key={item.id}>
-            <div>
+            <div className="subscription-list-info">
               <strong><span className="rule-sub-type">{typeLabel(item.type)}</span>{item.name || item.url}</strong>
-              <small>{item.name ? `${item.url} · ` : ''}{item.autoUpdate ? t('subscription.autoEvery', '每 {{hours}} 小时自动更新', { hours: item.updateInterval ?? 0 }) : t('subscription.manualOnly', '仅手动导入')} · {status(item)}</small>
+              <small className={item.lastError ? 'is-error' : ''}>{item.name ? `${item.url} · ` : ''}{item.autoUpdate ? t('subscription.autoEvery', '每 {{hours}} 小时自动更新', { hours: item.updateInterval ?? 0 }) : t('subscription.manualOnly', '仅手动导入')} · {status(item)}</small>
             </div>
             <div className="subscription-actions">
               <button type="button" className="subtle-button" onClick={() => importNow(item)} disabled={busy !== null || onlineImport.busy}>{t('subscription.syncNow', '导入')}</button>
@@ -317,13 +325,10 @@ export function SubscriptionPage({ onSourcesChange }: { onSourcesChange: () => v
   const [rssReloadKey, setRssReloadKey] = useState(0)
   return (
     <main className="subscription-page">
-      <header className="page-title">
-        <div>
-          <span className="section-kicker">{t('subscription.pageKicker', '订阅')}</span>
-          <h1>{t('subscription.pageTitle', '订阅')}</h1>
-          <p>{t('subscription.subscriptionPageDesc', '管理订阅源与规则订阅，与开源阅读的「订阅」页一致。')}</p>
-        </div>
-      </header>
+      <PageHeader
+        title={t('subscription.pageTitle', '订阅')}
+        subtitle={t('subscription.subscriptionPageDesc', '管理订阅源与规则订阅，与开源阅读的「订阅」页一致。')}
+      />
       <RssSourceSection onSourcesChange={onSourcesChange} reloadKey={rssReloadKey} />
       <RuleSubscriptionSection onSourcesChange={onSourcesChange} onRssChange={() => setRssReloadKey(key => key + 1)} />
     </main>

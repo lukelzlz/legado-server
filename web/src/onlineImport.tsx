@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { api, type OnlineImportKind, type OnlineImportResult } from './api'
 import { ButtonSpinner } from './ButtonSpinner'
 import { NetworkImportModal } from './NetworkImportModal'
+import { Dialog } from './ui/Dialog'
 
 type Toast = (message: string, type?: 'info' | 'success' | 'error') => void
 
@@ -102,25 +103,33 @@ export function useOnlineImport({ onToast, onImported, groups }: Options) {
         />
       )}
       {pending && (
-        <div className="modal-backdrop top-layer-modal-backdrop" onClick={event => { event.stopPropagation(); if (!busy) setPending(null) }}>
-          <div className="online-import-modal" role="dialog" aria-modal="true" onClick={event => event.stopPropagation()}>
-            <h3>{t('onlineImport.confirmTitle', '导入{{kind}}', { kind: kindLabel(pending.info.kind) })}</h3>
+        <Dialog
+          open={true}
+          onClose={() => { if (!busy) setPending(null) }}
+          size="sm"
+          title={t('onlineImport.confirmTitle', '导入{{kind}}', { kind: kindLabel(pending.info.kind) })}
+          closeLabel={t('common.close', '关闭')}
+          dismissOnBackdrop={!busy}
+          footer={
+            <div className="online-import-dialog-footer">
+              <button type="button" className="subtle-button" disabled={busy} onClick={() => setPending(null)}>{t('common.cancel', '取消')}</button>
+              <button type="button" className={`primary-button ${busy ? 'is-loading' : ''}`} disabled={busy} aria-busy={busy} onClick={() => void confirm()}>
+                {busy && <ButtonSpinner size={12} />}{t('onlineImport.confirm', '确认导入')}
+              </button>
+            </div>
+          }
+        >
+          <div className="online-import-dialog-body">
             <p className="online-import-url">{pending.url}</p>
-            <p>{t('onlineImport.confirmCount', '共 {{total}} 条，已存在的会被覆盖更新。', { total: pending.info.total })}</p>
+            <p className="online-import-count">{t('onlineImport.confirmCount', '共 {{total}} 条，已存在的会被覆盖更新。', { total: pending.info.total })}</p>
             {names.length > 0 && (
               <ul className="online-import-names">
                 {names.map((name, index) => <li key={`${index}-${name}`}>{name}</li>)}
                 {pending.info.total > names.length && <li className="more">…</li>}
               </ul>
             )}
-            <div className="online-import-actions">
-              <button type="button" className="subtle-button" disabled={busy} onClick={() => setPending(null)}>{t('common.cancel', '取消')}</button>
-              <button type="button" className={`primary-button ${busy ? 'is-loading' : ''}`} disabled={busy} aria-busy={busy} onClick={() => void confirm()}>
-                {busy && <ButtonSpinner size={12} />}{t('onlineImport.confirm', '确认导入')}
-              </button>
-            </div>
           </div>
-        </div>
+        </Dialog>
       )}
     </>
   )

@@ -2,18 +2,24 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { renderToStaticMarkup } from 'react-dom/server'
 import React from 'react'
-import { AppHeader, APP_THEMES, AppPage } from '../src/AppHeader'
+import { AppHeader, APP_THEMES, AppPage, resolveAppTheme } from '../src/AppHeader'
 import { Logo } from '../src/Logo'
 import { Login } from '../src/Login'
 import { defaultReaderSettings, ReaderSettings } from '../src/readerSettings'
 
 test('HeaderMenu - APP_THEMES configuration', () => {
-  assert.equal(APP_THEMES.length, 3)
+  assert.equal(APP_THEMES.length, 6)
   const themeIds = APP_THEMES.map(t => t.id)
-  assert.deepEqual(themeIds, ['light', 'paper', 'dark'])
-  
+  assert.deepEqual(themeIds, ['light', 'sepia', 'paper', 'dark', 'ink', 'auto'])
+
   const themeNames = APP_THEMES.map(t => t.name)
-  assert.deepEqual(themeNames, ['晓白', '护眼', '夜读'])
+  assert.deepEqual(themeNames, ['晓白', '羊皮', '护眼', '夜读', '墨黑', '跟随系统'])
+
+  // SSR-safe resolution for 'auto'
+  assert.equal(resolveAppTheme('sepia'), 'sepia')
+  assert.equal(resolveAppTheme('ink'), 'ink')
+  const autoResolved = resolveAppTheme('auto')
+  assert.ok(autoResolved === 'light' || autoResolved === 'dark')
 })
 
 test('HeaderMenu - AppHeader static rendering', () => {

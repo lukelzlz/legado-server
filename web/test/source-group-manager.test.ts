@@ -100,7 +100,7 @@ test('source group manager - button tag balance and non-nested batch manage butt
   const path = await import('node:path')
   const { fileURLToPath } = await import('node:url')
   const currentDir = path.dirname(fileURLToPath(import.meta.url))
-  const mainTsxPath = path.resolve(currentDir, '../src/main.tsx')
+  const mainTsxPath = path.resolve(currentDir, '../src/features/sources/SourcesPage.tsx')
   const mainContent = await fs.readFile(mainTsxPath, 'utf8')
 
   // 1. 验证整个 main.tsx 中 <button> 与 </button> 成对闭合

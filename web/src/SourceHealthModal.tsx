@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { api, SourceHealthCheckItem } from './api'
 import { Icon } from './icons'
 import { checkSourceHealthBatches } from './sourceHealthCheck'
+import { useConfirm, useEscapeKey } from './ui'
 
 interface SourceHealthModalProps {
   onClose: () => void
@@ -19,6 +20,7 @@ export function SourceHealthModal({
   onToast,
 }: SourceHealthModalProps) {
   const { t } = useTranslation()
+  const confirm = useConfirm()
   const [checkState, setCheckState] = useState<'idle' | 'running' | 'done' | 'failed'>('idle')
   const running = checkState === 'running'
   const [progress, setProgress] = useState<{ total: number; checked: number }>({ total: 0, checked: 0 })
@@ -29,6 +31,7 @@ export function SourceHealthModal({
   const [durationMs, setDurationMs] = useState(0)
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const checkRef = useRef<AbortController | null>(null)
+  useEscapeKey(true, onClose)
 
   const stats = useMemo(() => {
     let valid = 0
@@ -171,11 +174,15 @@ export function SourceHealthModal({
     }
     const separator = t('common.separator', '、')
     const names = failedItems.slice(0, 3).map(i => i.name).join(separator) + (failedItems.length > 3 ? t('source.etcCount', ' 等共 {{count}} 个', { count: failedItems.length }) : '')
-    if (!confirm(t('source.deleteFailedConfirm', {
-      count: failedItems.length,
-      names,
-      defaultValue: `确定要彻底删除以下 ${failedItems.length} 个失效书源吗？\n（${names}）\n删除后不可恢复！`,
-    }))) {
+    const ok = await confirm({
+      message: t('source.deleteFailedConfirm', {
+        count: failedItems.length,
+        names,
+        defaultValue: `确定要彻底删除以下 ${failedItems.length} 个失效书源吗？\n（${names}）\n删除后不可恢复！`,
+      }),
+      tone: 'danger',
+    })
+    if (!ok) {
       return
     }
     setBusyAction('delete_failed')
@@ -210,7 +217,7 @@ export function SourceHealthModal({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card source-health-modal" onClick={e => e.stopPropagation()}>
-        <header className="modal-header">
+        <header className="health-modal-header">
           <div className="health-modal-title">
             <Icon name="activity" />
             <div>
@@ -224,7 +231,7 @@ export function SourceHealthModal({
                       ? t('source.healthSummaryDone', { total: stats.total, time: (durationMs / 1000).toFixed(1), defaultValue: `共检测 ${stats.total} 个书源 · 用时 ${(durationMs / 1000).toFixed(1)}s` })
                       : null}
               </small>
-              <small style={{ display: 'block' }}>
+              <small className="health-modal-scope">
                 {t('source.healthCheckScope', '仅测试 HTTP 连通性，不执行搜索规则或脚本，也不验证正文可读性。')}
               </small>
             </div>
@@ -264,21 +271,24 @@ export function SourceHealthModal({
               className={`health-tab-btn tab-valid ${activeTab === 'valid' ? 'active' : ''}`}
               onClick={() => setActiveTab('valid')}
             >
-              {t('source.statusValid', { count: stats.valid, defaultValue: `🟢 正常 (${stats.valid})` })}
+              <span className="health-dot is-valid" aria-hidden="true" />
+              {t('source.statusValid', { count: stats.valid, defaultValue: `正常 (${stats.valid})` }).replace(/^[\p{Extended_Pictographic}\s]+/u, '')}
             </button>
             <button
               type="button"
               className={`health-tab-btn tab-slow ${activeTab === 'slow' ? 'active' : ''}`}
               onClick={() => setActiveTab('slow')}
             >
-              {t('source.statusSlow', { count: stats.slow, defaultValue: `🟡 迟缓 (${stats.slow})` })}
+              <span className="health-dot is-slow" aria-hidden="true" />
+              {t('source.statusSlow', { count: stats.slow, defaultValue: `迟缓 (${stats.slow})` }).replace(/^[\p{Extended_Pictographic}\s]+/u, '')}
             </button>
             <button
               type="button"
               className={`health-tab-btn tab-failed ${activeTab === 'failed' ? 'active' : ''}`}
               onClick={() => setActiveTab('failed')}
             >
-              {t('source.statusFailed', { count: stats.failed, defaultValue: `🔴 失效 (${stats.failed})` })}
+              <span className="health-dot is-failed" aria-hidden="true" />
+              {t('source.statusFailed', { count: stats.failed, defaultValue: `失效 (${stats.failed})` }).replace(/^[\p{Extended_Pictographic}\s]+/u, '')}
             </button>
             {stats.unverified > 0 && (
               <button

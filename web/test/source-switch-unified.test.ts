@@ -114,9 +114,11 @@ test('换源弹窗 - 候选源来源与排序（当前源置顶 → 已收录候
   assert.ok(source.includes('return b.totalChapters - a.totalChapters'), '同档按章节数降序')
 
   // 小说阅读器确实在用这个共享弹窗（而不是残留一份自己的实现）
-  const reader = read('../src/ReaderScreen.tsx')
-  assert.ok(reader.includes("import { SourceSwitchModal, switchBookSource } from './sourceSwitch'"), '小说必须从共享模块引入')
-  assert.ok(!/^import .*from '\.\/SourceSwitchModal'/m.test(reader), '小说不得再直接从旧 shim 引入（避免两处来源）')
+  const readerModals = read('../src/features/reader/novel/components/ReaderModals.tsx')
+  const chapterContent = read('../src/features/reader/novel/hooks/useChapterContent.ts')
+  assert.ok(readerModals.includes("import { SourceSwitchModal } from '../../../../sourceSwitch'"), '小说弹窗必须从共享模块引入')
+  assert.ok(chapterContent.includes("import { switchBookSource } from '../../../../sourceSwitch'"), '小说换源编排必须从共享模块引入')
+  assert.ok(!/^import .*from '.*SourceSwitchModal'/m.test(readerModals + '\n' + chapterContent), '小说不得再直接从旧 shim 引入（避免两处来源）')
 })
 
 test('换源弹窗 - 静态渲染包含搜索横幅、当前源与空态', () => {
@@ -525,46 +527,47 @@ function tocDrawerMarkup(source: string, ariaLabel: string): string {
   return source.slice(start, close)
 }
 
-test('目录 UI - 三端抽屉的骨架 class 完全一致（header → 搜索 → 列表 → footer-actions）', () => {
-  const novel = tocDrawerMarkup(read('../src/ReaderScreen.tsx'), 'reader.tocDrawer')
-  const manga = tocDrawerMarkup(read('../src/MangaReaderScreen.tsx'), 'reader.tocDrawer')
-  const audio = tocDrawerMarkup(read('../src/AudiobookPlayerScreen.tsx'), 'reader.tocDrawer')
+test('目录 UI - 三端抽屉的骨架 class 完全一致（共享 ReaderDrawer + VirtualChapterList + TocCacheFooter）', () => {
+  const novel = read('../src/features/reader/novel/components/ReaderTocDrawer.tsx')
+  const manga = read('../src/MangaReaderScreen.tsx')
+  const audio = read('../src/AudiobookPlayerScreen.tsx')
+  const sharedDrawer = read('../src/features/reader/shared/ReaderDrawer.tsx')
+  const sharedFooter = read('../src/features/reader/shared/TocCacheFooter.tsx')
+
+  // 共享组件保证三端骨架 class 完全一致
+  assert.ok(sharedDrawer.includes('drawer-header'), '共享 ReaderDrawer 必须有 drawer-header')
+  assert.ok(sharedDrawer.includes('drawer-title'), '共享 ReaderDrawer 必须有 drawer-title')
+  assert.ok(sharedDrawer.includes('drawer-header-actions'), '共享 ReaderDrawer 必须有 drawer-header-actions')
+  assert.ok(sharedFooter.includes('drawer-footer-actions'), '共享 TocCacheFooter 必须有 drawer-footer-actions')
+  assert.ok(sharedFooter.includes('switch-source-btn'), '共享 TocCacheFooter 换源按钮必须复用 switch-source-btn')
+  assert.ok(sharedFooter.includes("t('reader.switchSource'"), '共享 TocCacheFooter 必须复用 reader.switchSource')
 
   for (const [name, block] of [['小说', novel], ['漫画', manga], ['有声', audio]] as const) {
-    assert.ok(block.includes('drawer-header'), `${name}: 必须有 drawer-header`)
-    assert.ok(block.includes('drawer-title'), `${name}: 标题必须复用 drawer-title`)
-    assert.ok(block.includes('drawer-header-actions'), `${name}: 关闭按钮必须放在 drawer-header-actions`)
+    assert.ok(block.includes('<ReaderDrawer'), `${name}: 必须复用共享 ReaderDrawer`)
+    assert.ok(block.includes("t('reader.tocDrawer'"), `${name}: 目录抽屉必须使用 reader.tocDrawer`)
     assert.ok(block.includes("t('reader.totalChapters'"), `${name}: 标题必须显示共用章节数文案`)
-    assert.ok(block.includes('chapter-search'), `${name}: 必须有章节搜索（小说有 ⇒ 另外两端对齐）`)
+    assert.ok(block.includes('chapter-search'), `${name}: 必须有章节搜索`)
     assert.ok(block.includes("t('reader.searchChapter'"), `${name}: 搜索占位文案必须复用同一个 key`)
     assert.ok(block.includes('<VirtualChapterList'), `${name}: 必须复用同一个虚拟章节列表`)
-    assert.ok(block.includes('drawer-footer-actions'), `${name}: 必须有 drawer-footer-actions（换源）`)
-    assert.ok(block.includes('switch-source-btn'), `${name}: 换源按钮必须复用同一个 class`)
-    assert.ok(block.includes("t('reader.switchSource'"), `${name}: 换源文案必须复用既有 key`)
+    assert.ok(block.includes('<TocCacheFooter'), `${name}: 必须复用共享 TocCacheFooter`)
   }
 
-  // 三端换源按钮的**行内属性**一致（同一 class 组合 + 同一"关抽屉再开弹窗"动作）
-  const button = (block: string) => {
-    const start = block.indexOf('drawer-footer-actions')
-    return block.slice(start, block.indexOf('</div>', start)).replace(/\s+/g, ' ')
-  }
-  for (const block of [novel, manga, audio]) {
-    assert.match(
-      button(block),
-      /className="shelf-button switch-source-btn" onClick=\{\(\) => \{ setActiveDrawer\(null\); setShowSourceSwitch\(true\) \}\}/,
-      '三端的换源按钮必须是同一份接线',
-    )
-  }
+  // 三端点击换源均先关抽屉再开换源弹窗
+  const novelScreen = read('../src/ReaderScreen.tsx')
+  assert.ok(novelScreen.includes('chrome.closeDrawer(); setShowSourceSwitch(true)'), '小说换源必须先关抽屉再开弹窗')
+  assert.ok(manga.includes('setActiveDrawer(null); setShowSourceSwitch(true)'), '漫画换源必须先关抽屉再开弹窗')
+  assert.ok(audio.includes('setActiveDrawer(null); setShowSourceSwitch(true)'), '有声换源必须先关抽屉再开弹窗')
 })
 
 test('目录 UI - 小说独有的动作没有被"对齐"掉，漫画/有声也在表达自己的特有动作', () => {
-  const novel = tocDrawerMarkup(read('../src/ReaderScreen.tsx'), 'reader.tocDrawer')
+  const novelToc = read('../src/features/reader/novel/components/ReaderTocDrawer.tsx')
+  const sharedFooter = read('../src/features/reader/shared/TocCacheFooter.tsx')
   const manga = read('../src/MangaReaderScreen.tsx')
   const audio = read('../src/AudiobookPlayerScreen.tsx')
 
   // 小说独有的两根"针"：固定侧边栏、加书架
-  assert.ok(novel.includes('desktop-pin-btn'), '小说的固定目录按钮必须保留')
-  assert.ok(novel.includes("t('reader.addToShelf'"), '小说的加书架动作必须保留')
+  assert.ok(novelToc.includes('desktop-pin-btn'), '小说的固定目录按钮必须保留')
+  assert.ok(sharedFooter.includes("t('reader.addToShelf'"), '加书架动作必须保留')
 
   // 漫画/有声不用"对齐"成小说那样去删自己的功能：目录绿点、离线状态这些都必须还在
   assert.ok(manga.includes('cachedUrlsSet={cachedChapters}'), '漫画的绿点（离线就绪）必须保留')

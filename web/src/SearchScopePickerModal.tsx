@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, SourceSummary, UNGROUPED_SOURCE_GROUP } from './api'
+import { Icon } from './icons'
+import { useEscapeKey } from './ui/useEscapeKey'
 
 export interface SearchScopePickerModalProps {
   selectedGroups: string[]
@@ -70,13 +72,7 @@ export function SearchScopePickerModal({
     return () => controller.abort()
   }, [query, retry, t])
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
+  useEscapeKey(true, onClose)
 
   const selectedSet = useMemo(() => new Set(draftSourceIds), [draftSourceIds])
 
@@ -130,7 +126,7 @@ export function SearchScopePickerModal({
             <h2>{t('search.scopePickerTitle', '选择搜索范围')}</h2>
             <p>{t('search.scopePickerDesc', '可选择一个或多个书源，并与外部分组组合搜索')}</p>
           </div>
-          <button type="button" className="subtle-button close-btn" onClick={onClose} aria-label={t('common.close', '关闭')}>×</button>
+          <button type="button" className="subtle-button close-btn" onClick={onClose} aria-label={t('common.close', '关闭')}><Icon name="close" /></button>
         </header>
 
         <div className="search-scope-picker-body">
@@ -140,7 +136,7 @@ export function SearchScopePickerModal({
               <small>{t('search.scopePickerSourcesHint', '不输入关键词时显示全部书源')}</small>
             </div>
             <label className="search-scope-picker-search">
-              <span aria-hidden="true">⌕</span>
+              <Icon name="search" />
               <input
                 type="search"
                 autoFocus
@@ -149,6 +145,17 @@ export function SearchScopePickerModal({
                 placeholder={t('search.scopePickerSearchPlaceholder', '输入书源名称、地址或分组名称')}
                 aria-label={t('search.scopePickerSearchPlaceholder', '输入书源名称、地址或分组名称')}
               />
+              {query.length > 0 && (
+                <button
+                  type="button"
+                  className="search-scope-picker-search-clear"
+                  onClick={() => setQuery('')}
+                  aria-label={t('common.clear', '清空')}
+                  title={t('common.clear', '清空')}
+                >
+                  <Icon name="close" width={14} height={14} />
+                </button>
+              )}
             </label>
             <div className="search-scope-picker-source-list" aria-live="polite">
               {loading && <p className="search-scope-picker-empty">{t('common.loading', '加载中...')}</p>}

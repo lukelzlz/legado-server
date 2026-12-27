@@ -1,4 +1,4 @@
-export type ReaderTheme = 'light' | 'paper' | 'dark'
+export type ReaderTheme = 'light' | 'sepia' | 'paper' | 'dark' | 'ink' | 'auto'
 export type ReaderFont = 'song' | 'hei' | 'kai' | 'fangsong' | 'system'
   | 'source-han-sans-sc' | 'lxgw-neoxihei' | 'lxgw-wenkai' | 'ipaex-gothic'
 export type ReaderPageMode = 'scroll' | 'paginate'
@@ -17,6 +17,7 @@ export type ReaderSettings = {
   maxWidth: number
   columnMode: ReaderColumnMode
   sidebarPinned: boolean
+  dockToolbars: boolean
   ttsEngine: TtsEngineType
   ttsVoice: string
   ttsSpeed: number
@@ -43,6 +44,7 @@ export const defaultReaderSettings: ReaderSettings = {
   maxWidth: 860,
   columnMode: 'auto',
   sidebarPinned: false,
+  dockToolbars: true,
   ttsEngine: 'edge',
   ttsVoice: 'zh-CN-XiaoxiaoNeural',
   ttsSpeed: 1.0,
@@ -107,6 +109,7 @@ export function ensureValidTtsSettings(settings: ReaderSettings): ReaderSettings
 }
 
 export function loadReaderSettings(): ReaderSettings {
+  if (typeof window === 'undefined') return defaultReaderSettings
   try {
     const raw = window.localStorage.getItem(storageKey) || window.localStorage.getItem('legado-reader-settings-v1')
     const saved = JSON.parse(raw ?? '{}') as Partial<ReaderSettings> & { font?: string }
@@ -119,7 +122,9 @@ export function loadReaderSettings(): ReaderSettings {
       ? defaultReaderSettings.ttsVoice
       : (typeof saved.ttsVoice === 'string' && saved.ttsVoice.trim() ? saved.ttsVoice : defaultReaderSettings.ttsVoice)
     return {
-      theme: saved.theme === 'paper' || saved.theme === 'dark' ? saved.theme : defaultReaderSettings.theme,
+      theme: saved.theme === 'light' || saved.theme === 'sepia' || saved.theme === 'paper' || saved.theme === 'dark' || saved.theme === 'ink' || saved.theme === 'auto'
+        ? saved.theme
+        : defaultReaderSettings.theme,
       fontSize: typeof saved.fontSize === 'number' ? Math.min(28, Math.max(15, saved.fontSize)) : defaultReaderSettings.fontSize,
       lineHeight: typeof saved.lineHeight === 'number' ? Math.min(2.4, Math.max(1.45, saved.lineHeight)) : defaultReaderSettings.lineHeight,
       letterSpacing: typeof saved.letterSpacing === 'number' ? Math.min(1.5, Math.max(-.25, saved.letterSpacing)) : defaultReaderSettings.letterSpacing,
@@ -130,6 +135,7 @@ export function loadReaderSettings(): ReaderSettings {
       maxWidth: parseMaxWidth(saved.maxWidth),
       columnMode: parseColumnMode(saved.columnMode),
       sidebarPinned: typeof saved.sidebarPinned === 'boolean' ? saved.sidebarPinned : defaultReaderSettings.sidebarPinned,
+      dockToolbars: typeof saved.dockToolbars === 'boolean' ? saved.dockToolbars : defaultReaderSettings.dockToolbars,
       ttsEngine,
       ttsVoice,
       ttsSpeed: typeof saved.ttsSpeed === 'number' && Number.isFinite(saved.ttsSpeed) ? Math.min(3.0, Math.max(0.5, saved.ttsSpeed)) : defaultReaderSettings.ttsSpeed,
@@ -164,6 +170,7 @@ export function getReaderFontFamily(font: ReaderFont): string {
 }
 
 export function saveReaderSettings(settings: ReaderSettings): void {
+  if (typeof window === 'undefined') return
   window.localStorage.setItem(storageKey, JSON.stringify(settings))
 }
 

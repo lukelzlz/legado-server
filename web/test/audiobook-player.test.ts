@@ -241,51 +241,31 @@ test('audiobook - 整章预热：并发受限（≤2）、失败静默、可中�
  */
 test('audiobook - 目录底栏的五个缓存按钮逐一接线，自定义范围按范围发起缓存', () => {
   const source = read('../src/AudiobookPlayerScreen.tsx')
-  const start = source.indexOf('<footer className="drawer-footer">')
-  assert.ok(start >= 0, '目录抽屉必须有 drawer-footer')
-  const footer = source.slice(start, source.indexOf('</footer>', start))
+  const tocFooter = read('../src/features/reader/shared/TocCacheFooter.tsx')
+  const tocBlock = source.slice(source.indexOf('<TocCacheFooter'), source.indexOf('/>', source.indexOf('<TocCacheFooter')) + 2)
 
-  // 顺序与漫画/小说那套一致：本章 → 后 50 章 → 后 100 章 → 全本 → 自定义
-  const wiring = [
-    { label: "t('audiobook.cacheCurrent'", title: "t('audiobook.cacheCurrentTitle'", call: 'requestCache(0)' },
-    { label: "t('reader.cacheNext50'", title: "t('reader.cacheNext50Title'", call: 'requestCache(50)' },
-    { label: "t('reader.cacheNext100'", title: "t('reader.cacheNext100Title'", call: 'requestCache(100)' },
-    { label: "t('reader.cacheAll'", title: "t('audiobook.cacheAllTitle'", call: 'requestCache(chapters.length)' },
-    { label: "t('reader.cacheCustom'", title: "t('reader.cacheCustomTitle'", call: 'setCustomRangeOpen' },
-  ]
-  const buttons = footer.match(/<button[\s\S]*?<\/button>/g) ?? []
-  wiring.forEach((item, index) => {
-    const button = buttons[index]
-    assert.ok(button, `第 ${index + 1} 个缓存按钮必须存在`)
-    assert.ok(button.includes(item.call), `第 ${index + 1} 个按钮必须调用 ${item.call}`)
-    assert.ok(button.includes(item.label), `第 ${index + 1} 个按钮的文案必须用 ${item.label}`)
-    assert.ok(button.includes(item.title), `第 ${index + 1} 个按钮的 title 必须用 ${item.title}`)
-    assert.ok(button.includes('type="button"'), `第 ${index + 1} 个按钮必须显式 type="button"`)
-  })
+  assert.ok(tocBlock.includes('includeCurrentButton'), '有声书必须开启「本章」按钮')
+  assert.ok(tocBlock.includes("currentButtonLabel={t('audiobook.cacheCurrent'"), '本章文案必须用 audiobook.cacheCurrent')
+  assert.ok(tocBlock.includes("currentButtonTitle={t('audiobook.cacheCurrentTitle'"), '本章 title 必须用 audiobook.cacheCurrentTitle')
+  assert.ok(tocBlock.includes('onCacheCurrent={() => requestCache(0)}'), '本章按钮必须调用 requestCache(0)')
+  assert.ok(tocBlock.includes('onCacheNext50={() => requestCache(50)}'), '后 50 章按钮必须调用 requestCache(50)')
+  assert.ok(tocBlock.includes('onCacheNext100={() => requestCache(100)}'), '后 100 章按钮必须调用 requestCache(100)')
+  assert.ok(tocBlock.includes("allButtonTitle={t('audiobook.cacheAllTitle'"), '全本 title 必须用 audiobook.cacheAllTitle')
+  assert.ok(tocBlock.includes('onCacheAll={() => requestCache(chapters.length)}'), '全本缓存必须调用 requestCache(chapters.length)')
+  assert.ok(tocBlock.includes('onCacheCustomRange={(from, to) => requestCacheRange(from, to)}'), '自定义范围必须交给 requestCacheRange')
+  assert.ok(tocBlock.includes('rangeDisabled={caching}'), '缓存进行中必须让范围按钮置灰（沿用 caching）')
 
-  // 自定义范围：复用小说的 class 与文案键，确认范围后按「第 X 至 Y 章」发起既有缓存调用
-  assert.ok(footer.includes('cache-custom-range-box'), '自定义范围必须复用 .cache-custom-range-box')
-  assert.ok(footer.includes('range-inputs'), '自定义范围必须复用 .range-inputs')
-  assert.ok(footer.includes('primary-button range-start-btn'), '「开始缓存」必须复用 .primary-button.range-start-btn')
-  for (const key of ['cacheCustomFrom', 'cacheCustomTo', 'cacheCustomUnit', 'startCache']) {
-    assert.ok(footer.includes(`t('reader.${key}'`), `自定义范围必须复用 reader.${key}`)
+  assert.ok(tocFooter.includes('cache-custom-range-box'), '自定义范围必须复用 .cache-custom-range-box')
+  assert.ok(tocFooter.includes('range-inputs'), '自定义范围必须复用 .range-inputs')
+  assert.ok(tocFooter.includes('primary-button range-start-btn'), '「开始缓存」必须复用 .primary-button.range-start-btn')
+  for (const key of ['cacheNext50', 'cacheNext50Title', 'cacheNext100', 'cacheNext100Title', 'cacheAll', 'cacheCustom', 'cacheCustomTitle', 'cacheCustomFrom', 'cacheCustomTo', 'cacheCustomUnit', 'startCache']) {
+    assert.ok(tocFooter.includes(`t('reader.${key}'`), `TocCacheFooter 必须复用 reader.${key}`)
   }
-  assert.ok(
-    footer.includes('requestCacheRange(customRangeStart, customRangeEnd)'),
-    '「开始缓存」必须把「第 X 至 Y 章」交给 requestCacheRange（→ 既有 api.audioPrefetch）',
-  )
   assert.ok(
     /const requestCacheRange[\s\S]*?requestCache\(to - from, from - 1\)/.test(source),
     '自定义范围必须落回既有的 requestCache（不新造请求路径）',
   )
-
-  // 进行中反馈：沿用既有的 `caching`，不新造状态机；禁用而不是把抽屉关掉
-  assert.equal(
-    footer.split('disabled={caching}').length - 1,
-    5,
-    '缓存进行中必须让五个缓存按钮都置灰（沿用 caching 这一个既有状态）',
-  )
-  assert.ok(!footer.includes('setActiveDrawer'), '底栏按钮不得关闭抽屉（要保持目录可见，让绿点当场亮）')
+  assert.ok(!tocFooter.includes('setActiveDrawer'), '底栏缓存按钮不得关闭抽屉（要保持目录可见，让绿点当场亮）')
 })
 
 test('audiobook - 进行中渲染出进度条与「取消缓存」，且取消只停任务不删缓存', () => {
@@ -365,68 +345,53 @@ test('audiobook - 进行中渲染出进度条与「取消缓存」，且取消�
   assert.ok(!blockCode.includes('audioCache.deleteKey'), '取消路由绝不能删音频分段')
 })
 
-test('audiobook - 下载到本设备 / 管理本设备离线缓存 / 加书架 三处都接上了既有能力', () => {
+test('audiobook - 服务端全本预取 / 管理本设备离线缓存 / 加书架 三处都接上了既有能力', () => {
   const source = read('../src/AudiobookPlayerScreen.tsx')
+  const tocFooter = read('../src/features/reader/shared/TocCacheFooter.tsx')
   const html = renderToStaticMarkup(
     React.createElement(AudiobookPlayerScreen, { openBook, startIndex: 0, onClose: () => {}, theme: 'dark' }),
   )
   const drawerStart = html.indexOf('reader-drawer-left')
   const drawer = html.slice(drawerStart, html.indexOf('</aside>', drawerStart))
-  const footerStart = source.indexOf('<footer className="drawer-footer">')
-  const footer = source.slice(footerStart, source.indexOf('</footer>', footerStart))
-  const drawerSource = source.slice(source.indexOf('reader-drawer-left'), source.indexOf('</aside>', source.indexOf('reader-drawer-left')))
+  const tocBlock = source.slice(source.indexOf('<TocCacheFooter'), source.indexOf('/>', source.indexOf('<TocCacheFooter')) + 2)
 
-  // ① 「下载到本设备」：复用 reader.downloadToDevice(+Title) 与 .cache-sync-btn
-  assert.ok(footer.includes('cache-sync-btn'), '必须复用 .cache-sync-btn')
-  assert.ok(footer.includes("t('reader.downloadToDevice'"), '必须复用 reader.downloadToDevice')
-  assert.ok(footer.includes("t('reader.downloadToDeviceTitle'"), '必须复用 reader.downloadToDeviceTitle')
-  assert.ok(footer.includes('onClick={downloadToDevice}'), '「下载到本设备」必须接线到 downloadToDevice')
-  // 语义如实落地：音频的字节落在服务端缓存里 ⇒ 触发的是本书的既有缓存动作（覆盖到书末）
+  // ① 主缓存按钮：有声书明确使用 cacheTarget="server"（如实标注为服务端预取）
+  assert.ok(tocBlock.includes('cacheTarget="server"'), '有声书必须向 TocCacheFooter 传 cacheTarget="server"')
+  assert.ok(tocBlock.includes('onPrimaryCacheAction={downloadToDevice}'), '主缓存按钮必须接线到 downloadToDevice')
+  assert.ok(tocFooter.includes('cache-sync-btn'), '必须复用 .cache-sync-btn')
+  assert.ok(tocFooter.includes("t('reader.prefetchAllToServer'"), 'server 模式必须使用准确的服务端预取文案')
   assert.ok(
     /const downloadToDevice[\s\S]{0,900}requestCache\(chapters\.length, 0\)/.test(source),
-    '「下载到本设备」必须落到既有的 requestCache（本仓库没有"只预热本机"的既有路径）',
+    '主缓存按钮必须落到既有的 requestCache',
   )
 
-  // ② 「管理本设备离线缓存」：接同一个 OfflineCacheModal（小说用 setOfflineStatsModal(true) 打开）
-  assert.ok(footer.includes('cache-manage-btn'), '必须复用 .cache-manage-btn')
-  assert.ok(footer.includes("t('reader.manageOfflineCache'"), '必须复用 reader.manageOfflineCache')
-  assert.ok(footer.includes('setOfflineStatsModal(true)'), '「管理」按钮必须打开离线缓存弹窗')
+  // ② 「管理本设备离线缓存」：接同一个 OfflineCacheModal
+  assert.ok(tocFooter.includes('cache-manage-btn'), '必须复用 .cache-manage-btn')
+  assert.ok(tocFooter.includes("t('reader.manageOfflineCache'"), '必须复用 reader.manageOfflineCache')
+  assert.ok(tocBlock.includes('onOpenManageCache={() => setOfflineStatsModal(true)}'), '「管理」按钮必须打开离线缓存弹窗')
   assert.ok(source.includes("import { OfflineCacheModal } from './OfflineCacheModal'"), '必须复用小说同一个 OfflineCacheModal')
   assert.ok(source.includes('<OfflineCacheModal'), '必须真的挂载 OfflineCacheModal')
   assert.ok(/offlineStatsModal[\s\S]{0,600}<OfflineCacheModal/.test(source), 'OfflineCacheModal 必须由 offlineStatsModal 控制显隐')
 
   // ③ 「加书架 / 已在书架」：与小说**同一套** API（bookshelf 查在架 + add/remove 改）
-  //   ⚠️ 动作区在 `</footer>` 之后，所以这里必须从整个目录抽屉里取按钮
-  const shelfButton = drawerSource.match(/<button[^>]*shelf-button[\s\S]*?<\/button>/)?.[0] ?? ''
-  assert.ok(shelfButton.includes('shelf-button'), '必须复用 .shelf-button')
-  assert.ok(shelfButton.includes('type="button"'), '「加书架」必须显式 type="button"')
-  assert.ok(drawerSource.includes("t('reader.inShelf'"), '在架文案必须复用 reader.inShelf')
-  assert.ok(drawerSource.includes("t('reader.addToShelf'"), '加书架文案必须复用 reader.addToShelf')
+  assert.ok(tocFooter.includes("t('reader.inShelf'"), '在架文案必须复用 reader.inShelf')
+  assert.ok(tocFooter.includes("t('reader.addToShelf'"), '加书架文案必须复用 reader.addToShelf')
   assert.ok(source.includes('api.addToBookshelf('), '加书架必须复用 api.addToBookshelf')
   assert.ok(source.includes('api.removeFromBookshelf('), '已在书架时再点必须复用 api.removeFromBookshelf')
   assert.ok(source.includes('api.bookshelf()'), '在架状态必须用 api.bookshelf() 查询（与小说同一套封装）')
   assert.ok(source.includes("t('shelf.removeFromShelfConfirm'"), '移出书架必须复用小说的确认文案')
 
   // 与小说阅读器用的是同一套 API（避免两边漂移）
-  const novel = read('../src/ReaderScreen.tsx')
+  const novelCacheSync = read('../src/features/reader/novel/hooks/useBookCacheSync.ts')
   for (const call of ['api.addToBookshelf(', 'api.removeFromBookshelf(', 'api.bookshelf()']) {
-    assert.ok(novel.includes(call), `小说阅读器也必须用 ${call}（两端必须同源）`)
+    assert.ok(novelCacheSync.includes(call), `小说阅读器也必须用 ${call}（两端必须同源）`)
   }
 
-  // ④ 换源存在时（集成分支）：换源与加书架必须在**同一个** drawer-footer-actions，顺序照小说（换源在前）
+  // ④ 换源与加书架合并进同一个 drawer-footer-actions，顺序照小说（换源在前）
   assert.ok(drawer.includes('drawer-footer-actions'), '目录抽屉必须有 drawer-footer-actions')
-  if (source.includes("t('reader.switchSource'")) {
-    assert.equal(
-      source.split('<div className="drawer-footer-actions">').length - 1,
-      1,
-      '换源与「加书架」必须合并进同一个 drawer-footer-actions（两个 div 会渲染成两行、各占左半格）',
-    )
-    const actions = source.slice(source.indexOf('<div className="drawer-footer-actions">'))
-    assert.ok(
-      actions.indexOf("t('reader.switchSource'") < actions.indexOf("t('reader.addToShelf'"),
-      '顺序必须照小说：换源在前、加书架在后',
-    )
-  }
+  assert.equal(tocFooter.split('<div className="drawer-footer-actions">').length - 1, 1, '换源与「加书架」必须合并进同一个 drawer-footer-actions')
+  const actions = tocFooter.slice(tocFooter.indexOf('<div className="drawer-footer-actions">'))
+  assert.ok(actions.indexOf("t('reader.switchSource'") < actions.indexOf("t('reader.addToShelf'"), '顺序必须照小说：换源在前、加书架在后')
 })
 
 test('audiobook - 目录底栏新增按钮复用的文案键在四种语言里齐全、非空', () => {

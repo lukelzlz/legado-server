@@ -17,9 +17,10 @@ import { ButtonSpinner } from '../src/ButtonSpinner.tsx'
  * 3. 换源、清除缓存、书籍编辑保存、书源登录、网络导入等关键场景的 Spinner 与禁用保护。
  */
 
+import { readAllStyles } from './readAllStyles'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const sourceOf = (file: string) => fs.readFileSync(path.join(here, '..', 'src', file), 'utf8')
-const stylesCss = () => sourceOf('styles.css')
+const stylesCss = () => readAllStyles()
 
 test('loading states - ButtonSpinner 渲染契约与无障碍属性', () => {
   const htmlDefault = renderToStaticMarkup(React.createElement(ButtonSpinner))
@@ -69,7 +70,7 @@ test('loading states - 换源弹窗 (sourceSwitch.tsx) 切换时按钮转圈与�
 })
 
 test('loading states - 清除缓存范围弹窗 (main.tsx) 选中清理项转圈与互斥禁用', () => {
-  const src = sourceOf('main.tsx')
+  const src = [sourceOf('features/shelf/ClearCacheScopeModal.tsx'), sourceOf('features/shelf/BookDetailPage.tsx')].join('\n')
 
   assert.ok(src.includes('aria-busy={busyScope === \'server\'}'), '选中的清除范围项必须增加 aria-busy')
   assert.ok(src.includes('busyScope === \'server\' ? <ButtonSpinner size={14} /> : <Icon name="arrowRight" />'), '选中的范围项右侧箭头必须替换为 ButtonSpinner')
@@ -77,7 +78,7 @@ test('loading states - 清除缓存范围弹窗 (main.tsx) 选中清理项转圈
 })
 
 test('loading states - 本地书重新解析与重洗正文 (main.tsx) 转圈与禁用保护', () => {
-  const src = sourceOf('main.tsx')
+  const src = sourceOf('features/shelf/BookDetailPage.tsx')
 
   assert.ok(src.includes('recleaning ? <ButtonSpinner size={14} /> : <Icon name="arrowRight" />'), '重新清洗中右侧箭头必须替换为 ButtonSpinner')
   assert.ok(src.includes('reparsing ? <ButtonSpinner size={14} /> : <Icon name="arrowRight" />'), '重新解析中右侧箭头必须替换为 ButtonSpinner')
@@ -86,7 +87,7 @@ test('loading states - 本地书重新解析与重洗正文 (main.tsx) 转圈与
 })
 
 test('loading states - 书籍编辑保存、联网搜索与封面上传 (main.tsx) 转圈与防连击', () => {
-  const src = sourceOf('main.tsx')
+  const src = sourceOf('features/shelf/BookInfoEditModal.tsx')
 
   assert.ok(src.includes('saving && <ButtonSpinner size={14} />'), '保存修改中必须显示 ButtonSpinner')
   assert.ok(src.includes('saving ? \'is-loading\' : \'\''), '保存修改中必须附带 is-loading')
@@ -114,10 +115,10 @@ test('loading states - 网络书源导入 (NetworkImportModal.tsx) 拉取与确�
 })
 
 test('loading states - 阅读器目录抽屉缓存 (ReaderScreen.tsx) 范围点击即时转圈与防连击', () => {
-  const src = sourceOf('ReaderScreen.tsx')
+  const src = sourceOf('features/reader/shared/TocCacheFooter.tsx')
 
-  assert.ok(src.includes("import { ButtonSpinner } from './ButtonSpinner'"), '阅读器必须引入 ButtonSpinner')
+  assert.ok(src.includes("import { ButtonSpinner } from '../../../ButtonSpinner'"), '阅读器目录缓存必须引入 ButtonSpinner')
   assert.ok(src.includes('requestingRange === \'next50\' && <ButtonSpinner size={12} />'), '后50章缓存点击必须即时转圈')
   assert.ok(src.includes('requestingRange === \'all\' && <ButtonSpinner size={12} />'), '全本缓存点击必须即时转圈')
-  assert.ok(src.includes('disabled={requestingRange !== null}'), '发起范围缓存中必须禁用其他按钮防连击')
+  assert.ok(src.includes('const disabled = rangeDisabled || requestingRange !== null') && src.includes('disabled={disabled}'), '发起范围缓存中必须禁用其他按钮防连击')
 })

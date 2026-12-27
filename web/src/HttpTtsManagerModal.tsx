@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useBackdropWheelForward } from './useBackdropWheel'
 import { useTranslation } from 'react-i18next'
-import { api, HttpTts } from './api'
+import { api, type HttpTts } from './api'
 import { Icon } from './icons'
+import { useConfirm } from './ui/ConfirmDialog'
+import { useEscapeKey } from './ui/useEscapeKey'
+import { toast } from './Toast'
 
 export interface HttpTtsManagerModalProps {
   onClose: () => void
@@ -16,6 +19,7 @@ export const HttpTtsManagerModal: React.FC<HttpTtsManagerModalProps> = ({
   currentTtsId,
 }) => {
   const { t } = useTranslation()
+  const confirm = useConfirm()
   const [list, setList] = useState<HttpTts[]>([])
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
@@ -24,18 +28,37 @@ export const HttpTtsManagerModal: React.FC<HttpTtsManagerModalProps> = ({
   const [importModalOpen, setImportModalOpen] = useState(false)
   const [importText, setImportText] = useState('')
   const [testingId, setTestingId] = useState<number | null>(null)
-  const [message, setMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null)
 
   const audioRef = useRef<HTMLAudioElement | null>(null)
+  const audioObjectUrlRef = useRef<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
-  // 遮罩上的滚轮转发给引擎列表（弹窗固定高度，条目多时靠内部滚动）
   const ttsBackdropRef = useRef<HTMLDivElement>(null)
   const ttsListRef = useRef<HTMLDivElement>(null)
   useBackdropWheelForward(ttsBackdropRef, ttsListRef)
 
+  const stopPreviewAudio = () => {
+    if (audioRef.current) {
+      audioRef.current.pause()
+      audioRef.current.onended = null
+      audioRef.current.onerror = null
+      audioRef.current = null
+    }
+    if (audioObjectUrlRef.current) {
+      URL.revokeObjectURL(audioObjectUrlRef.current)
+      audioObjectUrlRef.current = null
+    }
+  }
+
+  useEscapeKey(!editingTts && !importModalOpen, onClose)
+  useEscapeKey(importModalOpen, () => setImportModalOpen(false))
+
+  useEffect(() => {
+    return () => stopPreviewAudio()
+  }, [])
+
   const showToast = (text: string, type: 'success' | 'error' = 'success') => {
-    setMessage({ text, type })
-    setTimeout(() => setMessage(null), 3500)
+    if (type === 'error') toast.error(text)
+    else toast.success(text)
   }
 
   const loadList = async () => {
@@ -44,28 +67,29 @@ export const HttpTtsManagerModal: React.FC<HttpTtsManagerModalProps> = ({
       const data = await api.getHttpTtsList()
       setList(data)
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err)
-      showToast(msg, 'error')
+      showToast(err instanceof Error ? err.message : String(err), 'error')
     } finally {
       setLoading(false)
     }
   }
 
   useEffect(() => {
-    loadList()
+    void loadList()
   }, [])
 
   const handleDelete = async (tts: HttpTts) => {
     if (!tts.id) return
-    const confirmed = window.confirm(t('tts.confirmDelete', '确定要删除该朗读引擎吗？\n{{name}}', { name: tts.name }))
+    const confirmed = await confirm({
+      message: t('tts.confirmDelete', '确定要删除该朗读引擎吗？\n{{name}}', { name: tts.name }),
+      tone: 'danger',
+    })
     if (!confirmed) return
     try {
       await api.deleteHttpTts(tts.id)
       showToast(t('tts.deletedSuccess', '已删除'), 'success')
       setList(prev => prev.filter(item => item.id !== tts.id))
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err)
-      showToast(msg, 'error')
+      showToast(err instanceof Error ? err.message : String(err), 'error')
     }
   }
 
@@ -99,38 +123,35 @@ export const HttpTtsManagerModal: React.FC<HttpTtsManagerModalProps> = ({
     const testId = tts.id ?? -1
     setTestingId(testId)
     try {
-      if (audioRef.current) {
-        audioRef.current.pause()
-        audioRef.current = null
-      }
+      stopPreviewAudio()
       const blob = await api.testHttpTts({
         tts,
         text: '欢迎使用开源阅读自定义朗读',
       })
       const audioUrl = URL.createObjectURL(blob)
+      audioObjectUrlRef.current = audioUrl
       const audio = new Audio(audioUrl)
       audioRef.current = audio
       audio.onended = () => {
         setTestingId(null)
-        URL.revokeObjectURL(audioUrl)
+        stopPreviewAudio()
       }
       audio.onerror = () => {
         setTestingId(null)
-        URL.revokeObjectURL(audioUrl)
+        stopPreviewAudio()
         showToast(t('tts.playbackFailed', '音频播放失败，请检查返回格式'), 'error')
       }
       await audio.play()
       showToast(t('tts.testSuccess', '合成成功，正在试听发音'), 'success')
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err)
-      showToast(msg, 'error')
+      showToast(err instanceof Error ? err.message : String(err), 'error')
       setTestingId(null)
     }
   }
 
   const handleImportJsonText = async (text: string) => {
     try {
-      const parsed = JSON.parse(text)
+      const parsed = JSON.parse(text.replace(/^\uFEFF/, ''))
       const rawList = Array.isArray(parsed) ? parsed : [parsed]
       const items: HttpTts[] = rawList.map((item: Record<string, unknown>, idx: number) => ({
         id: typeof item.id === 'number' ? item.id : Date.now() + idx,
@@ -155,10 +176,9 @@ export const HttpTtsManagerModal: React.FC<HttpTtsManagerModalProps> = ({
       showToast(t('tts.importResult', '成功导入 {{count}} 条规则', { count: res.imported }), 'success')
       setImportModalOpen(false)
       setImportText('')
-      loadList()
+      void loadList()
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err)
-      showToast(msg, 'error')
+      showToast(err instanceof Error ? err.message : String(err), 'error')
     }
   }
 
@@ -169,7 +189,7 @@ export const HttpTtsManagerModal: React.FC<HttpTtsManagerModalProps> = ({
     reader.onload = evt => {
       const content = evt.target?.result
       if (typeof content === 'string') {
-        handleImportJsonText(content)
+        void handleImportJsonText(content)
       }
     }
     reader.readAsText(file, 'utf-8')
@@ -182,57 +202,124 @@ export const HttpTtsManagerModal: React.FC<HttpTtsManagerModalProps> = ({
     return item.name.toLowerCase().includes(q) || item.url.toLowerCase().includes(q)
   })
 
-  return (
-    <div ref={ttsBackdropRef} className="modal-backdrop" onClick={onClose}>
-      <div
-        className="tts-settings-dialog http-tts-manager-dialog"
-        onClick={e => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        style={{ width: 'min(720px, 96vw)', maxHeight: '90vh' }}
-      >
-        <header className="source-login-header">
-          <div className="source-login-title-group">
-            <h3 className="source-login-title">
-              <Icon name="volume2" /> {t('tts.managerTitle', '自定义 HTTP 朗读引擎管理')}
-            </h3>
-          </div>
-          <button type="button" className="source-login-action-btn" onClick={onClose} title={t('common.close', '关闭')}>
-            ✕
-          </button>
-        </header>
+  // Single-layer mutually exclusive views (no nested .modal-backdrop)
+  if (editingTts) {
+    return (
+      <HttpTtsEditDialog
+        tts={editingTts}
+        isNew={isNew}
+        onSave={async updated => {
+          try {
+            const saved = await api.saveHttpTts(updated)
+            showToast(t('common.saved', '已保存'), 'success')
+            setEditingTts(null)
+            void loadList()
+            if (onSelectTts && isNew) {
+              onSelectTts(saved)
+            }
+          } catch (err: unknown) {
+            showToast(err instanceof Error ? err.message : String(err), 'error')
+          }
+        }}
+        onTest={async tts => {
+          await handleTestTts(tts)
+        }}
+        onClose={() => setEditingTts(null)}
+      />
+    )
+  }
 
-        {message && (
-          <div
-            style={{
-              padding: '8px 16px',
-              fontSize: '13px',
-              backgroundColor: message.type === 'error' ? 'var(--danger-bg, #fee2e2)' : 'var(--success-bg, #dcfce7)',
-              color: message.type === 'error' ? 'var(--danger, #ef4444)' : 'var(--success, #16a34a)',
-              borderBottom: '1px solid var(--line)',
-            }}
-          >
-            {message.text}
-          </div>
-        )}
-
-        {/* Toolbar */}
+  if (importModalOpen) {
+    return (
+      <div className="modal-backdrop" onClick={() => setImportModalOpen(false)}>
         <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '12px 18px',
-            borderBottom: '1px solid var(--line)',
-            gap: '8px',
-            flexWrap: 'wrap',
-          }}
+          className="tts-settings-dialog http-tts-subdialog"
+          onClick={e => e.stopPropagation()}
+          role="dialog"
+          aria-modal="true"
         >
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <header className="source-login-header">
+            <h3 className="source-login-title">
+              <Icon name="cloudDownload" /> {t('tts.importTitle', '导入 httpTTS 规则')}
+            </h3>
+            <button type="button" className="source-login-action-btn" onClick={() => setImportModalOpen(false)} aria-label={t('common.close', '关闭')}>
+              <Icon name="close" />
+            </button>
+          </header>
+          <div className="login-subdialog-body">
+            <div>
+              <label className="login-ui-field-label">
+                {t('tts.uploadFilePrompt', '方式一：选择本地 JSON 文件')}
+              </label>
+              <input
+                type="file"
+                ref={fileInputRef}
+                accept=".json,application/json"
+                hidden
+                onChange={handleFileUpload}
+              />
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Icon name="upload" /> {t('tts.chooseLocalFile', '从文件选择 httpTTS.json')}
+              </button>
+            </div>
+            <div>
+              <label className="login-ui-field-label">
+                {t('tts.pastePrompt', '方式二：直接粘贴 JSON 内容')}
+              </label>
+              <textarea
+                className="source-login-textarea"
+                rows={8}
+                placeholder='[{"name": "百度语音", "url": "http://tts.baidu.com/..."}]'
+                value={importText}
+                onChange={e => setImportText(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="login-subdialog-footer">
+            <button type="button" className="secondary-button" onClick={() => setImportModalOpen(false)}>
+              {t('common.cancel', '取消')}
+            </button>
             <button
               type="button"
               className="primary-button"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 12px', fontSize: '13px' }}
+              disabled={!importText.trim()}
+              onClick={() => void handleImportJsonText(importText)}
+            >
+              {t('common.confirm', '确认导入')}
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div ref={ttsBackdropRef} className="modal-backdrop" onClick={onClose}>
+      <div
+        className="tts-settings-dialog http-tts-manager-dialog http-tts-dialog"
+        onClick={e => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+      >
+        <header className="source-login-header reader-flat-modal-header">
+          <div className="reader-flat-modal-title-wrap">
+            <span className="reader-flat-modal-icon"><Icon name="volume2" /></span>
+            <h3 className="source-login-title">{t('tts.managerTitle', '自定义 HTTP 朗读引擎管理')}</h3>
+          </div>
+          <button type="button" className="subtle-button close-btn reader-modal-close-btn" onClick={onClose} title={t('common.close', '关闭')} aria-label={t('common.close', '关闭')}>
+            <Icon name="close" />
+          </button>
+        </header>
+
+        <div className="http-tts-toolbar">
+          <div className="http-tts-toolbar__actions">
+            <button
+              type="button"
+              className="primary-button"
               onClick={() => {
                 setEditingTts({
                   name: '',
@@ -249,7 +336,6 @@ export const HttpTtsManagerModal: React.FC<HttpTtsManagerModalProps> = ({
             <button
               type="button"
               className="secondary-button"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 12px', fontSize: '13px' }}
               onClick={() => setImportModalOpen(true)}
             >
               <Icon name="cloudDownload" /> {t('tts.importJson', '导入 httpTTS')}
@@ -257,7 +343,7 @@ export const HttpTtsManagerModal: React.FC<HttpTtsManagerModalProps> = ({
             <button
               type="button"
               className="secondary-button"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 12px', fontSize: '13px' }}
+              disabled={list.length === 0}
               onClick={handleExportAll}
               title={t('tts.exportAllDesc', '导出全部规则为 httpTTS.json')}
             >
@@ -265,11 +351,10 @@ export const HttpTtsManagerModal: React.FC<HttpTtsManagerModalProps> = ({
             </button>
           </div>
 
-          <div style={{ position: 'relative', minWidth: '160px', flex: '1', maxWidth: '240px' }}>
+          <div className="http-tts-search">
             <input
               type="text"
               className="login-ui-input"
-              style={{ padding: '6px 10px', fontSize: '13px' }}
               placeholder={t('common.search', '搜索...')}
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
@@ -277,88 +362,52 @@ export const HttpTtsManagerModal: React.FC<HttpTtsManagerModalProps> = ({
           </div>
         </div>
 
-        {/* List Content */}
-        <div ref={ttsListRef} className="source-login-body" style={{ flex: 1, overflowY: 'auto', padding: '12px 18px' }}>
+        <div ref={ttsListRef} className="source-login-body">
           {loading ? (
-            <div style={{ padding: '30px', textAlign: 'center', color: 'var(--muted)' }}>
+            <div className="rules-empty-box">
               {t('common.loading', '正在加载...')}
             </div>
           ) : filteredList.length === 0 ? (
-            <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--muted)' }}>
-              <p style={{ margin: '0 0 10px 0', fontSize: '14px' }}>{t('tts.noEngines', '暂无自定义 HTTP 朗读引擎')}</p>
-              <span style={{ fontSize: '12px' }}>
+            <div className="rules-empty-box">
+              <p>{t('tts.noEngines', '暂无自定义 HTTP 朗读引擎')}</p>
+              <small>
                 {t('tts.importPrompt', '可点击上方“新建引擎”手动配置，或点击“导入 httpTTS”载入 Legado 手机端导出的规则。')}
-              </span>
+              </small>
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div className="http-tts-list">
               {filteredList.map(tts => {
                 const isSelected = currentTtsId === tts.id
                 const isTesting = testingId === tts.id
                 return (
                   <div
                     key={tts.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '12px 14px',
-                      borderRadius: '8px',
-                      border: isSelected ? '1.5px solid var(--accent)' : '1px solid var(--line)',
-                      backgroundColor: 'var(--surface-muted)',
-                      gap: '12px',
-                    }}
+                    className={`http-tts-card ${isSelected ? 'is-selected' : ''}`}
                   >
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                        <strong style={{ fontSize: '14px', color: 'var(--ink)' }}>{tts.name}</strong>
+                    <div className="http-tts-card__main">
+                      <div className="http-tts-card__title-row">
+                        <strong>{tts.name}</strong>
                         {isSelected && (
-                          <span
-                            style={{
-                              fontSize: '11px',
-                              padding: '1px 6px',
-                              borderRadius: '4px',
-                              backgroundColor: 'var(--accent)',
-                              color: '#fff',
-                            }}
-                          >
+                          <span className="http-tts-badge is-accent">
                             {t('tts.currentActive', '当前选中')}
                           </span>
                         )}
                         {tts.contentType && (
-                          <span
-                            style={{
-                              fontSize: '11px',
-                              padding: '1px 6px',
-                              borderRadius: '4px',
-                              backgroundColor: 'var(--line)',
-                              color: 'var(--muted)',
-                            }}
-                          >
+                          <span className="http-tts-badge">
                             {tts.contentType.replace('audio/', '').toUpperCase()}
                           </span>
                         )}
                       </div>
-                      <div
-                        style={{
-                          fontSize: '12px',
-                          color: 'var(--muted)',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                        title={tts.url}
-                      >
+                      <div className="http-tts-card__url" title={tts.url}>
                         {tts.url}
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                    <div className="http-tts-card__actions">
                       <button
                         type="button"
                         className="secondary-button"
-                        style={{ padding: '5px 10px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                        onClick={() => handleTestTts(tts)}
+                        onClick={() => void handleTestTts(tts)}
                         disabled={isTesting}
                         title={t('tts.testListen', '试听发音测试')}
                       >
@@ -368,7 +417,6 @@ export const HttpTtsManagerModal: React.FC<HttpTtsManagerModalProps> = ({
                         <button
                           type="button"
                           className="secondary-button"
-                          style={{ padding: '5px 10px', fontSize: '12px' }}
                           onClick={() => onSelectTts(tts)}
                         >
                           {t('tts.selectUse', '使用')}
@@ -376,31 +424,31 @@ export const HttpTtsManagerModal: React.FC<HttpTtsManagerModalProps> = ({
                       )}
                       <button
                         type="button"
-                        className="secondary-button"
-                        style={{ padding: '5px 8px' }}
+                        className="secondary-button icon-only"
                         onClick={() => {
                           setEditingTts({ ...tts })
                           setIsNew(false)
                         }}
                         title={t('common.edit', '编辑')}
+                        aria-label={t('common.edit', '编辑')}
                       >
                         <Icon name="edit" />
                       </button>
                       <button
                         type="button"
-                        className="secondary-button"
-                        style={{ padding: '5px 8px' }}
+                        className="secondary-button icon-only"
                         onClick={() => handleExportSingle(tts)}
                         title={t('common.export', '导出')}
+                        aria-label={t('common.export', '导出')}
                       >
                         <Icon name="download" />
                       </button>
                       <button
                         type="button"
-                        className="secondary-button"
-                        style={{ padding: '5px 8px', color: 'var(--danger, #ef4444)' }}
-                        onClick={() => handleDelete(tts)}
+                        className="danger-button icon-only"
+                        onClick={() => void handleDelete(tts)}
                         title={t('common.delete', '删除')}
+                        aria-label={t('common.delete', '删除')}
                       >
                         <Icon name="trash" />
                       </button>
@@ -412,114 +460,12 @@ export const HttpTtsManagerModal: React.FC<HttpTtsManagerModalProps> = ({
           )}
         </div>
 
-        <div style={{ padding: '12px 18px', display: 'flex', justifyContent: 'flex-end', borderTop: '1px solid var(--line)' }}>
+        <div className="http-tts-footer">
           <button type="button" className="primary-button" onClick={onClose}>
             {t('common.done', '完成')}
           </button>
         </div>
       </div>
-
-      {/* Editor Modal */}
-      {editingTts && (
-        <HttpTtsEditDialog
-          tts={editingTts}
-          isNew={isNew}
-          onSave={async updated => {
-            try {
-              const saved = await api.saveHttpTts(updated)
-              showToast(t('common.saved', '已保存'), 'success')
-              setEditingTts(null)
-              loadList()
-              if (onSelectTts && isNew) {
-                onSelectTts(saved)
-              }
-            } catch (err: unknown) {
-              const msg = err instanceof Error ? err.message : String(err)
-              showToast(msg, 'error')
-            }
-          }}
-          onTest={async tts => {
-            await handleTestTts(tts)
-          }}
-          onClose={() => setEditingTts(null)}
-        />
-      )}
-
-      {/* Import Modal */}
-      {importModalOpen && (
-        <div className="modal-backdrop" onClick={() => setImportModalOpen(false)}>
-          <div
-            className="tts-settings-dialog"
-            onClick={e => e.stopPropagation()}
-            style={{ width: 'min(500px, 94vw)', padding: '0' }}
-          >
-            <header className="source-login-header">
-              <h3 className="source-login-title">
-                <Icon name="cloudDownload" /> {t('tts.importTitle', '导入 httpTTS 规则')}
-              </h3>
-              <button type="button" className="source-login-action-btn" onClick={() => setImportModalOpen(false)}>
-                ✕
-              </button>
-            </header>
-            <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div>
-                <label className="login-ui-field-label" style={{ marginBottom: '6px' }}>
-                  {t('tts.uploadFilePrompt', '方式一：选择本地 JSON 文件')}
-                </label>
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  accept=".json,application/json"
-                  style={{ display: 'none' }}
-                  onChange={handleFileUpload}
-                />
-                <button
-                  type="button"
-                  className="secondary-button"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', width: '100%', justifyContent: 'center', padding: '8px' }}
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <Icon name="upload" /> {t('tts.chooseLocalFile', '从文件选择 httpTTS.json')}
-                </button>
-              </div>
-
-              <div>
-                <label className="login-ui-field-label" style={{ marginBottom: '6px' }}>
-                  {t('tts.pastePrompt', '方式二：直接粘贴 JSON 内容')}
-                </label>
-                <textarea
-                  className="source-login-textarea"
-                  rows={8}
-                  placeholder='[{"name": "百度语音", "url": "http://tts.baidu.com/..."}]'
-                  value={importText}
-                  onChange={e => setImportText(e.target.value)}
-                />
-              </div>
-            </div>
-            <div
-              style={{
-                padding: '12px 18px',
-                display: 'flex',
-                justifyContent: 'flex-end',
-                gap: '8px',
-                borderTop: '1px solid var(--line)',
-              }}
-            >
-              <button type="button" className="secondary-button" onClick={() => setImportModalOpen(false)}>
-                {t('common.cancel', '取消')}
-              </button>
-              <button
-                type="button"
-                className="primary-button"
-                disabled={!importText.trim()}
-                onClick={() => handleImportJsonText(importText)}
-              >
-                {t('common.confirm', '确认导入')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   )
 }
@@ -539,12 +485,12 @@ const HttpTtsEditDialog: React.FC<HttpTtsEditDialogProps> = ({
   onTest,
   onClose,
 }) => {
-  // 遮罩上的滚轮转发给表单滚动区（表单较长，必须能滚）
   const editBackdropRef = useRef<HTMLDivElement>(null)
   const editBodyRef = useRef<HTMLDivElement>(null)
   useBackdropWheelForward(editBackdropRef, editBodyRef)
 
   const { t } = useTranslation()
+  useEscapeKey(true, onClose)
   const [name, setName] = useState(initialTts.name)
   const [url, setUrl] = useState(initialTts.url)
   const [header, setHeader] = useState(initialTts.header || '')
@@ -554,11 +500,11 @@ const HttpTtsEditDialog: React.FC<HttpTtsEditDialogProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!name.trim()) {
-      alert(t('tts.nameRequired', '请输入引擎名称'))
+      toast.warning(t('tts.nameRequired', '请输入引擎名称'))
       return
     }
     if (!url.trim()) {
-      alert(t('tts.urlRequired', '请输入请求 URL'))
+      toast.warning(t('tts.urlRequired', '请输入请求 URL'))
       return
     }
     onSave({
@@ -582,23 +528,24 @@ const HttpTtsEditDialog: React.FC<HttpTtsEditDialogProps> = ({
   }
 
   return (
-    <div ref={editBackdropRef} className="modal-backdrop" onClick={onClose} style={{ zIndex: 1100 }}>
+    <div ref={editBackdropRef} className="modal-backdrop" onClick={onClose}>
       <div
-        className="tts-settings-dialog"
+        className="tts-settings-dialog http-tts-subdialog"
         onClick={e => e.stopPropagation()}
-        style={{ width: 'min(580px, 94vw)', maxHeight: '90vh' }}
+        role="dialog"
+        aria-modal="true"
       >
         <header className="source-login-header">
           <h3 className="source-login-title">
             <Icon name="edit" /> {isNew ? t('tts.newEngineTitle', '新建 HTTP 朗读引擎') : t('tts.editEngineTitle', '编辑 HTTP 朗读引擎')}
           </h3>
-          <button type="button" className="source-login-action-btn" onClick={onClose}>
-            ✕
+          <button type="button" className="source-login-action-btn" onClick={onClose} aria-label={t('common.close', '关闭')}>
+            <Icon name="close" />
           </button>
         </header>
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-          <div ref={editBodyRef} className="source-login-body" style={{ flex: 1, overflowY: 'auto', padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <form onSubmit={handleSubmit} className="http-tts-form">
+          <div ref={editBodyRef} className="source-login-body http-tts-form__body">
             <div className="login-ui-item-field">
               <label className="login-ui-field-label">{t('tts.engineName', '引擎名称 *')}</label>
               <input
@@ -612,17 +559,15 @@ const HttpTtsEditDialog: React.FC<HttpTtsEditDialogProps> = ({
             </div>
 
             <div className="login-ui-item-field">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <label className="login-ui-field-label">{t('tts.requestUrl', '请求 URL (支持 Legado 语法) *')}</label>
-              </div>
-              <p className="tts-hint" style={{ margin: '4px 0 6px 0', fontSize: '11px', color: 'var(--muted)' }}>
-                {t('tts.urlHint', '支持 url,{options} 语法及宏变量：')}&nbsp;
+              <label className="login-ui-field-label">{t('tts.requestUrl', '请求 URL (支持 Legado 语法) *')}</label>
+              <p className="login-subdialog-hint">
+                {t('tts.urlHint', '支持 url,{options} 语法及宏变量：')}{' '}
                 <code>&#123;&#123;speakText&#125;&#125;</code>, <code>&#123;&#123;speakSpeed&#125;&#125;</code>, <code>&#123;&#123;java.encodeURI(...)&#125;&#125;</code>
               </p>
               <textarea
                 className="source-login-textarea"
                 rows={4}
-                placeholder="http://tts.example.com/api,&#10;{&quot;method&quot;: &quot;POST&quot;, &quot;body&quot;: &quot;text={{speakText}}&quot;}"
+                placeholder={'http://tts.example.com/api,\n{"method": "POST", "body": "text={{speakText}}"}'}
                 value={url}
                 onChange={e => setUrl(e.target.value)}
                 required
@@ -640,16 +585,24 @@ const HttpTtsEditDialog: React.FC<HttpTtsEditDialogProps> = ({
               />
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+            <div className="http-tts-form__grid">
               <div className="login-ui-item-field">
                 <label className="login-ui-field-label">{t('tts.contentTypeLabel', '音频类型 (Content-Type)')}</label>
                 <input
                   type="text"
+                  list="http-tts-mime-types"
                   className="login-ui-input"
-                  placeholder="audio/mpeg 或 audio/wav"
+                  placeholder="audio/mpeg"
                   value={contentType}
                   onChange={e => setContentType(e.target.value)}
                 />
+                <datalist id="http-tts-mime-types">
+                  <option value="audio/mpeg" />
+                  <option value="audio/wav" />
+                  <option value="audio/ogg" />
+                  <option value="audio/mp4" />
+                  <option value="audio/webm" />
+                </datalist>
               </div>
 
               <div className="login-ui-item-field">
@@ -657,32 +610,24 @@ const HttpTtsEditDialog: React.FC<HttpTtsEditDialogProps> = ({
                 <input
                   type="text"
                   className="login-ui-input"
-                  placeholder="0 (不限制)"
+                  placeholder="0 或 1/1000"
                   value={concurrentRate}
                   onChange={e => setConcurrentRate(e.target.value)}
                 />
+                <small className="setting-hint">{t('tts.concurrentRateHint', '0 为不限，或填 1/1000（每秒1次）')}</small>
               </div>
             </div>
           </div>
 
-          <div
-            style={{
-              padding: '12px 18px',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              borderTop: '1px solid var(--line)',
-            }}
-          >
+          <div className="http-tts-form__footer">
             <button
               type="button"
               className="secondary-button"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
               onClick={() => onTest(currentSnapshot)}
             >
               <Icon name="play" /> {t('tts.testVoice', '测试发音')}
             </button>
-            <div style={{ display: 'flex', gap: '8px' }}>
+            <div className="http-tts-toolbar__actions">
               <button type="button" className="secondary-button" onClick={onClose}>
                 {t('common.cancel', '取消')}
               </button>
@@ -696,4 +641,3 @@ const HttpTtsEditDialog: React.FC<HttpTtsEditDialogProps> = ({
     </div>
   )
 }
-

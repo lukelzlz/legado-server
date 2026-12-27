@@ -5,6 +5,8 @@ import { SourceWebViewModal } from './SourceWebViewModal'
 import { useOnlineImport } from './onlineImport'
 import { isInlineBrowserTarget } from './sourceSettingsResult'
 import { ButtonSpinner } from './ButtonSpinner'
+import { Icon } from './icons'
+import { useConfirm, useEscapeKey } from './ui'
 
 interface SourceLoginModalProps {
   sourceId: string
@@ -20,20 +22,20 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
   onToast,
 }) => {
   const { t } = useTranslation()
+  const confirm = useConfirm()
+  useEscapeKey(true, onClose)
   const [loading, setLoading] = useState(true)
   const [executing, setExecuting] = useState(false)
   const [executingAction, setExecutingAction] = useState<string | null>(null)
   const [uiResponse, setUiResponse] = useState<SourceLoginUiResponse | null>(null)
   const [formData, setFormData] = useState<Record<string, string>>({})
   const [menuOpen, setMenuOpen] = useState(false)
-  const [headerEditOpen, setHeaderEditOpen] = useState(false)
+  const [activeSubView, setActiveSubView] = useState<'form' | 'header' | 'cookie' | 'bookmarklet' | 'webview'>('form')
   const [headerEditText, setHeaderEditText] = useState('')
-  const [cookieModalOpen, setCookieModalOpen] = useState(false)
   const [cookieInputText, setCookieInputText] = useState('')
-  const [bookmarkletModalOpen, setBookmarkletModalOpen] = useState(false)
   const [showPasswords, setShowPasswords] = useState<Record<string, boolean>>({})
-  const [webViewOpen, setWebViewOpen] = useState(false)
   const [webViewStartUrl, setWebViewStartUrl] = useState<string | undefined>(undefined)
+  const webViewOpen = activeSubView === 'webview'
   /** 触发内置浏览器的登录动作，登录完成后需要带 Cookie 重跑一次 */
   const pendingBrowserActionRef = useRef<string | null>(null)
   /** 内置浏览器里点了「更新书源」线路后要导入的地址；非 null 即打开网络导入弹窗。 */
@@ -69,7 +71,7 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
   const openBuiltInBrowser = useCallback(() => {
     pendingBrowserActionRef.current = null
     setWebViewStartUrl(undefined)
-    setWebViewOpen(true)
+    setActiveSubView('webview')
   }, [])
 
   const bookmarkletCode = useMemo(() => {
@@ -114,7 +116,7 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
         if (allowBuiltInBrowser || isInlineBrowserTarget(res.openUrl)) {
           pendingBrowserActionRef.current = actionCode
           setWebViewStartUrl(res.openUrl)
-          setWebViewOpen(true)
+          setActiveSubView('webview')
         } else {
           window.open(res.openUrl, '_blank', 'noopener,noreferrer')
         }
@@ -153,7 +155,7 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
       if (res.openUrl) {
         pendingBrowserActionRef.current = 'login(true)'
         setWebViewStartUrl(res.openUrl)
-        setWebViewOpen(true)
+        setActiveSubView('webview')
       }
       if (res.copyText) {
         await navigator.clipboard.writeText(res.copyText)
@@ -188,7 +190,7 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
       setExecuting(true)
       await api.saveSourceLoginHeader(sourceId, headerEditText.trim())
       onToast(t('source.loginHeaderUpdatedSuccess', '登录头已成功更新并保存'), 'success')
-      setHeaderEditOpen(false)
+      setActiveSubView('form')
       await loadLoginUi()
     } catch (err: any) {
       onToast(err.message || t('source.saveLoginHeaderFailed', '保存登录头失败'), 'error')
@@ -206,7 +208,7 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
       setExecuting(true)
       await api.saveSourceCookie(sourceId, cookieInputText.trim())
       onToast(t('source.cookieSavedSuccess', 'Cookie 已成功保存并关联到书源'), 'success')
-      setCookieModalOpen(false)
+      setActiveSubView('form')
       setCookieInputText('')
       await loadLoginUi()
     } catch (err: any) {
@@ -217,7 +219,8 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
   }
 
   const handleDeleteLoginHeader = async () => {
-    if (!confirm(t('source.confirmDeleteLoginHeader', '确定删除此书源保存的登录头吗？'))) return
+    const ok = await confirm({ message: t('source.confirmDeleteLoginHeader', '确定删除此书源保存的登录头吗？'), tone: 'danger' })
+    if (!ok) return
     try {
       await api.clearSourceLoginHeader(sourceId)
       onToast(t('source.loginHeaderDeleted', '登录头已删除'), 'success')
@@ -229,7 +232,8 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
   }
 
   const handleClearLoginInfo = async () => {
-    if (!confirm(t('source.confirmClearLoginInfo', '确定清空此书源的所有登录输入信息吗？'))) return
+    const ok = await confirm({ message: t('source.confirmClearLoginInfo', '确定清空此书源的所有登录输入信息吗？'), tone: 'danger' })
+    if (!ok) return
     try {
       await api.clearSourceLoginInfo(sourceId)
       setFormData({})
@@ -352,8 +356,9 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
               className="login-ui-eye-btn"
               onClick={() => setShowPasswords(prev => ({ ...prev, [key]: !prev[key] }))}
               title={isShowing ? t('source.hidePassword', '隐藏密码') : t('source.showPassword', '显示密码')}
+              aria-label={isShowing ? t('source.hidePassword', '隐藏密码') : t('source.showPassword', '显示密码')}
             >
-              {isShowing ? '🙈' : '👁️'}
+              <Icon name={isShowing ? 'eyeOff' : 'eye'} />
             </button>
           )}
         </div>
@@ -361,9 +366,141 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
     )
   }
 
+  if (activeSubView === 'header') {
+    return (
+      <>
+        <div className="modal-backdrop" onClick={() => setActiveSubView('form')}>
+          <div className="source-login-dialog http-tts-subdialog" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true">
+            <div className="source-login-header">
+              <h3>{t('source.editLoginHeaderModalTitle', '编辑 / 填入登录头 (Login Header)')}</h3>
+              <button type="button" className="source-login-action-btn" onClick={() => setActiveSubView('form')} aria-label={t('common.close', '关闭')}>✕</button>
+            </div>
+            <div className="source-login-body login-subdialog-body">
+              <p className="login-subdialog-hint">
+                {t('source.editLoginHeaderDesc', '支持 JSON 格式（如 {"Authorization": "Bearer ...", "Cookie": "..."}）或直接文本。')}
+              </p>
+              <textarea
+                className="source-login-textarea"
+                rows={6}
+                value={headerEditText}
+                placeholder='{"Authorization": "Bearer ...", "Cookie": "..."}'
+                onChange={e => setHeaderEditText(e.target.value)}
+              />
+            </div>
+            <div className="login-subdialog-footer">
+              <button type="button" className="subtle-button" onClick={() => setActiveSubView('form')}>{t('common.cancel', '取消')}</button>
+              <button type="button" className="primary-button" disabled={executing} onClick={handleSaveHeader}>{t('source.saveLoginHeader', '保存登录头')}</button>
+            </div>
+          </div>
+        </div>
+        {onlineImport.element}
+      </>
+    )
+  }
+
+  if (activeSubView === 'cookie') {
+    return (
+      <>
+        <div className="modal-backdrop" onClick={() => setActiveSubView('form')}>
+          <div className="source-login-dialog http-tts-subdialog" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true">
+            <div className="source-login-header">
+              <h3>{t('source.quickFillCookieModalTitle', '快捷填入 Cookie')}</h3>
+              <button type="button" className="source-login-action-btn" onClick={() => setActiveSubView('form')} aria-label={t('common.close', '关闭')}>✕</button>
+            </div>
+            <div className="source-login-body login-subdialog-body">
+              <p className="login-subdialog-hint">
+                {t('source.quickFillCookieDesc', '将目标网站登录后的 Cookie 字符串粘贴在下方（服务端将自动按域名持久化合并）：')}
+              </p>
+              <textarea
+                className="source-login-textarea"
+                rows={5}
+                value={cookieInputText}
+                placeholder="token=xxxx; uid=12345; session=yyyy"
+                onChange={e => setCookieInputText(e.target.value)}
+              />
+            </div>
+            <div className="login-subdialog-footer">
+              <button type="button" className="subtle-button" onClick={() => setActiveSubView('form')}>{t('common.cancel', '取消')}</button>
+              <button type="button" className="primary-button" disabled={executing} onClick={handleSaveCookie}>{t('source.saveCookie', '保存 Cookie')}</button>
+            </div>
+          </div>
+        </div>
+        {onlineImport.element}
+      </>
+    )
+  }
+
+  if (activeSubView === 'bookmarklet') {
+    return (
+      <>
+        <div className="modal-backdrop" onClick={() => setActiveSubView('form')}>
+          <div className="source-login-dialog http-tts-subdialog" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true">
+            <div className="source-login-header">
+              <h3>{t('source.bookmarkletModalTitle', '一键同步书签 (Bookmarklet)')}</h3>
+              <button type="button" className="source-login-action-btn" onClick={() => setActiveSubView('form')} aria-label={t('common.close', '关闭')}>✕</button>
+            </div>
+            <div className="source-login-body login-subdialog-body">
+              <p className="login-subdialog-hint">
+                {t('source.bookmarkletDesc', '在新标签页打开目标小说网站完成登录后，只需在书签栏点击一下此书签，当前站点的 Cookie / Token 即可秒级自动同步回阅读服务器！')}
+              </p>
+              <div className="login-bookmarklet-steps">
+                <span className="direct-cookie-card__label">
+                  {t('source.bookmarkletUsageTitle', '使用方法：')}
+                </span>
+                <ol>
+                  <li>{t('source.bookmarkletStep1', '点击下方按钮复制书签代码；')}</li>
+                  <li>{t('source.bookmarkletStep2', '在浏览器书签栏新建书签，网址处粘贴该代码；')}</li>
+                  <li>{t('source.bookmarkletStep3', '在新页面登录网站后，直接点击该书签即可一键回传。')}</li>
+                </ol>
+              </div>
+              <textarea
+                className="source-login-textarea login-bookmarklet-code"
+                rows={4}
+                readOnly
+                value={bookmarkletCode}
+              />
+            </div>
+            <div className="login-subdialog-footer">
+              <button type="button" className="subtle-button" onClick={() => setActiveSubView('form')}>{t('common.close', '关闭')}</button>
+              <button type="button" className="primary-button" onClick={copyBookmarklet}>{t('source.copyBookmarkletCode', '复制书签代码')}</button>
+            </div>
+          </div>
+        </div>
+        {onlineImport.element}
+      </>
+    )
+  }
+
+  if (activeSubView === 'webview') {
+    return (
+      <>
+        <SourceWebViewModal
+          sourceId={sourceId}
+          sourceName={sourceName}
+          startUrl={webViewStartUrl}
+          onClose={() => setActiveSubView('form')}
+          onToast={onToast}
+          onSettingsSaved={() => {
+            pendingBrowserActionRef.current = null
+            void loadLoginUi()
+          }}
+          onLoggedIn={async () => {
+            await loadLoginUi()
+            const pending = pendingBrowserActionRef.current
+            if (pending) {
+              pendingBrowserActionRef.current = null
+              await handleAction(pending, false, false)
+            }
+          }}
+          onImportOnline={(url, kind) => { void onlineImport.start(url, kind) }}
+        />
+        {onlineImport.element}
+      </>
+    )
+  }
+
   return (
-    // 内置浏览器打开时这层也要关掉毛玻璃：它是 iframe 的**外层**祖先，
-    // 两层 blur 叠加会把 hover 动画压到 8 FPS（只去内层仅回到 23 FPS）。详见 styles.css。
+    <>
     <div className={`modal-backdrop ${webViewOpen ? 'is-blurless' : ''}`} onClick={onClose}>
       <div className="source-login-dialog" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true">
         <div className="source-login-header">
@@ -410,42 +547,42 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
                     className="subtle-button"
                     onClick={() => {
                       setHeaderEditText(uiResponse?.loginHeader || '')
-                      setHeaderEditOpen(true)
+                      setActiveSubView('header')
                       setMenuOpen(false)
                     }}
                   >
-                    ✏️ {t('source.editLoginHeader', '填入 / 查看登录头')}
+                    {t('source.editLoginHeader', '填入 / 查看登录头')}
                   </button>
                   <button
                     type="button"
                     className="subtle-button"
                     onClick={() => {
-                      setCookieModalOpen(true)
+                      setActiveSubView('cookie')
                       setMenuOpen(false)
                     }}
                   >
-                    🍪 {t('source.quickFillCookie', '快捷填入 Cookie')}
+                    {t('source.quickFillCookie', '快捷填入 Cookie')}
                   </button>
                   <button
                     type="button"
                     className="subtle-button"
                     onClick={() => {
-                      setBookmarkletModalOpen(true)
+                      setActiveSubView('bookmarklet')
                       setMenuOpen(false)
                     }}
                   >
-                    ⚡ {t('source.syncBookmarklet', '一键同步书签 (Bookmarklet)')}
+                    {t('source.syncBookmarklet', '一键同步书签 (Bookmarklet)')}
                   </button>
                   {uiResponse?.loginHeader && (
                     <button type="button" className="subtle-button" onClick={handleCopyLoginHeader}>
-                      📋 {t('source.copyLoginHeader', '复制登录头')}
+                      {t('source.copyLoginHeader', '复制登录头')}
                     </button>
                   )}
                   <button type="button" className="danger-text subtle-button" onClick={handleDeleteLoginHeader}>
-                    🗑️ {t('source.deleteLoginHeader', '删除登录头')}
+                    {t('source.deleteLoginHeader', '删除登录头')}
                   </button>
                   <button type="button" className="danger-text subtle-button" onClick={handleClearLoginInfo}>
-                    🧹 {t('source.clearLoginInfo', '清空登录信息')}
+                    {t('source.clearLoginInfo', '清空登录信息')}
                   </button>
                 </div>
               )}
@@ -465,29 +602,28 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
           {loading ? (
             <div className="login-ui-loading">{t('source.loadingLoginUi', '正在加载登录界面...')}</div>
           ) : !uiResponse?.loginUi || uiResponse.loginUi.length === 0 ? (
-            <div className="login-ui-empty-direct-cookie" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                <span style={{ fontSize: '13px', color: 'var(--muted)' }}>
+            <div className="login-direct-wrap">
+              <div className="login-direct-head">
+                <span className="login-direct-hint">
                   {t('source.noVisualLoginFormHint', '此书源未定义可视化登录表单，请直接填入 Cookie / 凭据：')}
                 </span>
                 {uiResponse?.loginUrl && (
                   <button
                     type="button"
                     className="subtle-button"
-                    style={{ fontSize: '12px', padding: '4px 10px' }}
                     onClick={openBuiltInBrowser}
                   >
-                    🖥 {t('source.loginWithBrowser', '用内置浏览器登录')}
+                    {t('source.loginWithBrowser', '用内置浏览器登录')}
                   </button>
                 )}
               </div>
 
-              <div className="direct-cookie-card" style={{ background: 'var(--card-bg, rgba(255,255,255,0.03))', border: '1px solid var(--line)', borderRadius: '8px', padding: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--foreground)' }}>
-                    🍪 {t('source.pasteCookieToken', '粘贴 Cookie / Token (支持 JSON / 键值对)')}
+              <div className="direct-cookie-card">
+                <div className="direct-cookie-card__head">
+                  <label className="direct-cookie-card__label">
+                    {t('source.pasteCookieToken', '粘贴 Cookie / Token (支持 JSON / 键值对)')}
                   </label>
-                  <span style={{ fontSize: '11px', color: 'var(--muted)' }}>
+                  <span className="direct-cookie-card__note">
                     {t('source.cookieEditorSupport', '支持 Cookie-Editor 导出的 JSON')}
                   </span>
                 </div>
@@ -498,24 +634,22 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
                   placeholder={t('source.cookiePlaceholder', '直接粘贴 Cookie 字符串（k1=v1; k2=v2）或 Cookie-Editor 导出的 JSON 数组：\n[{"name":"session_id","value":"..."},{"name":"token","value":"..."}]')}
                   onChange={e => setCookieInputText(e.target.value)}
                 />
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                  <div style={{ display: 'flex', gap: '6px' }}>
+                <div className="direct-cookie-card__footer">
+                  <div className="direct-cookie-card__links">
                     <button
                       type="button"
                       className="subtle-button"
-                      style={{ fontSize: '12px', padding: '5px 10px' }}
-                      onClick={() => setBookmarkletModalOpen(true)}
+                      onClick={() => setActiveSubView('bookmarklet')}
                     >
-                      ⚡ {t('source.quickSyncBookmark', '一键同步书签')}
+                      {t('source.quickSyncBookmark', '一键同步书签')}
                     </button>
                     {uiResponse?.loginHeader && (
                       <button
                         type="button"
                         className="subtle-button danger-text"
-                        style={{ fontSize: '12px', padding: '5px 10px' }}
                         onClick={handleDeleteLoginHeader}
                       >
-                        🗑️ {t('source.clearSavedCredentials', '清除已存凭据')}
+                        {t('source.clearSavedCredentials', '清除已存凭据')}
                       </button>
                     )}
                   </div>
@@ -531,9 +665,9 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
               </div>
 
               {uiResponse?.loginHeader && (
-                <div style={{ padding: '10px 14px', background: 'rgba(56, 189, 248, 0.08)', border: '1px solid rgba(56, 189, 248, 0.2)', borderRadius: '6px', fontSize: '12px' }}>
-                  <div style={{ fontWeight: 600, color: '#38bdf8', marginBottom: '4px' }}>✅ {t('source.hasPersistedLoginHeader', '当前书源已持久化登录头 (Login Header)')}</div>
-                  <div style={{ color: 'var(--muted)', wordBreak: 'break-all', fontFamily: 'monospace', maxHeight: '60px', overflowY: 'auto' }}>
+                <div className="login-persisted-header">
+                  <div className="login-persisted-header__title">{t('source.hasPersistedLoginHeader', '当前书源已持久化登录头 (Login Header)')}</div>
+                  <div className="login-persisted-header__value">
                     {uiResponse.loginHeader}
                   </div>
                 </div>
@@ -547,144 +681,22 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
                 handleSaveAndLogin()
               }}
             >
-              <div style={{ flex: '1 1 100%', width: '100%' }}>
+              <div className="login-ui-item-btn">
                 <button
                   type="button"
                   className="primary-button"
-                  style={{ width: '100%' }}
                   onClick={openBuiltInBrowser}
                 >
-                  🖥 {t('source.loginWithBrowserRecommended', '用内置浏览器登录（推荐）')}
+                  {t('source.loginWithBrowserRecommended', '用内置浏览器登录（推荐）')}
                 </button>
               </div>
               {uiResponse.loginUi.map((item, idx) => renderControl(item, idx))}
             </form>
           )}
         </div>
-
-        {headerEditOpen && (
-          <div className="modal-backdrop top-layer-modal-backdrop" onClick={() => setHeaderEditOpen(false)}>
-            <div className="source-login-dialog" style={{ width: 'min(500px, 94vw)' }} onClick={e => e.stopPropagation()}>
-              <div className="source-login-header">
-                <h3>{t('source.editLoginHeaderModalTitle', '编辑 / 填入登录头 (Login Header)')}</h3>
-                <button type="button" className="source-login-action-btn" onClick={() => setHeaderEditOpen(false)}>✕</button>
-              </div>
-              <div className="source-login-body" style={{ padding: '16px' }}>
-                <p style={{ margin: '0 0 10px', fontSize: '12px', color: 'var(--muted)' }}>
-                  {t('source.editLoginHeaderDesc', '支持 JSON 格式（如 {"Authorization": "Bearer ...", "Cookie": "..."}）或直接文本。')}
-                </p>
-                <textarea
-                  className="source-login-textarea"
-                  rows={6}
-                  value={headerEditText}
-                  placeholder='{"Authorization": "Bearer ...", "Cookie": "..."}'
-                  onChange={e => setHeaderEditText(e.target.value)}
-                />
-              </div>
-              <div style={{ padding: '12px 18px', display: 'flex', justifyContent: 'flex-end', gap: '8px', borderTop: '1px solid var(--line)' }}>
-                <button type="button" className="subtle-button" onClick={() => setHeaderEditOpen(false)}>{t('common.cancel', '取消')}</button>
-                <button type="button" className="primary-button" disabled={executing} onClick={handleSaveHeader}>{t('source.saveLoginHeader', '保存登录头')}</button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {cookieModalOpen && (
-          <div className="modal-backdrop top-layer-modal-backdrop" onClick={() => setCookieModalOpen(false)}>
-            <div className="source-login-dialog" style={{ width: 'min(500px, 94vw)' }} onClick={e => e.stopPropagation()}>
-              <div className="source-login-header">
-                <h3>{t('source.quickFillCookieModalTitle', '快捷填入 Cookie')}</h3>
-                <button type="button" className="source-login-action-btn" onClick={() => setCookieModalOpen(false)}>✕</button>
-              </div>
-              <div className="source-login-body" style={{ padding: '16px' }}>
-                <p style={{ margin: '0 0 10px', fontSize: '12px', color: 'var(--muted)' }}>
-                  {t('source.quickFillCookieDesc', '将目标网站登录后的 Cookie 字符串粘贴在下方（服务端将自动按域名持久化合并）：')}
-                </p>
-                <textarea
-                  className="source-login-textarea"
-                  rows={5}
-                  value={cookieInputText}
-                  placeholder="token=xxxx; uid=12345; session=yyyy"
-                  onChange={e => setCookieInputText(e.target.value)}
-                />
-              </div>
-              <div style={{ padding: '12px 18px', display: 'flex', justifyContent: 'flex-end', gap: '8px', borderTop: '1px solid var(--line)' }}>
-                <button type="button" className="subtle-button" onClick={() => setCookieModalOpen(false)}>{t('common.cancel', '取消')}</button>
-                <button type="button" className="primary-button" disabled={executing} onClick={handleSaveCookie}>{t('source.saveCookie', '保存 Cookie')}</button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {bookmarkletModalOpen && (
-          <div className="modal-backdrop top-layer-modal-backdrop" onClick={() => setBookmarkletModalOpen(false)}>
-            <div className="source-login-dialog" style={{ width: 'min(520px, 94vw)' }} onClick={e => e.stopPropagation()}>
-              <div className="source-login-header">
-                <h3>⚡ {t('source.bookmarkletModalTitle', '一键同步书签 (Bookmarklet)')}</h3>
-                <button type="button" className="source-login-action-btn" onClick={() => setBookmarkletModalOpen(false)}>✕</button>
-              </div>
-              <div className="source-login-body" style={{ padding: '16px', display: 'grid', gap: '12px' }}>
-                <p style={{ margin: 0, fontSize: '13px', lineHeight: 1.5, color: 'var(--ink)' }}>
-                  {t('source.bookmarkletDesc', '在新标签页打开目标小说网站完成登录后，只需在书签栏点击一下此书签，当前站点的 Cookie / Token 即可秒级自动同步回阅读服务器！')}
-                </p>
-                <div style={{ background: 'var(--surface-muted)', padding: '10px 12px', borderRadius: '6px', border: '1px solid var(--line)' }}>
-                  <span style={{ fontSize: '12px', color: 'var(--muted)', display: 'block', marginBottom: '6px' }}>
-                    📖 {t('source.bookmarkletUsageTitle', '使用方法：')}
-                  </span>
-                  <ol style={{ margin: 0, paddingLeft: '18px', fontSize: '12px', color: 'var(--muted)', display: 'grid', gap: '4px' }}>
-                    <li>{t('source.bookmarkletStep1', '点击下方按钮复制书签代码；')}</li>
-                    <li>{t('source.bookmarkletStep2', '在浏览器书签栏新建书签，网址处粘贴该代码；')}</li>
-                    <li>{t('source.bookmarkletStep3', '在新页面登录网站后，直接点击该书签即可一键回传。')}</li>
-                  </ol>
-                </div>
-                <textarea
-                  className="source-login-textarea"
-                  rows={4}
-                  readOnly
-                  value={bookmarkletCode}
-                  style={{ fontSize: '11px', fontFamily: 'monospace' }}
-                />
-              </div>
-              <div style={{ padding: '12px 18px', display: 'flex', justifyContent: 'flex-end', gap: '8px', borderTop: '1px solid var(--line)' }}>
-                <button type="button" className="subtle-button" onClick={() => setBookmarkletModalOpen(false)}>{t('common.close', '关闭')}</button>
-                <button type="button" className="primary-button" onClick={copyBookmarklet}>📋 {t('source.copyBookmarkletCode', '复制书签代码')}</button>
-              </div>
-            </div>
-          </div>
-        )}
-        {webViewOpen && (
-          <SourceWebViewModal
-            sourceId={sourceId}
-            sourceName={sourceName}
-            startUrl={webViewStartUrl}
-            onClose={() => setWebViewOpen(false)}
-            onToast={onToast}
-            onSettingsSaved={() => {
-              // 设置已落库：本轮浏览器会话的使命完成，不能再重跑触发动作
-              // （否则书源 JS 会再次返回 data: 内联页地址，把设置页又开一遍）
-              pendingBrowserActionRef.current = null
-              void loadLoginUi()
-            }}
-            onLoggedIn={async () => {
-              await loadLoginUi()
-              // 内置浏览器登录成功后，带着已落库的 Cookie 重跑当初触发浏览器的动作，
-              // 让书源的 login()/fq_login() 等 JS 能真正完成登录校验。
-              const pending = pendingBrowserActionRef.current
-              if (pending) {
-                pendingBrowserActionRef.current = null
-                await handleAction(pending, false, false)
-              }
-            }}
-            onImportOnline={(url, kind) => { void onlineImport.start(url, kind) }}
-          />
-        )}
       </div>
-
-      {/*
-        网络导入弹窗：必须与内置浏览器弹窗**平级**挂载，严禁嵌在它的 .modal-backdrop 内部
-        （仓库既有约定：带 animation/transform 的遮罩会形成层叠上下文，嵌套会导致幽灵穿透）。
-      */}
-      {onlineImport.element}
     </div>
+    {onlineImport.element}
+    </>
   )
 }

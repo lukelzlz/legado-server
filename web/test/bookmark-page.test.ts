@@ -16,14 +16,15 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const src = (name: string) =>
   fs.readFileSync(path.resolve(here, '../src', name), 'utf-8').replace(/\r\n/g, '\n')
 
+import { readAllStyles } from './readAllStyles'
 const page = src('BookmarksPage.tsx')
 const bookmarksPage = page
-const rulesPage = src('ReplaceRulesPage.tsx')
+const rulesPage = src('features/rules/ReplaceRulesWorkspace.tsx')
 const readerScreen = src('ReaderScreen.tsx')
 const header = src('AppHeader.tsx')
-const mainTsx = src('main.tsx')
+const mainTsx = [src('app/router.ts'), src('app/App.tsx'), src('features/sources/SourcesPage.tsx')].join('\n')
 const apiTs = src('api.ts')
-const stylesCss = src('styles.css')
+const stylesCss = readAllStyles()
 const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'] as const
 
 const mark = (patch: Partial<BookmarkRecord>): BookmarkRecord => ({
@@ -139,7 +140,7 @@ test('导航 - 顶栏新增「书签」一级入口，且页面可路由', () =>
   assert.match(header, /\| 'bookmarks'/)
   assert.match(header, /page === 'bookmarks' \? 'active' : ''/)
   assert.match(header, /onNavigate\('bookmarks'\)/)
-  assert.match(mainTsx, /location\.hash === '#bookmarks' \? 'bookmarks'/)
+  assert.match(mainTsx, /case '#bookmarks':\s*\n\s*return 'bookmarks'/)
   assert.match(mainTsx, /page === 'bookmarks' \? \(\s*<BookmarksPage onOpenBookmark=\{/)
   assert.ok(
     header.indexOf("onNavigate('shelf')") < header.indexOf("onNavigate('bookmarks')"),
@@ -157,15 +158,12 @@ test('styles.css - 窄屏下书签页的右栏必须仍然可见', () => {
   assert.match(stylesCss, /\.rules-content-area \{\s*display: none;/)
 })
 
-test('styles.css - 书签页特有样式存在，且不含写死颜色（主题切换零适配）', () => {
-  const start = stylesCss.indexOf('「书签」一级页面')
-  const end = stylesCss.indexOf('漫画阅读器（方案 E）')
-  assert.ok(start > 0 && end > start, '必须能找到书签页样式块')
-  const block = stylesCss.slice(start, end)
-  assert.match(block, /\.bookmark-book-cover\s*\{/)
-  assert.match(block, /\.bookmark-book-count\s*\{/)
-  assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(block), false, '书签页样式严禁写死十六进制颜色')
-  assert.equal(/\brgba?\(/.test(block), false, '书签页样式严禁写死 rgb()/rgba() 颜色')
+test('bookmarks.css - 书签页特有样式存在，且不含写死颜色（主题切换零适配）', () => {
+  const bookmarksCss = fs.readFileSync(path.resolve(here, '../src/styles/features/bookmarks.css'), 'utf-8').replace(/\r\n/g, '\n')
+  assert.match(bookmarksCss, /\.bookmark-book-cover\s*\{/)
+  assert.match(bookmarksCss, /\.bookmark-book-count\s*\{/)
+  assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(bookmarksCss), false, 'bookmarks.css 严禁写死十六进制颜色')
+  assert.equal(/\brgba?\(/.test(bookmarksCss), false, 'bookmarks.css 严禁写死 rgb()/rgba() 颜色')
 })
 
 // ---------------------------------------------------------------------------
@@ -273,8 +271,9 @@ test('书签跳转 - 点书签回传 chapterIndex/chapterPos，阅读器开屏�
   assert.match(mainTsx, /const openBookmarkTarget = async/)
   assert.match(mainTsx, /startBookmark=\{reader\.bookmark\}/)
   assert.match(readerScreen, /startBookmark\?: \{ chapterIndex: number; chapterPos: number \}/)
+  const chapterContentHook = src('features/reader/novel/hooks/useChapterContent.ts')
   assert.match(
-    readerScreen,
+    chapterContentHook,
     /pendingBookmarkJumpRef = useRef<\{ chapterIndex: number; chapterPos: number \} \| null>\(startBookmark \?\? null\)/,
     '开屏必须把书签落点交给既有的「待落点」通道',
   )

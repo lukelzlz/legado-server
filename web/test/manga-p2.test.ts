@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { api } from '../src/api'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
+import { readAllStyles } from './readAllStyles'
 const read = (relative: string) => readFileSync(path.resolve(here, relative), 'utf8')
 
 /**
@@ -64,9 +65,10 @@ test('P2 - 预取时机：进章抓满本章 + 滚动 70% 抓下一章（每章�
 
 test('P2 - 离线缓存入口复用文本阅读器的按钮网格与文案键', () => {
   const source = read('../src/MangaReaderScreen.tsx')
+  const tocFooter = read('../src/features/reader/shared/TocCacheFooter.tsx')
 
-  assert.ok(source.includes('cache-range-btn-grid'), '必须复用文本阅读器的缓存按钮网格（观感一致）')
-  assert.ok(source.includes("t('reader.cacheNext50'"), '后 50 章必须复用既有文案键')
+  assert.ok(source.includes('<TocCacheFooter') && tocFooter.includes('cache-range-btn-grid'), '必须复用共享目录缓存按钮网格（观感一致）')
+  assert.ok(tocFooter.includes("t('reader.cacheNext50'"), '后 50 章必须复用既有文案键')
   assert.ok(source.includes('requestOffline(chapters.length)'), '全本缓存必须按整本跨度投递')
   assert.ok(source.includes('span >= remaining'), '覆盖到书末才算"整本"（据此打 pinned 免死金牌）')
   assert.ok(source.includes('api.mangaPrefetch('), '离线缓存必须走服务端预取（不新造一套下载器）')
@@ -87,7 +89,7 @@ test('P2 - 缓存管理：服务端图片缓存与本机缓存分开显示', () 
 })
 
 test('P2 - 服务端缓存区块样式同样只用主题变量', () => {
-  const css = read('../src/styles.css')
+  const css = readAllStyles()
   const start = css.indexOf('.server-cache-section')
   assert.ok(start > 0, '必须能找到服务端缓存区块样式')
   const block = css.slice(start, start + 1600)

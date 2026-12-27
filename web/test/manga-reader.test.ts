@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { renderToStaticMarkup } from 'react-dom/server'
 import '../src/i18n'
 import { MangaReaderScreen } from '../src/MangaReaderScreen'
+import { readAllStyles } from './readAllStyles'
 import { api } from '../src/api'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -126,7 +127,7 @@ test('P1 契约 - 宽高占位与重试 remount（防跳动 / 不破坏 ETag 缓
 })
 
 test('main.tsx - 按 bookKind 分派到漫画阅读器', () => {
-  const source = read('../src/main.tsx')
+  const source = [read('../src/app/App.tsx'), read('../src/features/shelf/ShelfPage.tsx')].join('\n')
 
   assert.ok(source.includes("bookKind === 'comic'"), '必须按 bookKind 分派')
   assert.ok(source.includes('MangaReaderScreen'), '必须挂载漫画阅读器')
@@ -138,7 +139,7 @@ test('main.tsx - 按 bookKind 分派到漫画阅读器', () => {
 })
 
 test('main.tsx - 漫画分支必须传入主 UI 主题（app-shell + 显式 theme prop）', () => {
-  const source = read('../src/main.tsx')
+  const source = read('../src/app/App.tsx')
   const start = source.indexOf("if (reader.book.bookKind === 'comic')")
   assert.ok(start >= 0, '必须存在漫画分支')
   // 切到漫画分支之后的第一个 return（即文本阅读器分支）之前，取整段漫画 JSX
@@ -153,7 +154,7 @@ test('main.tsx - 漫画分支必须传入主 UI 主题（app-shell + 显式 them
 })
 
 test('styles.css - 漫画样式已声明（含书架漫画徽标）', () => {
-  const css = read('../src/styles.css')
+  const css = readAllStyles()
 
   for (const selector of ['.manga-scroll', '.manga-image-frame', '.manga-image-failed', '.shelf-card-tag-comic']) {
     assert.ok(css.includes(selector), `styles.css 必须声明 ${selector}`)
@@ -173,18 +174,21 @@ test('漫画 UI - 沉浸式交互与图片加载进度（借参考实现的交�
   // ③ 图片适配（适宽 / 原始尺寸）
   assert.ok(source.includes("'original'") && source.includes('is-fit-original'), '必须有原始尺寸模式')
   // ④ 复用本项目阅读器外壳与设置排版 —— 不新造一套，才能与文本阅读器观感一致
+  const drawerSource = read('../src/features/reader/shared/ReaderDrawer.tsx')
   assert.ok(source.includes("className={`reader-workspace"), '必须复用 reader-workspace 外壳')
-  assert.ok(source.includes('reader-drawer-left'), '目录必须复用左侧抽屉')
-  assert.ok(source.includes('reader-drawer-right'), '设置必须复用右侧抽屉')
+  assert.ok(source.includes('<ReaderDrawer') && source.includes('side="left"') && source.includes('side="right"'), '目录与设置必须复用共享 ReaderDrawer')
+  assert.ok(drawerSource.includes('reader-drawer-${side}'), '共享 ReaderDrawer 必须输出 reader-drawer-left / reader-drawer-right')
   assert.ok(source.includes('setting-section'), '设置抽屉必须复用本项目的设置排版')
   assert.ok(source.includes('reader-floating-footer'), '必须复用悬浮底栏')
   assert.ok(source.includes('VirtualChapterList'), '目录必须复用既有虚拟章节列表')
 })
 
 test('漫画 UI - 主题兼容硬约束：漫画样式不得写死任何颜色', () => {
-  const css = read('../src/styles.css')
-  const block = css.slice(css.indexOf('漫画阅读器（方案 E）'))
-  assert.ok(block.length > 0, '必须能找到漫画样式块')
+  const css = readAllStyles()
+  const start = css.indexOf('漫画阅读器（方案 E）')
+  assert.ok(start >= 0, '必须能找到漫画样式块')
+  const nextImport = css.indexOf('/* --- @import ', start)
+  const block = nextImport > start ? css.slice(start, nextImport) : css.slice(start)
 
   // 写死颜色会在夜间模式下变成"透光背景 + 隐形黑字"（AGENTS.md 记过这条）
   assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(block), '漫画样式严禁出现十六进制颜色，必须用主题变量')

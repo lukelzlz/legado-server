@@ -5,6 +5,25 @@ import { api, joinWebDavPath, webDavFileUrl, WebDavInfo, ProgressSyncSettings, B
 import { toast } from './Toast'
 import { backupImportNotes } from './backupImportNotes'
 import { Icon } from './icons'
+import { useConfirm, usePrompt } from './ui/ConfirmDialog'
+import { PageHeader } from './ui/PageHeader'
+import { GeneralSettingsSection } from './features/settings/GeneralSettingsSection'
+import type { ReaderSettings } from './readerSettings'
+
+export interface WebDavSettingsPageProps {
+  settings?: ReaderSettings
+  onSettingsChange?: (next: ReaderSettings) => void
+  onOpenOfflineCache?: () => void
+}
+
+type SettingsSectionId = 'section-general' | 'section-webdav' | 'section-backup' | 'section-cache'
+
+const SETTINGS_SECTIONS: ReadonlyArray<{ id: SettingsSectionId; labelKey: string; fallback: string; icon: 'palette' | 'folder' | 'database' | 'sliders' }> = [
+  { id: 'section-general', labelKey: 'settings.sectionGeneral', fallback: '外观与通用', icon: 'palette' },
+  { id: 'section-webdav', labelKey: 'settings.sectionWebdav', fallback: 'WebDAV 文件与进度同步', icon: 'folder' },
+  { id: 'section-backup', labelKey: 'settings.sectionBackup', fallback: '数据备份与本地书', icon: 'database' },
+  { id: 'section-cache', labelKey: 'settings.sectionCache', fallback: '离线缓存与高级调试', icon: 'sliders' },
+]
 
 /**
  * 本地书籍支持的扩展名（**产品约束：只有 TXT 与 EPUB**）。
@@ -105,8 +124,15 @@ async function copyText(text: string, successMessage: string, failureMessage?: s
   }
 }
 
-export function WebDavSettingsPage() {
+export function WebDavSettingsPage({
+  settings,
+  onSettingsChange,
+  onOpenOfflineCache,
+}: WebDavSettingsPageProps = {}) {
   const { t } = useTranslation()
+  const confirm = useConfirm()
+  const prompt = usePrompt()
+  const [activeSection, setActiveSection] = useState<SettingsSectionId>('section-general')
   const [info, setInfo] = useState<WebDavInfo | null>(null)
   const [path, setPath] = useState('')
   const [loading, setLoading] = useState(true)
@@ -567,7 +593,12 @@ export function WebDavSettingsPage() {
   }
 
   const handleCreateFolder = async () => {
-    const name = window.prompt(t('webdav.folderNamePrompt', { defaultValue: '新建文件夹名称' }))?.trim()
+    const raw = await prompt({
+      title: t('webdav.folderNamePrompt', { defaultValue: '新建文件夹名称' }),
+      placeholder: t('webdav.folderNamePrompt', { defaultValue: '新建文件夹名称' }),
+      required: true,
+    })
+    const name = raw?.trim()
     if (!name) return
     setBusy(true)
     try {
@@ -584,7 +615,11 @@ export function WebDavSettingsPage() {
   const handleDelete = async (entry: { name: string; path: string; directory: boolean }) => {
     const targetName = entry.directory ? t('webdav.folder', { defaultValue: '文件夹' }) : t('webdav.file', { defaultValue: '文件' })
     const extraMsg = entry.directory ? t('webdav.deleteDirExtra', { defaultValue: '其中的内容会一并删除。' }) : ''
-    if (!window.confirm(t('webdav.deleteEntryConfirm', { target: targetName, name: entry.name, extra: extraMsg, defaultValue: `确定要删除${targetName}「${entry.name}」吗？${extraMsg}` }))) return
+    const ok = await confirm({
+      message: t('webdav.deleteEntryConfirm', { target: targetName, name: entry.name, extra: extraMsg, defaultValue: `确定要删除${targetName}「${entry.name}」吗？${extraMsg}` }),
+      tone: 'danger',
+    })
+    if (!ok) return
     setBusy(true)
     try {
       await api.webDavDelete(entry.path)
@@ -598,7 +633,10 @@ export function WebDavSettingsPage() {
   }
 
   const handleImport = async (entry: { name: string; path: string }) => {
-    if (!window.confirm(t('webdav.importBackupConfirm', { name: entry.name, defaultValue: `导入备份「${entry.name}」？\n会写入其中的书源、替换净化规则、书架、分组、书签与阅读进度（同名书源/规则按其 ID 覆盖，书架按书合并，进度只在更新时间较新时覆盖）。\n\n只有**手机本地图书**会被跳过——content:// / file:// 这类路径指向手机本机文件，服务端读不到。文本、漫画与听书都会正常导入（各自进对应的阅读器）；挂在被跳过书籍上的书签同样跳过。` }))) return
+    const ok = await confirm({
+      message: t('webdav.importBackupConfirm', { name: entry.name, defaultValue: `导入备份「${entry.name}」？\n会写入其中的书源、替换净化规则、书架、分组、书签与阅读进度（同名书源/规则按其 ID 覆盖，书架按书合并，进度只在更新时间较新时覆盖）。\n\n只有手机本地图书会被跳过——content:// / file:// 这类路径指向手机本机文件，服务端读不到。文本、漫画与听书都会正常导入（各自进对应的阅读器）；挂在被跳过书籍上的书签同样跳过。` }),
+    })
+    if (!ok) return
     setBusy(true)
     try {
       const summary = await api.webDavImport(entry.path)
@@ -673,19 +711,63 @@ export function WebDavSettingsPage() {
     }
   }
 
+  const jumpToSection = (id: SettingsSectionId) => {
+    setActiveSection(id)
+    if (typeof document !== 'undefined') {
+      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }
+
   return (
     <main className="webdav-page">
-      <header className="page-title">
-        <div>
-          <span className="section-kicker">{t('webdav.sectionKicker', { defaultValue: '文件服务' })}</span>
-          <h1>WebDAV</h1>
-          <p>{t('webdav.sectionDesc', { defaultValue: '把电脑或手机上的文件直接投递到服务器数据目录；也能在这里同步阅读进度、导入本地书籍，或按 Legado 格式导出备份。' })}</p>
+      <PageHeader
+        title={t('settings.pageTitle', '数据与设置')}
+        subtitle={t('settings.pageDesc', '管理外观主题、移动端底栏、WebDAV 文件与进度同步、备份导入导出、本地书籍与离线缓存。')}
+        actions={
+          <button type="button" className="ghost-button" onClick={refresh} disabled={loading}>
+            <Icon name="refresh" />
+            <span>{t('common.refresh', { defaultValue: '刷新' })}</span>
+          </button>
+        }
+      />
+
+      <nav className="settings-anchor-bar" aria-label={t('settings.navAria', '设置分节导航')}>
+        {SETTINGS_SECTIONS.map(sec => (
+          <a
+            key={sec.id}
+            href={`#${sec.id}`}
+            className={`settings-anchor-link ${activeSection === sec.id ? 'is-active' : ''}`}
+            onClick={e => {
+              e.preventDefault()
+              jumpToSection(sec.id)
+            }}
+          >
+            <Icon name={sec.icon} />
+            <span>{t(sec.labelKey, sec.fallback)}</span>
+          </a>
+        ))}
+      </nav>
+
+      {/* Section 1: Appearance & General (includes 2-6 tab BottomNavConfigurator) */}
+      <GeneralSettingsSection
+        settings={settings}
+        onSettingsChange={onSettingsChange}
+        onOpenOfflineCache={onOpenOfflineCache}
+      />
+
+      {/* Section 2: WebDAV File Service & Progress Sync */}
+      <section id="section-webdav" className="settings-section" aria-labelledby="settings-webdav-title">
+        <div className="settings-section__head">
+          <div>
+            <span className="section-kicker">{t('webdav.sectionKicker', { defaultValue: '文件服务' })}</span>
+            <h2 id="settings-webdav-title" className="settings-section__title">
+              {t('settings.sectionWebdav', 'WebDAV 文件与进度同步')}
+            </h2>
+            <p className="settings-section__desc">
+              {t('webdav.sectionDesc', { defaultValue: '把电脑或手机上的文件直接投递到服务器数据目录；也能在这里同步阅读进度、导入本地书籍，或按 Legado 格式导出备份。' })}
+            </p>
+          </div>
         </div>
-        <button type="button" className="ghost-button" onClick={refresh} disabled={loading}>
-          <Icon name="refresh" />
-          <span>{t('common.refresh', { defaultValue: '刷新' })}</span>
-        </button>
-      </header>
 
       <section className="webdav-status-grid">
         <article className="webdav-card">
@@ -768,305 +850,6 @@ export function WebDavSettingsPage() {
             )}
           </div>
         </div>
-      </section>
-
-      <section className="webdav-section">
-        <h2 className="webdav-section-title">{t('webdav.exportTitle', { defaultValue: '备份导出' })}</h2>
-        <p className="webdav-section-desc">
-          {t('webdav.exportDesc', { defaultValue: '按 Legado 备份包格式导出书源及其分组、书架及书籍分组、阅读进度，写入下面的导出路径。导出的 zip 会出现在「文件管理」里，可直接下载，也能被手机 App 通过 WebDAV 取走。' })}
-        </p>
-        <div className="progress-sync-card">
-          {/* 两个字段**各自独立保存**：导出行一个按钮、设备名行一个按钮 */}
-          <div className="progress-sync-row">
-            <label className="progress-sync-field">
-              <span className="progress-sync-label">{t('webdav.exportPathLabel', { defaultValue: '导出路径' })}</span>
-              <input
-                type="text"
-                value={exportDirInput}
-                placeholder="legado"
-                onChange={e => setExportDirInput(e.target.value)}
-                spellCheck={false}
-                disabled={savingField === 'dir'}
-              />
-            </label>
-            <button type="button" className="primary-button" onClick={handleSaveExportDir} disabled={savingField === 'dir'}>
-              {savingField === 'dir' ? t('common.saving', { defaultValue: '保存中…' }) : t('common.save', { defaultValue: '保存' })}
-            </button>
-          </div>
-          <div className="progress-sync-row">
-            <label className="progress-sync-field">
-              <span className="progress-sync-label">{t('webdav.exportDeviceLabel', { defaultValue: '设备名后缀' })}</span>
-              <input
-                type="text"
-                value={deviceNameInput}
-                placeholder="web"
-                onChange={e => setDeviceNameInput(e.target.value)}
-                spellCheck={false}
-                disabled={savingField === 'device'}
-              />
-            </label>
-            <button type="button" className="primary-button" onClick={handleSaveDeviceName} disabled={savingField === 'device'}>
-              {savingField === 'device' ? t('common.saving', { defaultValue: '保存中…' }) : t('common.save', { defaultValue: '保存' })}
-            </button>
-          </div>
-          <small className="progress-sync-hint">
-            {t('webdav.exportHint', { defaultValue: '导出路径相对 WebDAV 根目录，留空即根目录（支持多级子目录）。设备名拼在日期之后，生成 backup2026-09-30-web.zip 这样的文件名；留空则只有日期。' })}
-          </small>
-
-          {/* 自动导出（顶格总开关）+ 下面 3 个子选项（统一缩进）；勾选类开关**勾了就直接保存** */}
-          <div className="export-auto-block">
-            <label className="export-auto-switch is-master">
-              <input
-                type="checkbox"
-                checked={exportSettings?.autoExport ?? false}
-                onChange={e => handleToggleAutoExport(e.target.checked)}
-                disabled={autoBusy || exportSettings === null}
-              />
-              <span>{t('webdav.autoExportMaster', { defaultValue: '自动导出' })}</span>
-              <small>{t('webdav.autoExportMasterHint', { defaultValue: '总开关，关掉后下面三个选项都不生效' })}</small>
-            </label>
-
-            <div className={`export-auto-children ${autoLocked ? 'is-locked' : ''}`}>
-              <div className="export-auto-row">
-                <label className="export-auto-switch">
-                  <input
-                    type="checkbox"
-                    checked={exportSettings?.scheduledExport ?? false}
-                    onChange={e => handleToggleScheduled(e.target.checked)}
-                    disabled={autoLocked || autoBusy}
-                  />
-                  <span>{t('webdav.scheduledExport', { defaultValue: '定时导出' })}</span>
-                </label>
-                <input
-                  type="text"
-                  className="export-time-input"
-                  value={scheduledTimeInput}
-                  placeholder="03:00"
-                  inputMode="numeric"
-                  maxLength={5}
-                  onChange={e => setScheduledTimeInput(e.target.value)}
-                  disabled={autoLocked || savingField === 'time'}
-                  aria-label={t('webdav.scheduledTimeLabel', { defaultValue: '定时导出时间（24 小时制）' })}
-                />
-                <button type="button" className="subtle-button" onClick={handleSaveScheduledTime} disabled={autoLocked || savingField === 'time'}>
-                  {savingField === 'time' ? t('common.saving', { defaultValue: '保存中…' }) : t('common.save', { defaultValue: '保存' })}
-                </button>
-                <small className="export-auto-note">{t('webdav.scheduledTimeNote', { defaultValue: '24 小时制，如 03:00 / 14:30' })}</small>
-              </div>
-
-              <div className="export-auto-row">
-                <label className="export-auto-switch">
-                  <input
-                    type="checkbox"
-                    checked={exportSettings?.exportOnPageClose ?? false}
-                    onChange={e => handleTogglePageClose(e.target.checked)}
-                    disabled={autoLocked || autoBusy}
-                  />
-                  <span>{t('webdav.exportOnPageClose', { defaultValue: '关闭网页时自动导出' })}</span>
-                </label>
-              </div>
-
-              <div className="export-auto-row">
-                <label className="export-auto-switch">
-                  <input
-                    type="checkbox"
-                    checked={exportSettings?.exportOnBookClose ?? false}
-                    onChange={e => handleToggleBookClose(e.target.checked)}
-                    disabled={autoLocked || autoBusy}
-                  />
-                  <span>{t('webdav.exportOnBookClose', { defaultValue: '关闭书籍时自动导出' })}</span>
-                </label>
-              </div>
-            </div>
-          </div>
-          <small className="progress-sync-hint">
-            {t('webdav.autoExportHint', { defaultValue: '同一天、同一设备名只保留最新一份（新备份直接覆盖旧备份）。开关勾选后立即生效。' })}
-          </small>
-          {exportSettings !== null && (
-            <div className="progress-sync-status">
-              <span className="progress-sync-badge is-ok">{t('webdav.exportBadgeSaved', { defaultValue: '已配置' })}</span>
-              <span className="progress-sync-path">
-                {t('webdav.exportCurrent', { dir: exportSettings.exportDir || '/', name: exportSettings.deviceName || t('webdav.exportNoDevice', { defaultValue: '未设设备名' }), defaultValue: `导出到 ${exportSettings.exportDir || 'WebDAV 根目录'} · ${exportSettings.deviceName || '未设设备名'}` })}
-              </span>
-            </div>
-          )}
-        </div>
-      </section>
-
-      <section className="webdav-section">
-        <h2 className="webdav-section-title">{t('webdav.autoCacheTitle', { defaultValue: '自动缓存' })}</h2>
-        <p className="webdav-section-desc">
-          {t('webdav.autoCacheDesc', { defaultValue: '按书型分开配置：每隔多少分钟，自动挑几本「还没缓存完」的书排队缓存。小说、漫画、有声三组互不影响；勾选后立即生效，间隔与每轮本数点该组的「保存」才提交。' })}
-        </p>
-        <div className="auto-cache-groups">
-          {([
-            { kind: 'novel' as const, title: t('webdav.autoCacheNovel', { defaultValue: '小说' }), quota: false },
-            { kind: 'comic' as const, title: t('webdav.autoCacheComic', { defaultValue: '漫画' }), quota: true },
-            { kind: 'audio' as const, title: t('webdav.autoCacheAudio', { defaultValue: '有声' }), quota: true },
-          ]).map(group => {
-            const settings = autoCacheSettings
-            // 三组的字段名与服务端的设置键名同源（`<kind>Enabled` / `<kind>IntervalMinutes` / ...），
-            // 这里仍然逐个写出来：动态拼字段名 TS 查不出错，写错了只会在运行时静默变成 undefined。
-            const enabled = settings === null ? false
-              : group.kind === 'novel' ? settings.novelEnabled
-                : group.kind === 'comic' ? settings.comicEnabled
-                  : settings.audioEnabled
-            const ignoreQuota = settings === null ? false
-              : group.kind === 'comic' ? settings.comicIgnoreQuota
-                : group.kind === 'audio' ? settings.audioIgnoreQuota
-                  : false
-            const draft = autoCacheInputs[group.kind]
-            const saving = autoCacheSaving === group.kind
-            const disabled = autoCacheBusy || settings === null
-            const updateDraft = (field: 'interval' | 'books', value: string) =>
-              setAutoCacheInputs(current => ({
-                ...current,
-                [group.kind]: { ...current[group.kind], [field]: value },
-              }))
-            return (
-              <div className="auto-cache-group" data-kind={group.kind} key={group.kind}>
-                <h3 className="auto-cache-group-title">{group.title}</h3>
-                <label className="export-auto-switch">
-                  <input
-                    type="checkbox"
-                    checked={enabled}
-                    onChange={e => handleToggleAutoCache(group.kind, e.target.checked)}
-                    disabled={disabled}
-                    aria-label={`${group.title} ${t('webdav.autoCacheEnable', { defaultValue: '启用' })}`}
-                  />
-                  <span>{t('webdav.autoCacheEnable', { defaultValue: '启用' })}</span>
-                </label>
-                <div className="auto-cache-row">
-                  <label className="auto-cache-field">
-                    <span>{t('webdav.autoCacheEvery', { defaultValue: '每隔' })}</span>
-                    <input
-                      type="number"
-                      min={AUTO_CACHE_INTERVAL_RANGE[0]}
-                      max={AUTO_CACHE_INTERVAL_RANGE[1]}
-                      value={draft.interval}
-                      onChange={e => updateDraft('interval', e.target.value)}
-                      disabled={saving || disabled}
-                      aria-label={t('webdav.autoCacheIntervalAria', { n: draft.interval, defaultValue: `每隔 ${draft.interval} 小时` })}
-                    />
-                    <span>{t('webdav.autoCacheHours', { defaultValue: '小时' })}</span>
-                  </label>
-                  <label className="auto-cache-field">
-                    <span>{t('webdav.autoCachePerRound', { defaultValue: '每轮' })}</span>
-                    <input
-                      type="number"
-                      min={AUTO_CACHE_BOOKS_RANGE[0]}
-                      max={AUTO_CACHE_BOOKS_RANGE[1]}
-                      value={draft.books}
-                      onChange={e => updateDraft('books', e.target.value)}
-                      disabled={saving || disabled}
-                      aria-label={t('webdav.autoCacheBooksAria', { n: draft.books, defaultValue: `每轮 ${draft.books} 本` })}
-                    />
-                    <span>{t('webdav.autoCacheBooks', { defaultValue: '本' })}</span>
-                  </label>
-                  <button
-                    type="button"
-                    className="primary-button"
-                    onClick={() => handleSaveAutoCacheGroup(group.kind)}
-                    disabled={saving || disabled}
-                  >
-                    {saving ? t('common.saving', { defaultValue: '保存中…' }) : t('common.save', { defaultValue: '保存' })}
-                  </button>
-                </div>
-                {group.quota && (
-                  // 「忽略内存大小限制」**各自放在自己那组下面**（用户明确要求），且只有漫画/有声有
-                  <label className="export-auto-switch auto-cache-quota">
-                    <input
-                      type="checkbox"
-                      checked={ignoreQuota}
-                      onChange={e => handleToggleIgnoreQuota(group.kind as 'comic' | 'audio', e.target.checked)}
-                      disabled={disabled}
-                    />
-                    <span>{t('webdav.autoCacheIgnoreQuota', { defaultValue: '忽略内存大小限制' })}</span>
-                  </label>
-                )}
-              </div>
-            )
-          })}
-        </div>
-        <small className="progress-sync-hint">
-          {t('webdav.autoCacheHint', { defaultValue: '「忽略内存大小限制」勾上后，这本自动缓存的书会被 pin 住、不会被缓存清理淘汰（漫画与有声各自的配额限制不再生效）。小说的正文缓存不占图/音配额，因此没有这一项。' })}
-        </small>
-      </section>
-
-      <section className="webdav-section">
-        <h2 className="webdav-section-title">{t('webdav.debugCacheTitle', { defaultValue: '调试' })}</h2>
-        <p className="webdav-section-desc">
-          {t('webdav.debugCacheDesc', { defaultValue: '手动批量缓存书架内容（调试用）。缓存简介与目录在后台执行；小说、有声、漫画进入各自缓存队列。' })}
-        </p>
-        <div className="debug-cache-actions">
-          {([
-            { action: 'intros' as const, label: t('webdav.debugCacheIntros', { defaultValue: '缓存所有简介' }) },
-            { action: 'tocs' as const, label: t('webdav.debugCacheTocs', { defaultValue: '缓存所有目录' }) },
-            { action: 'novel' as const, label: t('webdav.debugCacheNovels', { defaultValue: '缓存所有小说' }) },
-            { action: 'comic' as const, label: t('webdav.debugCacheComics', { defaultValue: '缓存所有漫画' }) },
-            { action: 'audio' as const, label: t('webdav.debugCacheAudios', { defaultValue: '缓存所有有声' }) },
-          ]).map(item => {
-            const running = bulkCacheRunning[item.action]
-            const cacheBusy = bulkCacheBusy === item.action || Boolean(running)
-            return (
-              <div className="debug-cache-item" key={item.action}>
-                <button
-                  type="button"
-                  className="subtle-button"
-                  disabled={bulkCacheBusy !== null || Boolean(running)}
-                  onClick={() => void handleBulkCache(item.action)}
-                >
-                  {cacheBusy
-                    ? t('webdav.debugCacheRunning', { defaultValue: '处理中…' })
-                    : item.label}
-                </button>
-                <button
-                  type="button"
-                  className="subtle-button debug-cache-cancel"
-                  disabled={!running || bulkCacheCancelBusy !== null}
-                  title={running?.current ? `${running.processed}/${running.total} · ${running.current}` : undefined}
-                  onClick={() => void handleCancelBulkCache(item.action)}
-                >
-                  {bulkCacheCancelBusy === item.action
-                    ? t('webdav.debugCacheCancelling', { defaultValue: '取消中…' })
-                    : t('webdav.debugCacheCancel', { defaultValue: '取消' })}
-                </button>
-              </div>
-            )
-          })}
-        </div>
-      </section>
-
-      <section className="webdav-section">
-        <div className="webdav-files-head">
-          <h2 className="webdav-section-title">{t('webdav.localBooksTitle', { defaultValue: '本地书籍' })}</h2>
-          <div className="webdav-files-actions">
-            <input
-              ref={localBookInputRef}
-              type="file"
-              multiple
-              hidden
-              accept={LOCAL_BOOK_ACCEPT}
-              onChange={event => {
-                void handleImportLocalBooks(event.target.files)
-                // 清空 value，否则连续选同一个文件不会再触发 change
-                event.target.value = ''
-              }}
-            />
-            <button
-              type="button"
-              className="primary-button"
-              onClick={() => localBookInputRef.current?.click()}
-              disabled={localBookBusy}
-            >
-              <Icon name="upload" />
-              <span>{localBookBusy ? t('webdav.importing', { defaultValue: '导入中…' }) : t('webdav.importLocalBooks', { defaultValue: '导入本地书籍' })}</span>
-            </button>
-          </div>
-        </div>
-        <p className="webdav-section-desc">
-          {t('webdav.localBooksHint', { defaultValue: '支持 TXT 与 EPUB 两种格式，可一次选择多本。TXT 会自动探测编码（UTF-8 / GB18030）并按章节标题智能分章；EPUB 会读取其自带目录与封面。导入后书籍进入书架，可直接在线阅读。' })}
-        </p>
       </section>
 
       <section className="webdav-section">
@@ -1196,6 +979,355 @@ export function WebDavSettingsPage() {
         <Icon name="settings" />
         <span>{t('webdav.securityHint', { defaultValue: 'WebDAV 使用 HTTP Basic 认证，公网部署请务必通过 HTTPS 反向代理访问；反代层还需调大 client_max_body_size 才能上传大文件。' })}</span>
       </p>
+      </section>
+
+      {/* Section 3: Backup Export & Local Books */}
+      <section id="section-backup" className="settings-section" aria-labelledby="settings-backup-title">
+        <div className="settings-section__head">
+          <div>
+            <h2 id="settings-backup-title" className="settings-section__title">
+              {t('settings.sectionBackup', '数据备份与本地书')}
+            </h2>
+          </div>
+        </div>
+
+      <section className="webdav-section">
+        <h2 className="webdav-section-title">{t('webdav.exportTitle', { defaultValue: '备份导出' })}</h2>
+        <p className="webdav-section-desc">
+          {t('webdav.exportDesc', { defaultValue: '按 Legado 备份包格式导出书源及其分组、书架及书籍分组、阅读进度，写入下面的导出路径。导出的 zip 会出现在「文件管理」里，可直接下载，也能被手机 App 通过 WebDAV 取走。' })}
+        </p>
+        <div className="progress-sync-card">
+          {/* 两个字段**各自独立保存**：导出行一个按钮、设备名行一个按钮 */}
+          <div className="progress-sync-row">
+            <label className="progress-sync-field">
+              <span className="progress-sync-label">{t('webdav.exportPathLabel', { defaultValue: '导出路径' })}</span>
+              <input
+                type="text"
+                value={exportDirInput}
+                placeholder="legado"
+                onChange={e => setExportDirInput(e.target.value)}
+                spellCheck={false}
+                disabled={savingField === 'dir'}
+              />
+            </label>
+            <button type="button" className="primary-button" onClick={handleSaveExportDir} disabled={savingField === 'dir'}>
+              {savingField === 'dir' ? t('common.saving', { defaultValue: '保存中…' }) : t('common.save', { defaultValue: '保存' })}
+            </button>
+          </div>
+          <div className="progress-sync-row">
+            <label className="progress-sync-field">
+              <span className="progress-sync-label">{t('webdav.exportDeviceLabel', { defaultValue: '设备名后缀' })}</span>
+              <input
+                type="text"
+                value={deviceNameInput}
+                placeholder="web"
+                onChange={e => setDeviceNameInput(e.target.value)}
+                spellCheck={false}
+                disabled={savingField === 'device'}
+              />
+            </label>
+            <button type="button" className="primary-button" onClick={handleSaveDeviceName} disabled={savingField === 'device'}>
+              {savingField === 'device' ? t('common.saving', { defaultValue: '保存中…' }) : t('common.save', { defaultValue: '保存' })}
+            </button>
+          </div>
+          <small className="progress-sync-hint">
+            {t('webdav.exportHint', { defaultValue: '导出路径相对 WebDAV 根目录，留空即根目录（支持多级子目录）。设备名拼在日期之后，生成 backup2026-09-30-web.zip 这样的文件名；留空则只有日期。' })}
+          </small>
+
+          {/* 自动导出（顶格总开关）+ 下面 3 个子选项（统一缩进）；勾选类开关**勾了就直接保存** */}
+          <div className="export-auto-block">
+            <label className="export-auto-switch is-master">
+              <input
+                type="checkbox"
+                checked={exportSettings?.autoExport ?? false}
+                onChange={e => handleToggleAutoExport(e.target.checked)}
+                disabled={autoBusy || exportSettings === null}
+              />
+              <span>{t('webdav.autoExportMaster', { defaultValue: '自动导出' })}</span>
+              <small>{t('webdav.autoExportMasterHint', { defaultValue: '总开关，关掉后下面三个选项都不生效' })}</small>
+            </label>
+
+            <div className={`export-auto-children ${autoLocked ? 'is-locked' : ''}`}>
+              <div className="export-auto-row">
+                <label className="export-auto-switch">
+                  <input
+                    type="checkbox"
+                    checked={exportSettings?.scheduledExport ?? false}
+                    onChange={e => handleToggleScheduled(e.target.checked)}
+                    disabled={autoLocked || autoBusy}
+                  />
+                  <span>{t('webdav.scheduledExport', { defaultValue: '定时导出' })}</span>
+                </label>
+                <input
+                  type="text"
+                  className="export-time-input"
+                  value={scheduledTimeInput}
+                  placeholder="03:00"
+                  inputMode="numeric"
+                  maxLength={5}
+                  onChange={e => setScheduledTimeInput(e.target.value)}
+                  disabled={autoLocked || savingField === 'time'}
+                  aria-label={t('webdav.scheduledTimeLabel', { defaultValue: '定时导出时间（24 小时制）' })}
+                />
+                <button type="button" className="subtle-button" onClick={handleSaveScheduledTime} disabled={autoLocked || savingField === 'time'}>
+                  {savingField === 'time' ? t('common.saving', { defaultValue: '保存中…' }) : t('common.save', { defaultValue: '保存' })}
+                </button>
+                <small className="export-auto-note">{t('webdav.scheduledTimeNote', { defaultValue: '24 小时制，如 03:00 / 14:30' })}</small>
+              </div>
+
+              <div className="export-auto-row">
+                <label className="export-auto-switch">
+                  <input
+                    type="checkbox"
+                    checked={exportSettings?.exportOnPageClose ?? false}
+                    onChange={e => handleTogglePageClose(e.target.checked)}
+                    disabled={autoLocked || autoBusy}
+                  />
+                  <span>{t('webdav.exportOnPageClose', { defaultValue: '关闭网页时自动导出' })}</span>
+                </label>
+              </div>
+
+              <div className="export-auto-row">
+                <label className="export-auto-switch">
+                  <input
+                    type="checkbox"
+                    checked={exportSettings?.exportOnBookClose ?? false}
+                    onChange={e => handleToggleBookClose(e.target.checked)}
+                    disabled={autoLocked || autoBusy}
+                  />
+                  <span>{t('webdav.exportOnBookClose', { defaultValue: '关闭书籍时自动导出' })}</span>
+                </label>
+              </div>
+            </div>
+          </div>
+          <small className="progress-sync-hint">
+            {t('webdav.autoExportHint', { defaultValue: '同一天、同一设备名只保留最新一份（新备份直接覆盖旧备份）。开关勾选后立即生效。' })}
+          </small>
+          {exportSettings !== null && (
+            <div className="progress-sync-status">
+              <span className="progress-sync-badge is-ok">{t('webdav.exportBadgeSaved', { defaultValue: '已配置' })}</span>
+              <span className="progress-sync-path">
+                {t('webdav.exportCurrent', { dir: exportSettings.exportDir || '/', name: exportSettings.deviceName || t('webdav.exportNoDevice', { defaultValue: '未设设备名' }), defaultValue: `导出到 ${exportSettings.exportDir || 'WebDAV 根目录'} · ${exportSettings.deviceName || '未设设备名'}` })}
+              </span>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="webdav-section">
+        <div className="webdav-files-head">
+          <h2 className="webdav-section-title">{t('webdav.localBooksTitle', { defaultValue: '本地书籍' })}</h2>
+          <div className="webdav-files-actions">
+            <input
+              ref={localBookInputRef}
+              type="file"
+              multiple
+              hidden
+              accept={LOCAL_BOOK_ACCEPT}
+              onChange={event => {
+                void handleImportLocalBooks(event.target.files)
+                // 清空 value，否则连续选同一个文件不会再触发 change
+                event.target.value = ''
+              }}
+            />
+            <button
+              type="button"
+              className="primary-button"
+              onClick={() => localBookInputRef.current?.click()}
+              disabled={localBookBusy}
+            >
+              <Icon name="upload" />
+              <span>{localBookBusy ? t('webdav.importing', { defaultValue: '导入中…' }) : t('webdav.importLocalBooks', { defaultValue: '导入本地书籍' })}</span>
+            </button>
+          </div>
+        </div>
+        <p className="webdav-section-desc">
+          {t('webdav.localBooksHint', { defaultValue: '支持 TXT 与 EPUB 两种格式，可一次选择多本。TXT 会自动探测编码（UTF-8 / GB18030）并按章节标题智能分章；EPUB 会读取其自带目录与封面。导入后书籍进入书架，可直接在线阅读。' })}
+        </p>
+      </section>
+      </section>
+
+      {/* Section 4: Offline Cache & Advanced Diagnostics */}
+      <section id="section-cache" className="settings-section" aria-labelledby="settings-cache-title">
+        <div className="settings-section__head">
+          <div>
+            <h2 id="settings-cache-title" className="settings-section__title">
+              {t('settings.sectionCache', '离线缓存与高级调试')}
+            </h2>
+          </div>
+        </div>
+
+      <section className="webdav-section">
+        <h2 className="webdav-section-title">{t('webdav.autoCacheTitle', { defaultValue: '自动缓存' })}</h2>
+        <p className="webdav-section-desc">
+          {t('webdav.autoCacheDesc', { defaultValue: '按书型分开配置：每隔多少分钟，自动挑几本「还没缓存完」的书排队缓存。小说、漫画、有声三组互不影响；勾选后立即生效，间隔与每轮本数点该组的「保存」才提交。' })}
+        </p>
+        <div className="auto-cache-groups">
+          {([
+            { kind: 'novel' as const, title: t('webdav.autoCacheNovel', { defaultValue: '小说' }), quota: false },
+            { kind: 'comic' as const, title: t('webdav.autoCacheComic', { defaultValue: '漫画' }), quota: true },
+            { kind: 'audio' as const, title: t('webdav.autoCacheAudio', { defaultValue: '有声' }), quota: true },
+          ]).map(group => {
+            const settings = autoCacheSettings
+            // 三组的字段名与服务端的设置键名同源（`<kind>Enabled` / `<kind>IntervalMinutes` / ...），
+            // 这里仍然逐个写出来：动态拼字段名 TS 查不出错，写错了只会在运行时静默变成 undefined。
+            const enabled = settings === null ? false
+              : group.kind === 'novel' ? settings.novelEnabled
+                : group.kind === 'comic' ? settings.comicEnabled
+                  : settings.audioEnabled
+            const ignoreQuota = settings === null ? false
+              : group.kind === 'comic' ? settings.comicIgnoreQuota
+                : group.kind === 'audio' ? settings.audioIgnoreQuota
+                  : false
+            const draft = autoCacheInputs[group.kind]
+            const saving = autoCacheSaving === group.kind
+            const disabled = autoCacheBusy || settings === null
+            const updateDraft = (field: 'interval' | 'books', value: string) =>
+              setAutoCacheInputs(current => ({
+                ...current,
+                [group.kind]: { ...current[group.kind], [field]: value },
+              }))
+            return (
+              <div className="auto-cache-group" data-kind={group.kind} key={group.kind}>
+                <h3 className="auto-cache-group-title">{group.title}</h3>
+                <label className="export-auto-switch">
+                  <input
+                    type="checkbox"
+                    checked={enabled}
+                    onChange={e => handleToggleAutoCache(group.kind, e.target.checked)}
+                    disabled={disabled}
+                    aria-label={`${group.title} ${t('webdav.autoCacheEnable', { defaultValue: '启用' })}`}
+                  />
+                  <span>{t('webdav.autoCacheEnable', { defaultValue: '启用' })}</span>
+                </label>
+                <div className="auto-cache-row">
+                  <label className="auto-cache-field">
+                    <span>{t('webdav.autoCacheEvery', { defaultValue: '每隔' })}</span>
+                    <input
+                      type="number"
+                      min={AUTO_CACHE_INTERVAL_RANGE[0]}
+                      max={AUTO_CACHE_INTERVAL_RANGE[1]}
+                      value={draft.interval}
+                      onChange={e => updateDraft('interval', e.target.value)}
+                      disabled={saving || disabled}
+                      aria-label={t('webdav.autoCacheIntervalAria', { n: draft.interval, defaultValue: `每隔 ${draft.interval} 小时` })}
+                    />
+                    <span>{t('webdav.autoCacheHours', { defaultValue: '小时' })}</span>
+                  </label>
+                  <label className="auto-cache-field">
+                    <span>{t('webdav.autoCachePerRound', { defaultValue: '每轮' })}</span>
+                    <input
+                      type="number"
+                      min={AUTO_CACHE_BOOKS_RANGE[0]}
+                      max={AUTO_CACHE_BOOKS_RANGE[1]}
+                      value={draft.books}
+                      onChange={e => updateDraft('books', e.target.value)}
+                      disabled={saving || disabled}
+                      aria-label={t('webdav.autoCacheBooksAria', { n: draft.books, defaultValue: `每轮 ${draft.books} 本` })}
+                    />
+                    <span>{t('webdav.autoCacheBooks', { defaultValue: '本' })}</span>
+                  </label>
+                  <button
+                    type="button"
+                    className="primary-button"
+                    onClick={() => handleSaveAutoCacheGroup(group.kind)}
+                    disabled={saving || disabled}
+                  >
+                    {saving ? t('common.saving', { defaultValue: '保存中…' }) : t('common.save', { defaultValue: '保存' })}
+                  </button>
+                </div>
+                {group.quota && (
+                  // 「忽略内存大小限制」**各自放在自己那组下面**（用户明确要求），且只有漫画/有声有
+                  <label className="export-auto-switch auto-cache-quota">
+                    <input
+                      type="checkbox"
+                      checked={ignoreQuota}
+                      onChange={e => handleToggleIgnoreQuota(group.kind as 'comic' | 'audio', e.target.checked)}
+                      disabled={disabled}
+                    />
+                    <span>{t('webdav.autoCacheIgnoreQuota', { defaultValue: '忽略内存大小限制' })}</span>
+                  </label>
+                )}
+              </div>
+            )
+          })}
+        </div>
+        <small className="progress-sync-hint">
+          {t('webdav.autoCacheHint', { defaultValue: '「忽略内存大小限制」勾上后，这本自动缓存的书会被 pin 住、不会被缓存清理淘汰（漫画与有声各自的配额限制不再生效）。小说的正文缓存不占图/音配额，因此没有这一项。' })}
+        </small>
+      </section>
+
+      {onOpenOfflineCache && (
+        <div className="settings-card">
+          <div className="settings-card__head">
+            <h3 className="settings-card__title">
+              <Icon name="database" />
+              <span>{t('settings.browserOfflineCache', '浏览器本机离线缓存')}</span>
+            </h3>
+            <button type="button" className="subtle-button" onClick={onOpenOfflineCache}>
+              <Icon name="sliders" />
+              <span>{t('settings.openOfflineCache', '管理本机缓存')}</span>
+            </button>
+          </div>
+          <p className="settings-card__desc">
+            {t('settings.browserOfflineCacheDesc', '管理当前设备 IndexedDB 中已下载的正文、漫画与音频缓存。')}
+          </p>
+        </div>
+      )}
+
+      <details className="settings-details">
+        <summary className="settings-details__summary">
+          <span className="settings-details__summary-main">
+            <Icon name="activity" />
+            <span>{t('settings.debugAdvancedSummary', '高级调试与批量缓存诊断')}</span>
+          </span>
+          <Icon name="chevronDown" className="settings-details__chevron" />
+        </summary>
+        <div className="settings-details__body">
+        <h2 className="webdav-section-title">{t('webdav.debugCacheTitle', { defaultValue: '调试' })}</h2>
+        <p className="webdav-section-desc">
+          {t('webdav.debugCacheDesc', { defaultValue: '手动批量缓存书架内容（调试用）。缓存简介与目录在后台执行；小说、有声、漫画进入各自缓存队列。' })}
+        </p>
+        <div className="debug-cache-actions">
+          {([
+            { action: 'intros' as const, label: t('webdav.debugCacheIntros', { defaultValue: '缓存所有简介' }) },
+            { action: 'tocs' as const, label: t('webdav.debugCacheTocs', { defaultValue: '缓存所有目录' }) },
+            { action: 'novel' as const, label: t('webdav.debugCacheNovels', { defaultValue: '缓存所有小说' }) },
+            { action: 'comic' as const, label: t('webdav.debugCacheComics', { defaultValue: '缓存所有漫画' }) },
+            { action: 'audio' as const, label: t('webdav.debugCacheAudios', { defaultValue: '缓存所有有声' }) },
+          ]).map(item => {
+            const running = bulkCacheRunning[item.action]
+            const cacheBusy = bulkCacheBusy === item.action || Boolean(running)
+            return (
+              <div className="debug-cache-item" key={item.action}>
+                <button
+                  type="button"
+                  className="subtle-button"
+                  disabled={bulkCacheBusy !== null || Boolean(running)}
+                  onClick={() => void handleBulkCache(item.action)}
+                >
+                  {cacheBusy
+                    ? t('webdav.debugCacheRunning', { defaultValue: '处理中…' })
+                    : item.label}
+                </button>
+                <button
+                  type="button"
+                  className="subtle-button debug-cache-cancel"
+                  disabled={!running || bulkCacheCancelBusy !== null}
+                  title={running?.current ? `${running.processed}/${running.total} · ${running.current}` : undefined}
+                  onClick={() => void handleCancelBulkCache(item.action)}
+                >
+                  {bulkCacheCancelBusy === item.action
+                    ? t('webdav.debugCacheCancelling', { defaultValue: '取消中…' })
+                    : t('webdav.debugCacheCancel', { defaultValue: '取消' })}
+                </button>
+              </div>
+            )
+          })}
+        </div>
+        </div>
+      </details>
+      </section>
     </main>
   )
 }

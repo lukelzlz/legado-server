@@ -12,6 +12,8 @@ import {
   setLruEvictEnabled,
 } from './offlineStorage'
 import { toast } from './Toast'
+import { useConfirm } from './ui/ConfirmDialog'
+import { useEscapeKey } from './ui/useEscapeKey'
 
 interface OfflineCacheModalProps {
   onClose: () => void
@@ -27,6 +29,8 @@ function formatBytes(bytes: number): string {
 
 export function OfflineCacheModal({ onClose }: OfflineCacheModalProps) {
   const { t } = useTranslation()
+  useEscapeKey(true, onClose)
+  const confirm = useConfirm()
   const [stats, setStats] = useState<OfflineStorageStats | null>(null)
   const [loading, setLoading] = useState(true)
   const [lruEnabled, setLruEnabled] = useState(isLruEvictEnabled)
@@ -76,7 +80,11 @@ export function OfflineCacheModal({ onClose }: OfflineCacheModalProps) {
 
   const handleClearServerBook = async (book: MangaCacheBookStat) => {
     const name = book.name || book.bookUrl
-    if (!window.confirm(t('source.confirmClearServerBook', { name, defaultValue: `确定清理《${name}》的服务端图片缓存吗？清理后需重新联网抓取。` }))) return
+    const ok = await confirm({
+      message: t('source.confirmClearServerBook', { name, defaultValue: `确定清理《${name}》的服务端图片缓存吗？清理后需重新联网抓取。` }),
+      tone: 'danger',
+    })
+    if (!ok) return
     try {
       await api.clearImageCache(book.sourceId, book.bookUrl)
       toast.success(t('source.clearedServerBook', '已清理该书的服务端图片缓存'))
@@ -87,7 +95,11 @@ export function OfflineCacheModal({ onClose }: OfflineCacheModalProps) {
   }
 
   const handleClearAllServer = async () => {
-    if (!window.confirm(t('source.confirmClearAllServer', '确定清空服务端全部图片缓存吗？所有漫画都需要重新联网抓取。'))) return
+    const ok = await confirm({
+      message: t('source.confirmClearAllServer', '确定清空服务端全部图片缓存吗？所有漫画都需要重新联网抓取。'),
+      tone: 'danger',
+    })
+    if (!ok) return
     setServerBusy(true)
     try {
       await api.clearImageCache()
@@ -108,7 +120,11 @@ export function OfflineCacheModal({ onClose }: OfflineCacheModalProps) {
   }
 
   const handleClearBook = async (book: OfflineBookStat) => {
-    if (!window.confirm(t('source.confirmClearBookCache', { name: book.name || book.bookUrl, defaultValue: `确定要清理《${book.name || book.bookUrl}》的本地离线缓存吗？` }))) return
+    const ok = await confirm({
+      message: t('source.confirmClearBookCache', { name: book.name || book.bookUrl, defaultValue: `确定要清理《${book.name || book.bookUrl}》的本地离线缓存吗？` }),
+      tone: 'danger',
+    })
+    if (!ok) return
     try {
       const count = await clearOfflineBook(book.sourceId, book.bookUrl)
       toast.success(t('source.clearedChaptersSuccess', { count, defaultValue: `已清理 ${count} 个本地离线章节` }))
@@ -119,7 +135,11 @@ export function OfflineCacheModal({ onClose }: OfflineCacheModalProps) {
   }
 
   const handleClearAll = async () => {
-    if (!window.confirm(t('source.confirmClearAllOffline', '确定要清空本设备上的所有书籍离线缓存吗？清空后断网将无法脱机阅读。'))) return
+    const ok = await confirm({
+      message: t('source.confirmClearAllOffline', '确定要清空本设备上的所有书籍离线缓存吗？清空后断网将无法脱机阅读。'),
+      tone: 'danger',
+    })
+    if (!ok) return
     setClearing(true)
     try {
       await clearAllOffline()
@@ -141,15 +161,15 @@ export function OfflineCacheModal({ onClose }: OfflineCacheModalProps) {
         aria-modal="true"
         aria-label={t('source.offlineCacheModalAria', '离线缓存与存储管理')}
       >
-        <header className="source-login-header">
-          <div className="source-login-title">
-            <span className="source-login-icon"><Icon name="book" /></span>
-            <div className="source-login-heading">
+        <header className="source-login-header reader-flat-modal-header">
+          <div className="reader-flat-modal-title-wrap">
+            <span className="reader-flat-modal-icon"><Icon name="database" /></span>
+            <div className="reader-flat-modal-heading">
               <h2>{t('source.offlineCacheTitle', '本地离线缓存管理')}</h2>
               <small>{t('source.offlineCacheSubtitle', 'PWA 客户端本地存储 (IndexedDB)')}</small>
             </div>
           </div>
-          <button type="button" className="subtle-button close-btn" onClick={onClose} aria-label={t('common.close', '关闭')}>
+          <button type="button" className="subtle-button close-btn reader-modal-close-btn" onClick={onClose} aria-label={t('common.close', '关闭')}>
             <Icon name="close" />
           </button>
         </header>
@@ -180,16 +200,18 @@ export function OfflineCacheModal({ onClose }: OfflineCacheModalProps) {
               </div>
 
               <div className="offline-cache-setting-row">
-                <label className="lru-toggle-label">
-                  <input
-                    type="checkbox"
-                    checked={lruEnabled}
-                    onChange={handleToggleLru}
-                  />
+                <label className="reader-flat-switch-row lru-toggle-label">
                   <div>
                     <strong>{t('source.autoLruClean', '空间不足时自动 LRU 清理')}</strong>
                     <small>{t('source.autoLruCleanDesc', '当手机存储配额耗尽时，自动淘汰最早已读完书籍的本地缓存以腾出空间')}</small>
                   </div>
+                  <input
+                    type="checkbox"
+                    className="reader-flat-switch"
+                    role="switch"
+                    checked={lruEnabled}
+                    onChange={handleToggleLru}
+                  />
                 </label>
               </div>
 
@@ -287,16 +309,18 @@ export function OfflineCacheModal({ onClose }: OfflineCacheModalProps) {
                         ))}
                       </div>
                     )}
-                    <div className="server-cache-footer">
-                      <button
-                        type="button"
-                        className="danger-button"
-                        disabled={serverBusy || serverStats.books.length === 0}
-                        onClick={() => void handleClearAllServer()}
-                      >
-                        {serverBusy ? t('source.clearing', '清空中...') : t('source.clearAllServerImageCache', '清空服务端图片缓存')}
-                      </button>
-                    </div>
+                    {serverStats.books.length > 0 && (
+                      <div className="server-cache-footer">
+                        <button
+                          type="button"
+                          className="danger-button reader-outline-danger-btn"
+                          disabled={serverBusy}
+                          onClick={() => void handleClearAllServer()}
+                        >
+                          {serverBusy ? t('source.clearing', '清空中...') : t('source.clearAllServerImageCache', '清空服务端图片缓存')}
+                        </button>
+                      </div>
+                    )}
                   </>
                 )}
               </div>
@@ -304,10 +328,10 @@ export function OfflineCacheModal({ onClose }: OfflineCacheModalProps) {
           )}
         </div>
 
-        <footer className="source-login-footer">
+        <footer className="source-login-footer reader-flat-modal-footer">
           <button
             type="button"
-            className="danger-button"
+            className="danger-button reader-outline-danger-btn"
             disabled={clearing || !stats?.books.length}
             onClick={() => void handleClearAll()}
           >

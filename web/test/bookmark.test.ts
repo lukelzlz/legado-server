@@ -13,9 +13,15 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const src = (name: string) => fs.readFileSync(path.resolve(here, '../src', name), 'utf-8')
 
 const readerScreen = src('ReaderScreen.tsx')
+const readerFooterBar = src('features/reader/novel/components/ReaderFooterBar.tsx')
+const readerMoreDialog = src('features/reader/novel/components/ReaderMoreDialog.tsx')
+const readerModals = src('features/reader/novel/components/ReaderModals.tsx')
+const chapterContentHook = src('features/reader/novel/hooks/useChapterContent.ts')
+const scrollStreamHook = src('features/reader/novel/hooks/useScrollStream.ts')
 const bookmarkModal = src('BookmarkListModal.tsx')
 const apiTs = src('api.ts')
-const stylesCss = src('styles.css')
+import { readAllStyles } from './readAllStyles'
+const stylesCss = readAllStyles()
 const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'] as const
 
 // ---------------------------------------------------------------------------
@@ -64,66 +70,67 @@ test('bookmarkPos - snippet falls back to the previous window at chapter end', (
 //    跳转走 pending + 对齐 effect（不另写一套定位逻辑）。
 // ---------------------------------------------------------------------------
 test('ReaderScreen - 桌面顶栏在设置按钮前保留书签入口', () => {
-  const header = readerScreen.slice(
-    readerScreen.indexOf('<div className="reader-header-actions">'),
-    readerScreen.indexOf('</header>'),
-  )
+  const rightStart = readerScreen.indexOf('right={')
+  const rightEnd = readerScreen.indexOf('/>', rightStart + 80)
+  const header = readerScreen.slice(rightStart, rightEnd > rightStart ? readerScreen.indexOf('<ReaderTocDrawer', rightStart) : readerScreen.length)
   assert.ok(header.length > 0, '必须能切出顶栏操作区')
   const bookmarkIndex = header.indexOf(`t('reader.bookmarks'`)
   const settingsIndex = header.indexOf(`t('reader.settings'`)
   assert.ok(bookmarkIndex >= 0, '顶栏必须有书签按钮')
   assert.ok(settingsIndex >= 0, '顶栏必须仍有设置按钮')
   assert.ok(bookmarkIndex < settingsIndex, '书签按钮必须在设置按钮之前')
-  assert.match(header, /<IconButton className="reader-desktop-action" label=\{t\('reader\.bookmarks'[^}]*\} icon="bookmark" onClick=\{\(\) => setShowBookmarks\(true\)\} \/>/)
+  assert.match(header, /<ReaderIconButton className="reader-desktop-action" label=\{t\('reader\.bookmarks'[^}]*\} icon="bookmark" onClick=\{\(\) => setShowBookmarks\(true\)\} \/>/)
 })
 
 test('ReaderScreen - 底部导航四格均分，书签操作由更多菜单提供', () => {
-  const navStart = readerScreen.indexOf('<nav className="mobile-reader-nav"')
+  const navStart = readerFooterBar.indexOf('<nav className="mobile-reader-nav"')
   assert.ok(navStart > 0, '必须有底部导航')
-  const nav = readerScreen.slice(navStart, readerScreen.indexOf('</nav>', navStart))
+  const nav = readerFooterBar.slice(navStart, readerFooterBar.indexOf('</nav>', navStart))
   assert.equal((nav.match(/mobile-nav-btn/g) ?? []).length, 4)
-  assert.match(nav, /moreDialogRef\.current\?\.showModal\(\)/)
+  assert.match(readerScreen, /onOpenMore=\{\(\) => moreDialogRef\.current\?\.showModal\(\)\}/)
   assert.match(stylesCss, /\.mobile-reader-nav\s*\{[^}]*grid-template-columns:\s*repeat\(4,\s*(?:1fr|minmax\(0,\s*1fr\))\)/)
-  const menuStart = readerScreen.indexOf('className="reader-more-actions"')
-  assert.ok(menuStart > 0, '必须有更多菜单操作区')
-  const menu = readerScreen.slice(menuStart, readerScreen.indexOf('</dialog>', menuStart))
-  assert.match(menu, /t\('reader\.addBookmark'[^\n]*addBookmarkHere\(\)/)
-  assert.match(menu, /t\('reader\.bookmarks'[^\n]*setShowBookmarks\(true\)/)
+  assert.match(readerMoreDialog, /className="reader-more-actions"/)
+  assert.match(readerMoreDialog, /t\('reader\.addBookmark'[^\n]*onAddBookmark/)
+  assert.match(readerMoreDialog, /t\('reader\.bookmarks'[^\n]*onOpenBookmarks/)
+  assert.match(readerScreen, /onAddBookmark=\{\(\) => void chapterState\.addBookmarkHere\(\)\}/)
+  assert.match(readerScreen, /onOpenBookmarks=\{\(\) => setShowBookmarks\(true\)\}/)
 })
 
 test('ReaderScreen - 跳转书签：章名优先匹配 + 偏移在正文到手时换算成比例', () => {
-  assert.match(readerScreen, /const jumpToBookmark = useCallback\(/)
+  assert.match(chapterContentHook, /const jumpToBookmark = useCallback\(/)
   assert.match(
-    readerScreen,
+    chapterContentHook,
     /matchBestChapter\(currentBook\.chapters, bookmark\.chapterName \?\? undefined, bookmark\.chapterIndex\)/,
     '书签的章必须按「章名优先、下标兜底」重新对齐（换源/目录重排后序号会漂）',
   )
   // 跨章跳转：偏移挂到 pending，等这一章正文到手才算得出版本比例
-  assert.match(readerScreen, /pendingBookmarkJumpRef\.current = \{ chapterIndex: target, chapterPos: bookmark\.chapterPos \}/)
+  assert.match(chapterContentHook, /pendingBookmarkJumpRef\.current = \{ chapterIndex: target, chapterPos: bookmark\.chapterPos \}/)
   assert.match(
-    readerScreen,
+    chapterContentHook,
     /position = bookmarkPositionFraction\(pendingJump\.chapterPos, nextContent\.length\)/,
   )
   // 同一章跳转：内容没变，靠 tick 让对齐 effect 重跑
-  assert.match(readerScreen, /initialPagePositionRef\.current = fraction\s*\n\s*setBookmarkJumpTick\(tick => tick \+ 1\)/)
-  assert.match(readerScreen, /\[bookmarkJumpTick, chapterIndex, content, loading, scrollStream, settings\.pageMode\]/)
+  assert.match(chapterContentHook, /initialPagePositionRef\.current = fraction\s*\n\s*onTriggerBookmarkJumpTick\(\)/)
+  assert.match(scrollStreamHook, /\[bookmarkJumpTick, chapterIndex, content,/)
 })
 
 test('ReaderScreen - 添加书签用当前比例 × 正文长度换算成章内偏移并带原文摘要', () => {
-  assert.match(readerScreen, /const addBookmarkHere = useCallback\(/)
-  assert.match(readerScreen, /const offset = bookmarkOffsetFromPosition\(position, content\.length\)/)
-  assert.match(readerScreen, /chapterPos: offset/)
-  assert.match(readerScreen, /bookText: bookmarkSnippet\(content, offset\)/)
-  assert.match(readerScreen, /toast\.success\(t\('reader\.bookmarkAdded', '已添加书签'\)\)/)
+  assert.match(chapterContentHook, /const addBookmarkHere = useCallback\(/)
+  assert.match(chapterContentHook, /const offset = bookmarkOffsetFromPosition\(position, content\.length\)/)
+  assert.match(chapterContentHook, /chapterPos: offset/)
+  assert.match(chapterContentHook, /bookText: bookmarkSnippet\(content, offset\)/)
+  assert.match(chapterContentHook, /toast\.success\(t\('reader\.bookmarkAdded', '已添加书签'\)\)/)
   // 正文还没到手时不能写出一条位置错乱的书签
-  assert.match(readerScreen, /if \(!chapter \|\| loading \|\| !content\)/)
+  assert.match(chapterContentHook, /if \(!chapter \|\| loading \|\| !content\)/)
 })
 
 test('ReaderScreen - 书签弹窗挂载在阅读器内，跳转后按 Close 收起', () => {
-  assert.match(readerScreen, /import \{ BookmarkListModal \} from '\.\/BookmarkListModal'/)
-  assert.match(readerScreen, /\{showBookmarks && \(\s*<BookmarkListModal/)
-  assert.match(readerScreen, /onJump=\{jumpToBookmark\}/)
-  assert.match(readerScreen, /onAddHere=\{addBookmarkHere\}/)
+  assert.match(readerModals, /import \{ BookmarkListModal \} from '\.\.\/\.\.\/\.\.\/\.\.\/BookmarkListModal'/)
+  assert.match(readerModals, /\{props\.showBookmarks && \(\s*<BookmarkListModal/)
+  assert.match(readerModals, /onJump=\{props\.onJumpToBookmark\}/)
+  assert.match(readerModals, /onAddHere=\{props\.onAddBookmarkHere\}/)
+  assert.match(readerScreen, /onJumpToBookmark=\{chapterState\.jumpToBookmark\}/)
+  assert.match(readerScreen, /onAddBookmarkHere=\{chapterState\.addBookmarkHere\}/)
 })
 
 // ---------------------------------------------------------------------------

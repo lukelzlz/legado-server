@@ -118,53 +118,33 @@ test('漫画目录底栏 - 恰好一个 drawer-footer，位于章节列表之后
 
 test('漫画目录底栏 - 五个按钮逐一接线，自定义范围按范围发起缓存', () => {
   const source = read('../src/MangaReaderScreen.tsx')
-  const footer = footerSegment(asideSegment(source, 'reader-drawer-left'))
+  const tocFooter = read('../src/features/reader/shared/TocCacheFooter.tsx')
+  const tocBlock = source.slice(source.indexOf('<TocCacheFooter'), source.indexOf('/>', source.indexOf('<TocCacheFooter')) + 2)
 
-  const buttons = footer.match(/<button[\s\S]*?<\/button>/g) ?? []
-  // 顺序与有声书/小说那套一致：本章 → 后 50 章 → 后 100 章 → 全本 → 自定义
-  const wiring = [
-    { label: "t('manga.offlineCurrent'", title: "t('manga.offlineCurrentTitle'", call: 'requestOffline(0)' },
-    { label: "t('reader.cacheNext50'", title: "t('reader.cacheNext50Title'", call: 'requestOffline(50)' },
-    { label: "t('reader.cacheNext100'", title: "t('reader.cacheNext100Title'", call: 'requestOffline(100)' },
-    { label: "t('reader.cacheAll'", title: "t('manga.offlineAllTitle'", call: 'requestOffline(chapters.length)' },
-    { label: "t('reader.cacheCustom'", title: "t('reader.cacheCustomTitle'", call: 'setCustomRangeOpen' },
-  ]
-  wiring.forEach((item, index) => {
-    const button = buttons[index]
-    assert.ok(button, `第 ${index + 1} 个缓存按钮必须存在`)
-    assert.ok(button.includes(item.call), `第 ${index + 1} 个按钮必须调用 ${item.call}`)
-    assert.ok(button.includes(item.label), `第 ${index + 1} 个按钮的文案必须用 ${item.label}`)
-    assert.ok(button.includes(item.title), `第 ${index + 1} 个按钮的 title 必须用 ${item.title}`)
-    assert.ok(button.includes('type="button"'), `第 ${index + 1} 个按钮必须显式 type="button"`)
-  })
+  // 共享 TocCacheFooter 负责 5 个范围按钮 + 自定义范围，并全部显式 type="button"
+  assert.ok(tocBlock.includes('includeCurrentButton'), '漫画必须开启第 1 个「本章」按钮')
+  assert.ok(tocBlock.includes("currentButtonLabel={t('manga.offlineCurrent'"), '本章按钮文案必须用 manga.offlineCurrent')
+  assert.ok(tocBlock.includes("currentButtonTitle={t('manga.offlineCurrentTitle'"), '本章按钮 title 必须用 manga.offlineCurrentTitle')
+  assert.ok(tocBlock.includes('onCacheCurrent={() => requestOffline(0)}'), '本章按钮必须调用 requestOffline(0)')
+  assert.ok(tocBlock.includes('onCacheNext50={() => requestOffline(50)}'), '后 50 章按钮必须调用 requestOffline(50)')
+  assert.ok(tocBlock.includes('onCacheNext100={() => requestOffline(100)}'), '后 100 章按钮必须调用 requestOffline(100)')
+  assert.ok(tocBlock.includes("allButtonTitle={t('manga.offlineAllTitle'"), '全本 title 必须用 manga.offlineAllTitle')
+  assert.ok(tocBlock.includes('onCacheAll={() => requestOffline(chapters.length)}'), '全本缓存必须传 chapters.length')
+  assert.ok(tocBlock.includes('onCacheCustomRange={(from, to) => requestOfflineRange(from, to)}'), '自定义范围必须传给 requestOfflineRange')
+  assert.ok(tocBlock.includes('rangeDisabled={offlineRunning}'), '缓存进行中必须让范围按钮置灰（沿用 offlineRunning）')
 
-  // 自定义范围：复用小说的 class 与文案键，确认范围后按「第 X 至 Y 章」发起既有缓存调用
-  assert.ok(footer.includes('cache-custom-range-box'), '自定义范围必须复用 .cache-custom-range-box')
-  assert.ok(footer.includes('range-inputs'), '自定义范围必须复用 .range-inputs')
-  assert.ok(footer.includes('primary-button range-start-btn'), '「开始缓存」必须复用 .primary-button.range-start-btn')
-  for (const key of ['cacheCustomFrom', 'cacheCustomTo', 'cacheCustomUnit', 'startCache']) {
-    assert.ok(footer.includes(`t('reader.${key}'`), `自定义范围必须复用 reader.${key}`)
+  // TocCacheFooter 内部复用小说的 class、文案键与显式 type="button"，且绝不关闭抽屉
+  assert.ok(tocFooter.includes('cache-custom-range-box'), '自定义范围必须复用 .cache-custom-range-box')
+  assert.ok(tocFooter.includes('range-inputs'), '自定义范围必须复用 .range-inputs')
+  assert.ok(tocFooter.includes('primary-button range-start-btn'), '「开始缓存」必须复用 .primary-button.range-start-btn')
+  for (const key of ['cacheNext50', 'cacheNext50Title', 'cacheNext100', 'cacheNext100Title', 'cacheAll', 'cacheCustom', 'cacheCustomTitle', 'cacheCustomFrom', 'cacheCustomTo', 'cacheCustomUnit', 'startCache']) {
+    assert.ok(tocFooter.includes(`t('reader.${key}'`), `TocCacheFooter 必须复用 reader.${key}`)
   }
   assert.ok(
-    footer.includes('requestOfflineRange(customRangeStart, customRangeEnd)'),
-    '「开始缓存」必须把「第 X 至 Y 章」交给 requestOfflineRange（→ 既有 api.mangaPrefetch）',
-  )
-  assert.ok(
-    /const requestOfflineRange[\s\S]*?requestOffline\(to - from, from - 1\)/.test(read('../src/MangaReaderScreen.tsx')),
+    /const requestOfflineRange[\s\S]*?requestOffline\(to - from, from - 1\)/.test(source),
     '自定义范围必须落回既有的 requestOffline（不新造请求路径）',
   )
-
-  // 「整本」必须是 chapters.length（= 覆盖到书末 ⇒ requestOffline 里判定为 whole ⇒ pin 免死金牌）
-  assert.ok(footer.includes('requestOffline(chapters.length)'), '全本缓存必须传 chapters.length')
-
-  // 进行中反馈：沿用既有的 offlineRunning，不新造状态机；禁用而不是把抽屉关掉
-  assert.equal(
-    footer.split('disabled={offlineRunning}').length - 1,
-    5,
-    '缓存进行中必须让五个缓存按钮都置灰（沿用 offlineRunning 这一个既有状态）',
-  )
-  // 点击**不关**抽屉：否则绿点当场看不见，等于把缓存做成了盲盒
-  assert.ok(!footer.includes('setActiveDrawer'), '底栏按钮不得关闭抽屉（要保持目录可见，让绿点当场亮）')
+  assert.ok(!tocFooter.includes('setActiveDrawer'), '底栏缓存按钮不得关闭抽屉（要保持目录可见，让绿点当场亮）')
 })
 
 test('漫画目录底栏 - 进行中渲染出进度条与「取消缓存」，且取消只停任务不删缓存', () => {
@@ -244,66 +224,52 @@ test('漫画目录底栏 - 进行中渲染出进度条与「取消缓存」，�
   assert.ok(!blockCode.includes('deleteMangaChapters'), '取消路由绝不能删清单（否则下次打开是空清单）')
 })
 
-test('漫画目录底栏 - 下载到本设备 / 管理本设备离线缓存 / 加书架 三处都接上了既有能力', () => {
+test('漫画目录底栏 - 服务端全本预取 / 管理本设备离线缓存 / 加书架 三处都接上了既有能力', () => {
   const source = read('../src/MangaReaderScreen.tsx')
+  const tocFooter = read('../src/features/reader/shared/TocCacheFooter.tsx')
   const html = render()
-  const leftDrawerSource = asideSegment(source, 'reader-drawer-left')
+  const tocBlock = source.slice(source.indexOf('<TocCacheFooter'), source.indexOf('/>', source.indexOf('<TocCacheFooter')) + 2)
 
-  // ① 「下载到本设备」：复用 reader.downloadToDevice(+Title) 与 .cache-sync-btn
-  const footer = footerSegment(leftDrawerSource)
-  assert.ok(footer.includes('cache-sync-btn'), '必须复用 .cache-sync-btn')
-  assert.ok(footer.includes("t('reader.downloadToDevice'"), '必须复用 reader.downloadToDevice')
-  assert.ok(footer.includes("t('reader.downloadToDeviceTitle'"), '必须复用 reader.downloadToDeviceTitle')
-  assert.ok(footer.includes('onClick={downloadToDevice}'), '「下载到本设备」必须接线到 downloadToDevice')
-  // 语义如实落地：漫画的字节落在服务端缓存里 ⇒ 触发的是本书的既有缓存动作（覆盖到书末）
+  // ① 主缓存按钮：漫画明确使用 cacheTarget="server"（如实标注为服务端预取，不再误用“下载到本设备”）
+  assert.ok(tocBlock.includes('cacheTarget="server"'), '漫画必须向 TocCacheFooter 传 cacheTarget="server"')
+  assert.ok(tocBlock.includes('onPrimaryCacheAction={downloadToDevice}'), '主缓存按钮必须接线到 downloadToDevice')
+  assert.ok(tocFooter.includes('cache-sync-btn'), '必须复用 .cache-sync-btn')
+  assert.ok(tocFooter.includes("t('reader.prefetchAllToServer'"), 'server 模式必须使用准确的服务端预取文案')
   assert.ok(
     /const downloadToDevice[\s\S]{0,700}requestOffline\(chapters\.length, 0\)/.test(source),
-    '「下载到本设备」必须落到既有的 requestOffline（漫画没有"只预热本机"的既有路径）',
+    '主缓存按钮必须落到既有的 requestOffline',
   )
 
-  // ② 「管理本设备离线缓存」：接同一个 OfflineCacheModal（小说用 setOfflineStatsModal(true) 打开）
-  assert.ok(footer.includes('cache-manage-btn'), '必须复用 .cache-manage-btn')
-  assert.ok(footer.includes("t('reader.manageOfflineCache'"), '必须复用 reader.manageOfflineCache')
-  assert.ok(footer.includes('setOfflineStatsModal(true)'), '「管理」按钮必须打开离线缓存弹窗')
+  // ② 「管理本设备离线缓存」：接同一个 OfflineCacheModal
+  assert.ok(tocFooter.includes('cache-manage-btn'), '必须复用 .cache-manage-btn')
+  assert.ok(tocFooter.includes("t('reader.manageOfflineCache'"), '必须复用 reader.manageOfflineCache')
+  assert.ok(tocBlock.includes('onOpenManageCache={() => setOfflineStatsModal(true)}'), '「管理」按钮必须打开离线缓存弹窗')
   assert.ok(source.includes("import { OfflineCacheModal } from './OfflineCacheModal'"), '必须复用小说同一个 OfflineCacheModal')
   assert.ok(source.includes('<OfflineCacheModal'), '必须真的挂载 OfflineCacheModal')
   assert.ok(/offlineStatsModal[\s\S]{0,400}<OfflineCacheModal/.test(source), 'OfflineCacheModal 必须由 offlineStatsModal 控制显隐')
 
   // ③ 「加书架 / 已在书架」：与小说**同一套** API（bookshelf 查在架 + add/remove 改）
-  //   ⚠️ 动作区在 `</footer>` **之后**，所以这里必须从整个目录抽屉里取按钮，不能只取底栏片段
-  const shelfButton = leftDrawerSource.match(/<button[^>]*shelf-button[\s\S]*?<\/button>/)?.[0] ?? ''
-  assert.ok(shelfButton.includes('shelf-button'), '必须复用 .shelf-button')
-  assert.ok(shelfButton.includes('type="button"'), '「加书架」必须显式 type="button"')
-  assert.ok(leftDrawerSource.includes("t('reader.inShelf'"), '在架文案必须复用 reader.inShelf')
-  assert.ok(leftDrawerSource.includes("t('reader.addToShelf'"), '加书架文案必须复用 reader.addToShelf')
+  assert.ok(tocFooter.includes("t('reader.inShelf'"), '在架文案必须复用 reader.inShelf')
+  assert.ok(tocFooter.includes("t('reader.addToShelf'"), '加书架文案必须复用 reader.addToShelf')
   assert.ok(source.includes('api.addToBookshelf('), '加书架必须复用 api.addToBookshelf')
   assert.ok(source.includes('api.removeFromBookshelf('), '已在书架时再点必须复用 api.removeFromBookshelf')
   assert.ok(source.includes('api.bookshelf()'), '在架状态必须用 api.bookshelf() 查询（与小说同一套封装）')
   assert.ok(source.includes("t('shelf.removeFromShelfConfirm'"), '移出书架必须复用小说的确认文案')
 
-  // 与小说阅读器用的是同一套 API / 同一批文案键（避免两边漂移）
-  const novel = read('../src/ReaderScreen.tsx')
+  // 与小说阅读器用的是同一套 API（避免两边漂移）
+  const novelCacheSync = read('../src/features/reader/novel/hooks/useBookCacheSync.ts')
   for (const call of ['api.addToBookshelf(', 'api.removeFromBookshelf(', 'api.bookshelf()']) {
-    assert.ok(novel.includes(call), `小说阅读器也必须用 ${call}（两端必须同源）`)
+    assert.ok(novelCacheSync.includes(call), `小说阅读器也必须用 ${call}（两端必须同源）`)
   }
 
-  // ④ 换源存在时（集成分支）：换源与加书架必须在**同一个** drawer-footer-actions，顺序照小说（换源在前）
+  // ④ 换源与加书架合并在同一个 drawer-footer-actions，顺序照小说（换源在前）
   const actionsStart = html.indexOf('drawer-footer-actions')
   assert.ok(actionsStart >= 0, '目录抽屉必须有 drawer-footer-actions')
-  if (source.includes(SOURCE_SWITCH_KEY)) {
-    const actions = source.slice(source.indexOf(ACTIONS_OPEN))
-    assert.equal(
-      source.split(ACTIONS_OPEN).length - 1,
-      1,
-      '换源与「加书架」必须合并进同一个 drawer-footer-actions（两个 div 会渲染成两行、各占左半格）',
-    )
-    assert.ok(actions.includes(SOURCE_SWITCH_KEY), '换源必须与加书架同处一个 drawer-footer-actions')
-    assert.ok(actions.includes(ADD_TO_SHELF_KEY), '加书架必须与换源同处一个 drawer-footer-actions')
-    assert.ok(
-      actions.indexOf(SOURCE_SWITCH_KEY) < actions.indexOf(ADD_TO_SHELF_KEY),
-      '顺序必须照小说：换源在前、加书架在后',
-    )
-  }
+  assert.equal(tocFooter.split(ACTIONS_OPEN).length - 1, 1, '换源与「加书架」必须合并进同一个 drawer-footer-actions')
+  const actions = tocFooter.slice(tocFooter.indexOf(ACTIONS_OPEN))
+  assert.ok(actions.includes(SOURCE_SWITCH_KEY), '换源必须与加书架同处一个 drawer-footer-actions')
+  assert.ok(actions.includes(ADD_TO_SHELF_KEY), '加书架必须与换源同处一个 drawer-footer-actions')
+  assert.ok(actions.indexOf(SOURCE_SWITCH_KEY) < actions.indexOf(ADD_TO_SHELF_KEY), '顺序必须照小说：换源在前、加书架在后')
 })
 
 test('漫画目录底栏 - 离线缓存那一节已从设置抽屉**搬走**（不是复制）', () => {
@@ -315,10 +281,11 @@ test('漫画目录底栏 - 离线缓存那一节已从设置抽屉**搬走**（�
   }
   assert.ok(!settingsDrawer.includes(FOOTER_CLASS), '设置抽屉里不该有底栏')
 
-  // 源码级同样断言：避免只是 defaultProps 之类把文案藏起来
-  const source = asideSegment(read('../src/MangaReaderScreen.tsx'), 'reader-drawer-right')
+  const srcText = read('../src/MangaReaderScreen.tsx')
+  const rightStart = srcText.indexOf('side="right"')
+  const rightBlock = srcText.slice(rightStart, srcText.indexOf('</ReaderDrawer>', rightStart))
   for (const gone of ['cache-range-btn', 'requestOffline', 'manga.offlineCache', 'manga.offlineHint']) {
-    assert.ok(!source.includes(gone), `设置抽屉源码里不该再有 "${gone}"`)
+    assert.ok(!rightBlock.includes(gone), `设置抽屉源码里不该再有 "${gone}"`)
   }
 })
 
@@ -327,14 +294,13 @@ test('漫画目录底栏 - 绿点图例（已离线 N 章 · 绿点）仍在页�
   const leftDrawer = asideSegment(html, 'reader-drawer-left')
   const footer = leftDrawer.slice(leftDrawer.indexOf(FOOTER_CLASS))
 
-  // 绿点图例是"整章可离线阅读"的唯一解释：补齐按钮的过程中绝不能弄丢
   assert.ok(footer.includes('绿点'), '底栏必须保留绿点图例（已离线 N 章 · 绿点表示整章可离线阅读）')
   assert.ok(footer.includes('已离线 0 章'), '空闲态必须显示已离线章数（初始 0 章）')
 
-  // 运行态与空闲态两种文案都还在（沿用既有键，不新造）
-  const source = footerSegment(asideSegment(read('../src/MangaReaderScreen.tsx'), 'reader-drawer-left'))
-  assert.ok(source.includes("t('manga.offlineHint'"), '必须保留 offlineHint（空闲态图例）')
-  assert.ok(source.includes("t('manga.offlineRunning'"), '必须保留 offlineRunning（运行态提示）')
+  const srcText = read('../src/MangaReaderScreen.tsx')
+  const tocBlock = srcText.slice(srcText.indexOf('<TocCacheFooter'), srcText.indexOf('/>', srcText.indexOf('<TocCacheFooter')) + 2)
+  assert.ok(tocBlock.includes("t('manga.offlineHint'"), '必须保留 offlineHint（空闲态图例）')
+  assert.ok(tocBlock.includes("t('manga.offlineRunning'"), '必须保留 offlineRunning（运行态提示）')
 })
 
 test('漫画目录底栏 - 新增按钮复用的文案键在四种语言里齐全、非空', () => {

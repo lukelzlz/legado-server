@@ -4,12 +4,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { readAllStyles } from './readAllStyles'
+
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 
 test('CSS button audit - all common button classes are declared with visual rules in styles.css', () => {
-  const cssPath = path.resolve(__dirname, '../src/styles.css')
-  const css = fs.readFileSync(cssPath, 'utf8')
+  const css = readAllStyles()
 
   const expectedButtonClasses = [
     'primary-button',

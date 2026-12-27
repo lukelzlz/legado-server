@@ -1,6 +1,7 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { SourceGroupSummary, SourceSummary, UNGROUPED_SOURCE_GROUP } from './api'
+import { Icon } from './icons'
 
 /**
  * 书库页搜索栏下方的搜索范围入口。
@@ -73,7 +74,9 @@ export function SearchScopeBar({
           aria-label={t('search.scopePickerAria', '打开搜索范围选择器')}
           title={pickerLabel}
         >
-          {pickerLabel}
+          <Icon name="sliders" width={13} height={13} />
+          <span>{pickerLabel}</span>
+          <Icon name="chevronDown" width={13} height={13} />
         </button>
       )}
       <button

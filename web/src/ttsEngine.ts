@@ -162,6 +162,7 @@ export function isPlayInterruptedError(err: unknown): boolean {
 export class HttpAudioTtsEngine implements ITtsEngine {
   private audio: HTMLAudioElement | null = null
   private sessionId: string | null = null
+  private sessionAlive = false
   private sessionSettingsKey: string | null = null
   private sessionPromise: Promise<void> | null = null
   private sessionAbortController: AbortController | null = null
@@ -332,7 +333,7 @@ export class HttpAudioTtsEngine implements ITtsEngine {
   pause(): void {
     this.isPaused = true
     this.audio?.pause()
-    if (this.sessionId) void api.controlTtsSession(this.sessionId, 'pause').catch(() => undefined)
+    this.sendControl('pause')
   }
 
   resume(): void {
@@ -341,7 +342,7 @@ export class HttpAudioTtsEngine implements ITtsEngine {
       this.restartCurrentItem()
       return
     }
-    if (this.sessionId) void api.controlTtsSession(this.sessionId, 'resume').catch(() => undefined)
+    this.sendControl('resume')
     this.audio?.play().catch(err => {
       if (isPlayInterruptedError(err)) return
       this.reportError(err instanceof Error ? err : new Error(i18n.t('tts.cannotContinuePlayback', '无法继续播放音频')))
@@ -412,6 +413,7 @@ export class HttpAudioTtsEngine implements ITtsEngine {
           return
         }
         this.sessionId = session.sessionId
+        this.sessionAlive = true
         this.eventSource = this.openEvents(session.eventsUrl, generation)
         const audio = this.getAudio()
         audio.src = session.audioUrl
@@ -444,6 +446,10 @@ export class HttpAudioTtsEngine implements ITtsEngine {
       await api.appendTtsSessionChunk(this.sessionId, item.request)
     } catch (error) {
       this.submittedItems.delete(item.id)
+      if (isSessionGoneError(error)) {
+        this.sessionAlive = false
+        this.sessionId = null
+      }
       if (generation === this.generation) this.reportError(error instanceof Error ? error : new Error(i18n.t('tts.appendChunkFailed', '提交 TTS 朗读分片失败')))
     }
   }
@@ -468,8 +474,11 @@ export class HttpAudioTtsEngine implements ITtsEngine {
           this.drainPlayback()
         } else if (type === 'tts_error') {
           this.recoverOrReport(new Error(data.message || i18n.t('tts.synthFailed', 'TTS 音频流合成失败')))
-        } else if (type === 'stopped' && data.message !== 'stopped' && data.message !== 'removed') {
-          this.recoverOrReport(new Error(i18n.t('tts.streamStopped', 'TTS 音频流已停止')))
+        } else if (type === 'stopped') {
+          this.sessionAlive = false
+          if (data.message !== 'stopped' && data.message !== 'removed') {
+            this.recoverOrReport(new Error(i18n.t('tts.streamStopped', 'TTS 音频流已停止')))
+          }
         }
       })
     }
@@ -584,9 +593,22 @@ export class HttpAudioTtsEngine implements ITtsEngine {
     }
   }
 
+  private sendControl(action: 'pause' | 'resume' | 'stop') {
+    const sessionId = this.sessionId
+    if (!sessionId || !this.sessionAlive) return
+    void api.controlTtsSession(sessionId, action).catch(error => {
+      if (isSessionGoneError(error) && this.sessionId === sessionId) {
+        this.sessionAlive = false
+        this.sessionId = null
+      }
+    })
+  }
+
   private resetSession() {
     const sessionId = this.sessionId
+    const wasAlive = this.sessionAlive
     this.isPaused = false
+    this.sessionAlive = false
     this.stopPlaybackMonitor()
     this.generation++
     this.sessionAbortController?.abort()
@@ -613,10 +635,15 @@ export class HttpAudioTtsEngine implements ITtsEngine {
       this.audio.removeAttribute('src')
       this.audio.load()
     }
-    if (sessionId) {
+    if (sessionId && wasAlive) {
       void api.controlTtsSession(sessionId, 'stop').catch(() => undefined)
     }
   }
+}
+
+function isSessionGoneError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error ?? '')
+  return /\b(404|410)\b|tts_session_not_found|会话不存在/i.test(msg)
 }
 
 type StreamItem = {

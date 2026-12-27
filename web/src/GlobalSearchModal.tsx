@@ -137,27 +137,7 @@ export function GlobalSearchModal({
     if (list) list.scrollTop = 0
   }, [mode, query, items])
 
-  /**
-   * 打开时锁住背景滚动。
-   *
-   * 不锁的话，滚轮放在弹窗上（尤其是头部/输入框这种「没得滚」的区域）时，
-   * 滚动会落到书架页 body 上 —— 用户看到的是「弹窗没动、下面那层在动」。
-   * 关窗时恢复原值，避免影响其它页面。
-   */
-  useEffect(() => {
-    const body = document.body
-    const previousOverflow = body.style.overflow
-    const previousPadding = body.style.paddingRight
-    // 锁滚动会让滚动条消失、内容宽度突然变大 ⇒ 视觉上「跳一下」。
-    // 用 padding-right 补掉滚动条宽度，页面内容就不会横向位移。
-    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth
-    if (scrollbarWidth > 0) body.style.paddingRight = `${scrollbarWidth}px`
-    body.style.overflow = 'hidden'
-    return () => {
-      body.style.overflow = previousOverflow
-      body.style.paddingRight = previousPadding
-    }
-  }, [])
+  // Rely on CSS overscroll-behavior: contain to block background scroll bleed.
 
   // 打开即聚焦输入框（书架页点「搜索」后用户下一步一定是输入）
   useEffect(() => {

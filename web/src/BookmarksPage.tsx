@@ -6,6 +6,9 @@ import { Icon } from './icons'
 import { toast } from './Toast'
 import { ButtonSpinner } from './ButtonSpinner'
 import { bookKeyOf, filterBookmarkBooks, filterBookmarkRecords, sortBookmarks } from './bookmarkGroups'
+import { useConfirm } from './ui/ConfirmDialog'
+import { Dialog } from './ui/Dialog'
+import { EmptyState } from './ui/EmptyState'
 
 /**
  * 「书签」一级页面：左栏 = 有书签的书（书名 / 作者 / 封面），右栏 = 选中那本书的书签。
@@ -45,6 +48,7 @@ export type BookmarksPageProps = {
 
 export function BookmarksPage({ onOpenBookmark }: BookmarksPageProps = {}) {
   const { t } = useTranslation()
+  const confirm = useConfirm()
   const [books, setBooks] = useState<BookmarkBook[]>([])
   const [loadingBooks, setLoadingBooks] = useState(true)
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
@@ -156,7 +160,8 @@ export function BookmarksPage({ onOpenBookmark }: BookmarksPageProps = {}) {
   }
 
   const removeMark = async (item: BookmarkRecord) => {
-    if (!window.confirm(t('bookmarks.deleteMarkConfirm', '删除这条书签？\n删除后不可恢复！'))) return
+    const ok = await confirm({ message: t('bookmarks.deleteMarkConfirm', '删除这条书签？\n删除后不可恢复！'), tone: 'danger' })
+    if (!ok) return
     setBusy(true)
     try {
       await api.deleteBookmark(item.id)
@@ -187,10 +192,14 @@ export function BookmarksPage({ onOpenBookmark }: BookmarksPageProps = {}) {
   const deleteSelectedMarks = async () => {
     if (rightSelected.size === 0) return
     const count = rightSelected.size
-    if (!window.confirm(t('bookmarks.batchDeleteMarkConfirm', {
-      count,
-      defaultValue: `删除选中的 ${count} 条书签？\n删除后不可恢复！`,
-    }))) return
+    const ok = await confirm({
+      message: t('bookmarks.batchDeleteMarkConfirm', {
+        count,
+        defaultValue: `删除选中的 ${count} 条书签？\n删除后不可恢复！`,
+      }),
+      tone: 'danger',
+    })
+    if (!ok) return
     setBusy(true)
     try {
       const result = await api.deleteBookmarksBatch({ ids: Array.from(rightSelected) })
@@ -208,10 +217,14 @@ export function BookmarksPage({ onOpenBookmark }: BookmarksPageProps = {}) {
   /** 右栏「删本书全部」：按书删（与左栏批量等价，只是作用域限定在当前书）。 */
   const deleteAllMarksOfBook = async () => {
     if (!selectedBook) return
-    if (!window.confirm(t('bookmarks.deleteBookConfirm', {
-      name: selectedBook.bookName,
-      defaultValue: `删除《${selectedBook.bookName}》的全部书签？\n删除后不可恢复！`,
-    }))) return
+    const ok = await confirm({
+      message: t('bookmarks.deleteBookConfirm', {
+        name: selectedBook.bookName,
+        defaultValue: `删除《${selectedBook.bookName}》的全部书签？\n删除后不可恢复！`,
+      }),
+      tone: 'danger',
+    })
+    if (!ok) return
     setBusy(true)
     try {
       const result = await api.deleteBookmarksBatch({
@@ -233,11 +246,15 @@ export function BookmarksPage({ onOpenBookmark }: BookmarksPageProps = {}) {
     const targets = books.filter(book => leftSelected.has(bookKeyOf(book)))
     if (targets.length === 0) return
     const names = targets.map(book => book.bookName).join(t('common.separator', '、'))
-    if (!window.confirm(t('bookmarks.batchDeleteBookConfirm', {
-      count: targets.length,
-      names,
-      defaultValue: `删除选中的 ${targets.length} 本书的全部书签？\n（${names}）\n删除后不可恢复！`,
-    }))) return
+    const ok = await confirm({
+      message: t('bookmarks.batchDeleteBookConfirm', {
+        count: targets.length,
+        names,
+        defaultValue: `删除选中的 ${targets.length} 本书的全部书签？\n（${names}）\n删除后不可恢复！`,
+      }),
+      tone: 'danger',
+    })
+    if (!ok) return
     setBusy(true)
     try {
       const result = await api.deleteBookmarksBatch({
@@ -378,7 +395,7 @@ export function BookmarksPage({ onOpenBookmark }: BookmarksPageProps = {}) {
               type="button"
               className="subtle-button"
               title={t('bookmarks.requestCoversHint', '按书名 + 作者去书源补封面（连续 5 次找不到会标记并停止自动重试）')}
-              disabled={fetchingCovers}
+              disabled={fetchingCovers || books.length === 0}
               onClick={() => void requestCovers()}
             >
               {fetchingCovers ? <ButtonSpinner size={12} /> : <Icon name="image" />}
@@ -388,6 +405,7 @@ export function BookmarksPage({ onOpenBookmark }: BookmarksPageProps = {}) {
               type="button"
               className={`subtle-button batch-mode-btn ${leftBatch ? 'active-batch-btn' : ''}`}
               title={t('bookmarks.batchBooksHint', '批量删除整本书的书签')}
+              disabled={books.length === 0 && !leftBatch}
               onClick={() => (leftBatch ? exitBatch() : openLeftBatch())}
             >
               <Icon name="list" />
@@ -467,10 +485,16 @@ export function BookmarksPage({ onOpenBookmark }: BookmarksPageProps = {}) {
       {/* 右栏：选中书的书签 */}
       <section className="rules-content-area">
         {!selectedBook && !loadingBooks && (
-          <div className="bookmark-empty-state">
-            <Icon name="bookmark" />
-            <p>{t('bookmarks.selectBookFirst', '先在左侧选择一本有书签的书')}</p>
-          </div>
+          <EmptyState
+            className="bookmark-empty-state"
+            icon={<Icon name="bookmark" width={36} height={36} />}
+            title={books.length === 0
+              ? t('bookmarks.emptyBooks', '还没有任何书签')
+              : t('bookmarks.selectBookFirst', '先在左侧选择一本有书签的书')}
+            description={books.length === 0
+              ? t('bookmarks.emptyBooksHint', '在阅读器中点击书签图标即可收藏喜欢的章节与段落。')
+              : undefined}
+          />
         )}
 
         {selectedBook && (
@@ -708,29 +732,16 @@ export function BookmarksPage({ onOpenBookmark }: BookmarksPageProps = {}) {
 
       {/* 设置封面弹层：书源候选 / 上传本地图片 / 移除（与书架换封面同一套效果） */}
       {coverFor && (
-        <div className="modal-backdrop" onClick={() => setCoverFor(null)}>
-          <div
-            className="bookmark-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-label={t('bookmarks.coverTitle', '设置封面')}
-            onClick={event => event.stopPropagation()}
-          >
-            <header className="bookmark-dialog-header">
-              <div className="bookmark-dialog-title">
-                <div className="bookmark-dialog-kicker">
-                  <Icon name="image" />
-                  <span>{t('bookmarks.coverTitle', '设置封面')}</span>
-                </div>
-                <h2 title={coverFor.bookName}>{coverFor.bookName}</h2>
-                <small>{coverFor.bookAuthor || t('common.unknownAuthor', '未知作者')}</small>
-              </div>
-              <button type="button" className="subtle-button close-btn" onClick={() => setCoverFor(null)} aria-label={t('common.close', '关闭')}>
-                <Icon name="close" />
-              </button>
-            </header>
-
-            <div className="bookmark-cover-body">
+        <Dialog
+          open={true}
+          onClose={() => setCoverFor(null)}
+          size="md"
+          title={coverFor.bookName}
+          description={`${t('bookmarks.coverTitle', '设置封面')} · ${coverFor.bookAuthor || t('common.unknownAuthor', '未知作者')}`}
+          closeLabel={t('common.close', '关闭')}
+          className="bookmark-dialog"
+        >
+          <div className="bookmark-cover-body">
               <div className="bookmark-cover-current">
                 <span className="bookmark-book-cover large">
                   <BookCover
@@ -835,8 +846,7 @@ export function BookmarksPage({ onOpenBookmark }: BookmarksPageProps = {}) {
                 </div>
               </div>
             </div>
-          </div>
-        </div>
+        </Dialog>
       )}
     </main>
   )

@@ -66,7 +66,7 @@ export default defineConfig({
           {
             name: '替换净化',
             short_name: '净化',
-            url: '/#replace-rules',
+            url: '/#rules',
             icons: [{ src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml' }],
           },
         ],

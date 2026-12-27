@@ -17,8 +17,11 @@ import { readFileSync } from 'node:fs'
 //         ReaderScreen 首行解引用 `details.name` 直接 TypeError，而 `reader`
 //         非空又让「坏快照清理」的 effect 跳过 ⇒ 永久锁死。
 
-const mainSource = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8')
-const readerSource = readFileSync(new URL('../src/ReaderScreen.tsx', import.meta.url), 'utf8')
+const mainSource = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8')
+const readerSource = [
+  readFileSync(new URL('../src/ReaderScreen.tsx', import.meta.url), 'utf8'),
+  readFileSync(new URL('../src/features/reader/novel/hooks/useChapterContent.ts', import.meta.url), 'utf8'),
+].join('\n')
 
 /** 截取一个具名箭头函数/方法体（按花括号配平），避免拿整份文件做包含式断言。 */
 function extractFunctionBody(text: string, signature: string): string | null {
@@ -92,7 +95,7 @@ describe('阅读器空目录 - 快照被拒后的收尾', () => {
       '被拒的快照必须删除，否则每次刷新都重试',
     )
     assert.ok(
-      mainSource.includes("history.replaceState(null, '', '#shelf')"),
+      mainSource.includes("navigateToRoute('shelf', { replace: true })"),
       '#reader 无内容时必须归一地址，不能静默掉进书库',
     )
   })

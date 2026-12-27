@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import React from 'react'
 import { readFileSync } from 'node:fs'
+import { readAllStyles } from './readAllStyles'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { changeAppLanguage, resources, SUPPORTED_LOCALES } from '../src/i18n'
 import { ShelfKindTag } from '../src/ShelfKindTag'
@@ -151,7 +152,7 @@ test('书架角标 - localTag 的 zh-TW 必须是「本機」、en 不得含中�
 })
 
 test('书架角标 - .shelf-card-tag-local 几何与漫画 / 听书 / 小说完全一致，仅背景色为中性灰', () => {
-  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
+  const css = readAllStyles()
 
   const ruleBody = (cls: string): string => {
     const matched = css.match(new RegExp(`\\.${cls}\\s*\\{([^}]*)\\}`))
@@ -184,15 +185,15 @@ test('书架角标 - .shelf-card-tag-local 几何与漫画 / 听书 / 小说完�
 test('书架角标 - ShelfPage 接线：四类角标由 ShelfKindTag 唯一产出，本地书按身份判 local', () => {
   // main.tsx 末尾有 createRoot(document.getElementById('root')!)，无法在 Node 里 import，
   // 因此这里只做接线断言：保证抽出的组件没有变成没人用的死代码。
-  const source = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../src/features/shelf/ShelfPage.tsx', import.meta.url), 'utf8')
 
   assert.ok(
     source.includes('<ShelfKindTag bookKind={item.bookKind} local={isLocalBook(item)} />'),
     '书架卡片必须挂载 <ShelfKindTag bookKind={item.bookKind} local={isLocalBook(item)} />（本地身份优先于服务端 book_kind）',
   )
   assert.ok(
-    /import \{ isLocalBook \} from '\.\/localBook'/.test(source),
-    'main.tsx 必须复用 localBook 模块的判据（不得再内联一份）',
+    /import \{ isLocalBook \} from '\.\.\/\.\.\/localBook'/.test(source),
+    'ShelfPage.tsx 必须复用 localBook 模块的判据（不得再内联一份）',
   )
   // 修复前：本地书是**左上角**另起一个 span（与右上「小说」同显）。四类互斥后必须只剩一处。
   assert.ok(
@@ -233,15 +234,15 @@ function shelfBook(overrides: Partial<BookshelfItem> = {}): BookshelfItem {
 
 /** 按名字切出 `main.tsx` 里的顶层函数（到下一个顶层 `function ` 为止）。 */
 function topLevelFunctionSource(source: string, name: string): string {
-  const start = source.indexOf(`function ${name}(`)
-  assert.ok(start > -1, `main.tsx 必须存在 ${name}`)
-  const next = source.slice(start + 1).search(/\nfunction /)
+  const start = source.search(new RegExp(`(?:export )?function ${name}\\(`))
+  assert.ok(start > -1, `source 必须存在 ${name}`)
+  const next = source.slice(start + 1).search(/\n(?:export )?function /)
   assert.ok(next > -1, `没法定位 ${name} 的结尾`)
   return source.slice(start, start + 1 + next)
 }
 
 test('书籍管理弹窗 - 本地书的「离线缓存」与「清除缓存」两行**整段条件渲染**（不是禁用）', () => {
-  const mainTsx = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const mainTsx = readFileSync(new URL('../src/features/shelf/BookDetailPage.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   const modal = topLevelFunctionSource(mainTsx, 'BookManageModal')
 
   // ① 「离线缓存全本 / 重新缓存 / 重试离线缓存」：onCache 那行必须被 !isLocalBook(item) 罩住
@@ -302,16 +303,19 @@ test('清缓存范围弹窗 - 本地书永远进不了 clearCacheScope 层（red
 
 test('阅读器目录抽屉 - 本地书整段不渲染缓存区（4 个 cache-range-btn + 自定义范围 + 下载到本设备）', () => {
   const reader = readFileSync(new URL('../src/ReaderScreen.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const tocDrawer = readFileSync(new URL('../src/features/reader/novel/components/ReaderTocDrawer.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const tocFooter = readFileSync(new URL('../src/features/reader/shared/TocCacheFooter.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
-  // 整个 `drawer-cache-section` 必须被 `{!localBook && (` 罩住（Guard 与元素之间只允许注释）
+  // 整个 `drawer-cache-section` 必须被 `{!isLocal && (` 罩住
   assert.ok(
-    /\{!localBook && \(\s*(?:\/\*[\s\S]*?\*\/\s*)?<div className="drawer-cache-section">/.test(reader),
-    '阅读器目录抽屉的整个缓存区必须由 {!localBook && ( ... )} 条件渲染',
+    /\{!isLocal && \(\s*<div className="drawer-cache-section">/.test(tocFooter),
+    '阅读器目录抽屉的整个缓存区必须由 {!isLocal && ( ... )} 条件渲染',
   )
-  // 四类缓存按钮 / 自定义范围 / 下载到本设备都必须仍在**同一个**缓存区里（不能有第二个未加守卫的副本）
-  assert.equal((reader.match(/className="cache-range-btn"/g) ?? []).length, 4, '四个范围按钮必须都还在缓存区里')
-  assert.equal((reader.match(/className="cache-local-sync-row"/g) ?? []).length, 1, '「下载到本设备」必须只有一处')
-  assert.equal((reader.match(/className="drawer-cache-section"/g) ?? []).length, 1, '缓存区只能有一处（否则守卫会漏掉一处）')
+  // 小说通过 ReaderTocDrawer 传入 isLocal={localBook} 且不含 includeCurrentButton（4 个范围按钮）
+  assert.ok(tocDrawer.includes('isLocal={localBook}'), 'ReaderTocDrawer 必须透传 localBook')
+  assert.ok(!tocDrawer.includes('includeCurrentButton'), '小说目录保持 4 个缓存范围按钮')
+  assert.equal((tocFooter.match(/className="cache-local-sync-row"/g) ?? []).length, 1, '「下载到本设备」必须只有一处')
+  assert.equal((tocFooter.match(/className="drawer-cache-section"/g) ?? []).length, 1, '缓存区只能有一处（否则守卫会漏掉一处）')
   // 本地书判据必须复用共享模块（与服务端同源）
   assert.ok(/import \{ isLocalBook \} from '\.\/localBook'/.test(reader), 'ReaderScreen 必须复用 localBook 模块的判据')
   assert.ok(
@@ -319,6 +323,6 @@ test('阅读器目录抽屉 - 本地书整段不渲染缓存区（4 个 cache-ra
     '阅读器必须按当前书身份算出 localBook',
   )
   // 缓存区之外的动作（换源 / 加书架）不得被顺手隐藏
-  const footerActions = reader.slice(reader.indexOf('<div className="drawer-footer-actions">'))
+  const footerActions = tocFooter.slice(tocFooter.indexOf('<div className="drawer-footer-actions">'))
   assert.ok(footerActions.includes('reader.switchSource') && footerActions.includes('reader.addToShelf'), '换源 / 加书架必须保持原样')
 })

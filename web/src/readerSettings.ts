@@ -17,6 +17,7 @@ export type ReaderSettings = {
   maxWidth: number
   columnMode: ReaderColumnMode
   sidebarPinned: boolean
+  dockToolbars: boolean
   ttsEngine: TtsEngineType
   ttsVoice: string
   ttsSpeed: number
@@ -43,6 +44,7 @@ export const defaultReaderSettings: ReaderSettings = {
   maxWidth: 860,
   columnMode: 'auto',
   sidebarPinned: false,
+  dockToolbars: true,
   ttsEngine: 'edge',
   ttsVoice: 'zh-CN-XiaoxiaoNeural',
   ttsSpeed: 1.0,
@@ -107,6 +109,7 @@ export function ensureValidTtsSettings(settings: ReaderSettings): ReaderSettings
 }
 
 export function loadReaderSettings(): ReaderSettings {
+  if (typeof window === 'undefined') return defaultReaderSettings
   try {
     const raw = window.localStorage.getItem(storageKey) || window.localStorage.getItem('legado-reader-settings-v1')
     const saved = JSON.parse(raw ?? '{}') as Partial<ReaderSettings> & { font?: string }
@@ -132,6 +135,7 @@ export function loadReaderSettings(): ReaderSettings {
       maxWidth: parseMaxWidth(saved.maxWidth),
       columnMode: parseColumnMode(saved.columnMode),
       sidebarPinned: typeof saved.sidebarPinned === 'boolean' ? saved.sidebarPinned : defaultReaderSettings.sidebarPinned,
+      dockToolbars: typeof saved.dockToolbars === 'boolean' ? saved.dockToolbars : defaultReaderSettings.dockToolbars,
       ttsEngine,
       ttsVoice,
       ttsSpeed: typeof saved.ttsSpeed === 'number' && Number.isFinite(saved.ttsSpeed) ? Math.min(3.0, Math.max(0.5, saved.ttsSpeed)) : defaultReaderSettings.ttsSpeed,
@@ -166,6 +170,7 @@ export function getReaderFontFamily(font: ReaderFont): string {
 }
 
 export function saveReaderSettings(settings: ReaderSettings): void {
+  if (typeof window === 'undefined') return
   window.localStorage.setItem(storageKey, JSON.stringify(settings))
 }
 

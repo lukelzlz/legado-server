@@ -731,7 +731,13 @@
     "refreshChapterFailed": "重新整理章節失敗",
     "themeSepia": "羊皮",
     "themeInk": "墨黑",
-    "themeAuto": "跟隨系統"
+    "themeAuto": "跟隨系統",
+    "prefetchAllToServer": "快取全本至伺服器",
+    "prefetchAllToServerTitle": "在伺服器預取全本內容，閱讀或播放時優先命中伺服器快取",
+    "chromeSection": "介面與沉浸",
+    "dockToolbars": "常駐工具列",
+    "dockToolbarsHint": "桌面端保持頂底工具列常駐；關閉後輕觸正文中央呼出或隱藏",
+    "sidebarPinnedHint": "寬螢幕下將目錄常駐在頁面左側"
   },
   "tts": {
     "title": "聽書設定",

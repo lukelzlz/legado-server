@@ -115,10 +115,10 @@ test('loading states - 网络书源导入 (NetworkImportModal.tsx) 拉取与确�
 })
 
 test('loading states - 阅读器目录抽屉缓存 (ReaderScreen.tsx) 范围点击即时转圈与防连击', () => {
-  const src = sourceOf('ReaderScreen.tsx')
+  const src = sourceOf('features/reader/shared/TocCacheFooter.tsx')
 
-  assert.ok(src.includes("import { ButtonSpinner } from './ButtonSpinner'"), '阅读器必须引入 ButtonSpinner')
+  assert.ok(src.includes("import { ButtonSpinner } from '../../../ButtonSpinner'"), '阅读器目录缓存必须引入 ButtonSpinner')
   assert.ok(src.includes('requestingRange === \'next50\' && <ButtonSpinner size={12} />'), '后50章缓存点击必须即时转圈')
   assert.ok(src.includes('requestingRange === \'all\' && <ButtonSpinner size={12} />'), '全本缓存点击必须即时转圈')
-  assert.ok(src.includes('disabled={requestingRange !== null}'), '发起范围缓存中必须禁用其他按钮防连击')
+  assert.ok(src.includes('const disabled = rangeDisabled || requestingRange !== null') && src.includes('disabled={disabled}'), '发起范围缓存中必须禁用其他按钮防连击')
 })

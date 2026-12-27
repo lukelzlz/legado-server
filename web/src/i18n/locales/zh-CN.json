@@ -731,7 +731,13 @@
     "refreshChapterFailed": "刷新章节失败",
     "themeSepia": "羊皮",
     "themeInk": "墨黑",
-    "themeAuto": "跟随系统"
+    "themeAuto": "跟随系统",
+    "prefetchAllToServer": "缓存全本至服务端",
+    "prefetchAllToServerTitle": "在服务端预取全本内容，阅读或播放时优先命中服务端缓存",
+    "chromeSection": "界面与沉浸",
+    "dockToolbars": "常驻工具栏",
+    "dockToolbarsHint": "桌面端保持顶底工具栏常驻；关闭后轻触正文中央呼出或隐藏",
+    "sidebarPinnedHint": "宽屏下将目录常驻在页面左侧"
   },
   "tts": {
     "title": "听书设置",

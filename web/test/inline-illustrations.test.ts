@@ -184,10 +184,15 @@ test('inline illustrations - TTS input has illustration tags stripped but keeps 
 test('inline illustrations - reader wiring: proxy rendering, TTS stripping and the lightbox are all connected', () => {
   // 仓库既有教训（manga-seamless）：只写纯函数/CSS 而组件忘接 = 静默失效。
   // 这条钉住三处"必须同时在场"的接线，任意一处断开都会红。
-  const reader = fs.readFileSync(path.resolve(__dirname, '../src/ReaderScreen.tsx'), 'utf8')
+  const reader = [
+    fs.readFileSync(path.resolve(__dirname, '../src/features/reader/novel/components/ReaderParagraphLine.tsx'), 'utf8'),
+    fs.readFileSync(path.resolve(__dirname, '../src/features/reader/novel/components/ScrollStreamCanvas.tsx'), 'utf8'),
+    fs.readFileSync(path.resolve(__dirname, '../src/features/reader/novel/components/ReaderModals.tsx'), 'utf8'),
+    fs.readFileSync(path.resolve(__dirname, '../src/features/reader/novel/hooks/useReaderTts.ts'), 'utf8'),
+  ].join('\n')
   assert.ok(reader.includes('splitIllustrationSegments('), 'ReaderScreen 必须用插图切分渲染正文')
   assert.ok(reader.includes('stripIllustrations(paragraphs)'), 'TTS 输入必须剔除插图标签')
   assert.ok(reader.includes('<IllustrationLightbox'), '必须挂载插图灯箱')
-  assert.ok(reader.includes('renderParagraphLine(line, chapter?.url'), '当前章必须用它自己的章节地址拼代理')
-  assert.ok(reader.includes('currentBook.chapters[entry.index]?.url'), '相邻章必须用各自的章节地址拼代理')
+  assert.ok(reader.includes('chapterUrl: chapter?.url'), '当前章必须用它自己的章节地址拼代理')
+  assert.ok(reader.includes('chapters[entry.index]?.url'), '相邻章必须用各自的章节地址拼代理')
 })

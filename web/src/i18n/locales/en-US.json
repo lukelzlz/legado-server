@@ -731,7 +731,13 @@
     "refreshChapterFailed": "Failed to refresh chapter",
     "themeSepia": "Sepia",
     "themeInk": "Ink",
-    "themeAuto": "System"
+    "themeAuto": "System",
+    "prefetchAllToServer": "Prefetch full book on server",
+    "prefetchAllToServerTitle": "Prefetch all chapters to the server cache for faster loading",
+    "chromeSection": "Chrome & Immersion",
+    "dockToolbars": "Keep toolbars docked",
+    "dockToolbarsHint": "Keep top and bottom bars docked on desktop; turn off to toggle by tapping center",
+    "sidebarPinnedHint": "Pin the table of contents to the left on wide screens"
   },
   "tts": {
     "title": "Speech Settings",

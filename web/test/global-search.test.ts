@@ -130,8 +130,8 @@ test('ShelfPage 的 onOpen 支持章定位参数，并向 App 透传', () => {
 // 4. 阅读器：目录按钮**右边**一颗搜索按钮，且只给正文搜索
 // ---------------------------------------------------------------------------
 test('阅读器顶栏 - 搜索按钮紧跟在「目录」按钮右边', () => {
-  const headerStart = reader.indexOf('className="reader-header"')
-  const headerEnd = reader.indexOf('reader-header-actions', headerStart)
+  const headerStart = reader.indexOf('<ReaderHeader')
+  const headerEnd = reader.indexOf('right={', headerStart)
   const left = reader.slice(headerStart, headerEnd)
   const catalogAt = left.indexOf("label={t('reader.catalog', '目录')}")
   const searchAt = left.indexOf("label={t('search.content'")
@@ -142,12 +142,13 @@ test('阅读器顶栏 - 搜索按钮紧跟在「目录」按钮右边', () => {
 })
 
 test('阅读器搜索弹窗 - 只给 content 模式，并带上当前书 scope，点结果跳章', () => {
-  const block = reader.slice(reader.indexOf('{showContentSearch && ('), reader.indexOf('{showContentSearch && (') + 900)
+  const modals = src('features/reader/novel/components/ReaderModals.tsx')
+  const block = modals.slice(modals.indexOf('{props.showContentSearch && ('), modals.indexOf('{props.showContentSearch && (') + 900)
   assert.match(block, /<GlobalSearchModal/)
   assert.match(block, /modes=\{\['content'\]\}/)
   assert.match(block, /scope=\{\{ sourceId: currentBook\.details\.sourceId, bookUrl: currentBook\.bookUrl \}\}/)
   assert.match(block, /matchBestChapter\(/)
-  assert.match(block, /changeChapter\(target, 'first'\)/)
+  assert.match(block, /props\.onChangeChapter\(target, 'first'\)/)
 })
 
 // ---------------------------------------------------------------------------

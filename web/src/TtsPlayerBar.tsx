@@ -1,8 +1,8 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Icon } from './icons'
-import { TtsPlayState } from './ttsEngine'
-import { SleepTimerOption } from './TtsSettingsModal'
+import type { TtsPlayState } from './ttsEngine'
+import type { SleepTimerOption } from './TtsSettingsModal'
 
 export interface TtsPlayerBarProps {
   playState: TtsPlayState
@@ -58,20 +58,30 @@ export const TtsPlayerBar: React.FC<TtsPlayerBarProps> = ({
 
   return (
     <aside className="tts-floating-bar" aria-label={t('tts.playerBarAria', '朗读播放控制器')}>
-      {/* Progress & Live Text Snippet */}
-      <div className="tts-bar-info" onClick={onOpenSettings} title={t('tts.openSettingsHint', '点击展开朗读设置')}>
+      <button
+        type="button"
+        className="tts-bar-info"
+        onClick={onOpenSettings}
+        title={t('tts.openSettingsHint', '点击展开朗读设置')}
+      >
         <div className="tts-bar-status-dot-wrap">
           <span className={`tts-bar-status-dot ${isPlaying ? 'pulse' : ''}`} />
         </div>
         <div className="tts-bar-text-group">
           <div className="tts-bar-meta">
             <span className="tts-bar-badge">
-              {currentParagraphIndex >= 0 ? t('tts.paragraphProgress', { current: currentParagraphIndex + 1, total: totalParagraphs, defaultValue: `第 ${currentParagraphIndex + 1}/${totalParagraphs} 段` }) : t('tts.chapterTitleBadge', '章节标题')}
+              {currentParagraphIndex >= 0
+                ? t('tts.paragraphProgress', {
+                  current: currentParagraphIndex + 1,
+                  total: totalParagraphs,
+                  defaultValue: `第 ${currentParagraphIndex + 1}/${totalParagraphs} 段`,
+                })
+                : t('tts.chapterTitleBadge', '章节标题')}
             </span>
             {isBuffering && <span className="tts-bar-loading">{t('tts.loadingAudio', '加载音频中...')}</span>}
             {timerLabel && (
               <span className="tts-bar-timer-tag">
-                <Icon name="clock" style={{ width: 12, height: 12 }} />
+                <Icon name="clock" className="tts-bar-timer-icon" />
                 {timerLabel}
               </span>
             )}
@@ -80,15 +90,15 @@ export const TtsPlayerBar: React.FC<TtsPlayerBarProps> = ({
             {activeSentenceText || t('tts.readyToRead', '准备朗读...')}
           </div>
         </div>
-      </div>
+      </button>
 
-      {/* Main Playback Controls */}
       <div className="tts-bar-controls">
         <button
           type="button"
           className="tts-bar-btn nav-btn"
           onClick={onPrevChapter}
           title={t('reader.prevChapter', '上一章')}
+          aria-label={t('reader.prevChapter', '上一章')}
         >
           <Icon name="arrowLeft" />
         </button>
@@ -99,6 +109,7 @@ export const TtsPlayerBar: React.FC<TtsPlayerBarProps> = ({
           onClick={onPrevChunk}
           disabled={currentChunkIndex <= 0}
           title={t('tts.prevChunk', '上一句 / 上一段')}
+          aria-label={t('tts.prevChunk', '上一句 / 上一段')}
         >
           <Icon name="skipBack" />
         </button>
@@ -108,6 +119,7 @@ export const TtsPlayerBar: React.FC<TtsPlayerBarProps> = ({
           className="tts-bar-btn primary-play-btn"
           onClick={onTogglePlay}
           title={isPlaying ? t('tts.pauseReading', '暂停朗读') : t('tts.resumeReading', '继续朗读')}
+          aria-label={isPlaying ? t('tts.pauseReading', '暂停朗读') : t('tts.resumeReading', '继续朗读')}
         >
           <Icon name={isPlaying ? 'pause' : 'play'} />
         </button>
@@ -118,6 +130,7 @@ export const TtsPlayerBar: React.FC<TtsPlayerBarProps> = ({
           onClick={onNextChunk}
           disabled={currentChunkIndex >= totalChunks - 1}
           title={t('tts.nextChunk', '下一句 / 下一段')}
+          aria-label={t('tts.nextChunk', '下一句 / 下一段')}
         >
           <Icon name="skipForward" />
         </button>
@@ -127,18 +140,19 @@ export const TtsPlayerBar: React.FC<TtsPlayerBarProps> = ({
           className="tts-bar-btn nav-btn"
           onClick={onNextChapter}
           title={t('reader.nextChapter', '下一章')}
+          aria-label={t('reader.nextChapter', '下一章')}
         >
           <Icon name="arrowRight" />
         </button>
       </div>
 
-      {/* Actions */}
       <div className="tts-bar-actions">
         <button
           type="button"
           className="tts-bar-btn subtle-btn"
           onClick={onOpenSettings}
           title={t('tts.settingsAndTuning', '朗读与调音设置')}
+          aria-label={t('tts.settingsAndTuning', '朗读与调音设置')}
         >
           <Icon name="sliders" />
         </button>
@@ -148,6 +162,7 @@ export const TtsPlayerBar: React.FC<TtsPlayerBarProps> = ({
           className="tts-bar-btn subtle-btn close-btn"
           onClick={onClose}
           title={t('tts.exitTts', '退出听书')}
+          aria-label={t('tts.exitTts', '退出听书')}
         >
           <Icon name="close" />
         </button>

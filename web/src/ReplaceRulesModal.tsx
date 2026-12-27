@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { api, ReplaceRule, ReplaceRulePreviewResponse } from './api'
 import { toast } from './Toast'
 import { Icon } from './icons'
+import { useConfirm } from './ui/ConfirmDialog'
 
 interface Props {
   isOpen: boolean
@@ -20,6 +21,7 @@ export const ReplaceRulesModal: React.FC<Props> = ({
   onRulesChanged,
 }) => {
   const { t } = useTranslation()
+  const confirm = useConfirm()
   const [rules, setRules] = useState<ReplaceRule[]>([])
   const [loading, setLoading] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
@@ -103,7 +105,8 @@ export const ReplaceRulesModal: React.FC<Props> = ({
   }
 
   const handleDelete = async (rule: ReplaceRule) => {
-    if (!confirm(t('rules.deleteRuleConfirm', '确定删除规则「{{name}}」吗？', { name: rule.name || rule.pattern }))) return
+    const ok = await confirm({ message: t('rules.deleteRuleConfirm', '确定删除规则「{{name}}」吗？', { name: rule.name || rule.pattern }), tone: 'danger' })
+    if (!ok) return
     try {
       await api.deleteReplaceRule(rule.id)
       setRules(prev => prev.filter(r => r.id !== rule.id))

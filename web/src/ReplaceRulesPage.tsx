@@ -5,9 +5,11 @@ import { toast } from './Toast'
 import { Icon } from './icons'
 import { ReplaceRuleGroupManagerModal } from './ReplaceRuleGroupManagerModal'
 import { ReplaceRuleBatchMoveModal } from './ReplaceRuleBatchMoveModal'
+import { useConfirm } from './ui/ConfirmDialog'
 
 export function ReplaceRulesPage() {
   const { t } = useTranslation()
+  const confirm = useConfirm()
   const [rules, setRules] = useState<ReplaceRule[]>([])
   const [loading, setLoading] = useState(false)
   const [query, setQuery] = useState('')
@@ -103,7 +105,8 @@ export function ReplaceRulesPage() {
   }
 
   const handleDelete = async (id: string, name: string) => {
-    if (!window.confirm(t('rules.deleteRuleConfirm', '确定删除规则「{{name}}」吗？', { name }))) return
+    const ok = await confirm({ message: t('rules.deleteRuleConfirm', '确定删除规则「{{name}}」吗？', { name }), tone: 'danger' })
+    if (!ok) return
     try {
       await api.deleteReplaceRule(id)
       toast.success(t('rules.ruleDeleted', '规则已删除'))
@@ -196,7 +199,11 @@ export function ReplaceRulesPage() {
     if (selectedIds.size === 0) return
     const selectedRules = rules.filter(r => selectedIds.has(r.id))
     const namesSummary = selectedRules.slice(0, 3).map(r => r.name || r.pattern).join('、') + (selectedRules.length > 3 ? ` 等共 ${selectedRules.length} 条` : '')
-    if (!window.confirm(t('rules.batchDeleteConfirm', '确定要彻底删除选中的 {{count}} 条规则吗？\n（{{names}}）\n删除后不可恢复！', { count: selectedIds.size, names: namesSummary }))) return
+    const ok = await confirm({
+      message: t('rules.batchDeleteConfirm', '确定要彻底删除选中的 {{count}} 条规则吗？\n（{{names}}）\n删除后不可恢复！', { count: selectedIds.size, names: namesSummary }),
+      tone: 'danger',
+    })
+    if (!ok) return
 
     setBusyBatch(true)
     try {

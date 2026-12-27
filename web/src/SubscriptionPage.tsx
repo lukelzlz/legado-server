@@ -7,6 +7,7 @@ import { rssIconCandidates } from './imageUrls'
 import { useOnlineImport } from './onlineImport'
 import { SourceWebViewModal } from './SourceWebViewModal'
 import { toast } from './Toast'
+import { useConfirm } from './ui/ConfirmDialog'
 
 /** 订阅条目类型（开源阅读 RuleSub.type）→ 一键导入类型。 */
 export const SUBSCRIPTION_KINDS = ['bookSource', 'rssSource', 'replaceRule'] as const
@@ -55,6 +56,7 @@ const messageOf = (error: unknown, fallback: string) => error instanceof Error ?
  */
 function RssSourceSection({ onSourcesChange, reloadKey }: { onSourcesChange: () => void; reloadKey: number }) {
   const { t } = useTranslation()
+  const confirm = useConfirm()
   const [items, setItems] = useState<RssSourceSummary[]>([])
   const [url, setUrl] = useState('')
   const [managing, setManaging] = useState(false)
@@ -101,7 +103,8 @@ function RssSourceSection({ onSourcesChange, reloadKey }: { onSourcesChange: () 
     try { await api.setRssSourceEnabled(item.id, !(item.enabled ?? true)); await load() } catch (error) { notify(messageOf(error, t('subscription.updateFailed', '更新失败')), 'error') }
   }
   const remove = async (item: RssSourceSummary) => {
-    if (!confirm(t('rss.deleteConfirm', '删除订阅源“{{name}}”？', { name: item.name }))) return
+    const ok = await confirm({ message: t('rss.deleteConfirm', '删除订阅源“{{name}}”？', { name: item.name }), tone: 'danger' })
+    if (!ok) return
     try { await api.removeRssSource(item.id); await load() } catch (error) { notify(messageOf(error, t('subscription.deleteFailed', '删除失败')), 'error') }
   }
 
@@ -176,6 +179,7 @@ const EMPTY_DRAFT: Draft = { url: '', name: '', type: 0, autoUpdate: false, upda
  */
 function RuleSubscriptionSection({ onSourcesChange, onRssChange }: { onSourcesChange: () => void; onRssChange: () => void }) {
   const { t } = useTranslation()
+  const confirm = useConfirm()
   const [items, setItems] = useState<SourceSubscription[]>([])
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT)
   const [busy, setBusy] = useState<number | 'all' | 'save' | null>(null)
@@ -246,7 +250,8 @@ function RuleSubscriptionSection({ onSourcesChange, onRssChange }: { onSourcesCh
   }
 
   const remove = async (item: SourceSubscription) => {
-    if (!confirm(t('subscription.deleteConfirm', '删除订阅“{{url}}”？已导入的内容会保留。', { url: item.name || item.url }))) return
+    const ok = await confirm({ message: t('subscription.deleteConfirm', '删除订阅“{{url}}”？已导入的内容会保留。', { url: item.name || item.url }), tone: 'danger' })
+    if (!ok) return
     setBusy(item.id)
     try { await api.removeSubscription(item.id); await load() } catch (error) { notify(messageOf(error, t('subscription.deleteFailed', '删除失败')), 'error') } finally { setBusy(null) }
   }

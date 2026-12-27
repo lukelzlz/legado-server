@@ -23,6 +23,16 @@ export type NavPageId = (typeof ALL_NAV_PAGE_IDS)[number]
 export type BottomNavItemId = NavPageId | 'more'
 
 export const BOTTOM_NAV_STORAGE_KEY = 'legado.mobileBottomNav.v1'
+export const BOTTOM_NAV_CHANGED_EVENT = 'legado:bottom-nav-changed'
+
+function emitBottomNavChanged(pinned: readonly NavPageId[]): void {
+  if (typeof window === 'undefined' || typeof CustomEvent === 'undefined') return
+  try {
+    window.dispatchEvent(new CustomEvent(BOTTOM_NAV_CHANGED_EVENT, { detail: [...pinned] }))
+  } catch {
+    // Ignore environments without CustomEvent dispatch support
+  }
+}
 
 export const MIN_BOTTOM_NAV_TABS = 2
 export const MAX_BOTTOM_NAV_TABS = 6
@@ -102,6 +112,7 @@ export function saveBottomNavConfig(pinned: readonly string[]): NavPageId[] {
       // Ignore storage quota / privacy mode errors
     }
   }
+  emitBottomNavChanged(normalized)
   return normalized
 }
 
@@ -116,7 +127,9 @@ export function resetBottomNavConfig(): NavPageId[] {
       // Ignore storage errors
     }
   }
-  return [...DEFAULT_PINNED_TABS]
+  const defaults = [...DEFAULT_PINNED_TABS]
+  emitBottomNavChanged(defaults)
+  return defaults
 }
 
 /**

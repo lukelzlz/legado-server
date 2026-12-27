@@ -9,7 +9,7 @@ export interface LoginProps {
 }
 
 export function Login({ onLogin }: LoginProps) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -62,7 +62,7 @@ export function Login({ onLogin }: LoginProps) {
             <button
               key={loc.code}
               type="button"
-              className={`login-lang-btn ${(i18n.language || getCurrentLocale()) === loc.code ? 'active' : ''}`}
+              className={`login-lang-btn ${getCurrentLocale() === loc.code ? 'active' : ''}`}
               onClick={() => void changeAppLanguage(loc.code)}
             >
               {loc.nativeName}

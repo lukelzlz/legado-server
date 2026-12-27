@@ -265,26 +265,21 @@ export function ConfirmProvider({
   )
 }
 
+const fallbackConfirm: ConfirmContextValue['confirm'] = async () => false
+const fallbackPrompt: ConfirmContextValue['prompt'] = async () => null
+const fallbackAlert: ConfirmContextValue['alert'] = async () => undefined
+
 export function useConfirm(): ConfirmContextValue['confirm'] {
   const ctx = useContext(ConfirmContext)
-  if (!ctx) {
-    throw new Error('useConfirm must be used within a ConfirmProvider')
-  }
-  return ctx.confirm
+  return ctx ? ctx.confirm : fallbackConfirm
 }
 
 export function usePrompt(): ConfirmContextValue['prompt'] {
   const ctx = useContext(ConfirmContext)
-  if (!ctx) {
-    throw new Error('usePrompt must be used within a ConfirmProvider')
-  }
-  return ctx.prompt
+  return ctx ? ctx.prompt : fallbackPrompt
 }
 
 export function useAlert(): ConfirmContextValue['alert'] {
   const ctx = useContext(ConfirmContext)
-  if (!ctx) {
-    throw new Error('useAlert must be used within a ConfirmProvider')
-  }
-  return ctx.alert
+  return ctx ? ctx.alert : fallbackAlert
 }

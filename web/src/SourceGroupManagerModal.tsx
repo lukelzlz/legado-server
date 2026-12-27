@@ -5,6 +5,7 @@ import { i18n } from './i18n'
 import { api, SourceGroupSummary, SourceSummary, UNGROUPED_SOURCE_GROUP } from './api'
 import { Icon } from './icons'
 import { toast } from './Toast'
+import { useConfirm } from './ui/ConfirmDialog'
 
 /**
  * 目标分组的取值：`__new__` 表示「新建分组」，其余为已有分组名。
@@ -72,6 +73,7 @@ interface SourceGroupManagerModalProps {
  */
 export function SourceGroupManagerModal({ groups, onChanged, onClose }: SourceGroupManagerModalProps) {
   const { t } = useTranslation()
+  const confirm = useConfirm()
   const [localGroups, setLocalGroups] = useState<SourceGroupSummary[]>(groups)
   const [sources, setSources] = useState<SourceSummary[]>([])
   const [query, setQuery] = useState('')
@@ -183,7 +185,8 @@ export function SourceGroupManagerModal({ groups, onChanged, onClose }: SourceGr
   }
 
   const handleDelete = async (group: SourceGroupSummary) => {
-    if (!window.confirm(groupDeleteConfirmMessage(group, t))) return
+    const ok = await confirm({ message: groupDeleteConfirmMessage(group, t), tone: 'danger' })
+    if (!ok) return
     setBusy(true)
     try {
       const resp = await api.clearSourceGroup(group.name)

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { api, SourceHealthCheckItem } from './api'
 import { Icon } from './icons'
 import { checkSourceHealthBatches } from './sourceHealthCheck'
+import { useConfirm } from './ui/ConfirmDialog'
 
 interface SourceHealthModalProps {
   onClose: () => void
@@ -19,6 +20,7 @@ export function SourceHealthModal({
   onToast,
 }: SourceHealthModalProps) {
   const { t } = useTranslation()
+  const confirm = useConfirm()
   const [checkState, setCheckState] = useState<'idle' | 'running' | 'done' | 'failed'>('idle')
   const running = checkState === 'running'
   const [progress, setProgress] = useState<{ total: number; checked: number }>({ total: 0, checked: 0 })
@@ -171,11 +173,15 @@ export function SourceHealthModal({
     }
     const separator = t('common.separator', '、')
     const names = failedItems.slice(0, 3).map(i => i.name).join(separator) + (failedItems.length > 3 ? t('source.etcCount', ' 等共 {{count}} 个', { count: failedItems.length }) : '')
-    if (!confirm(t('source.deleteFailedConfirm', {
-      count: failedItems.length,
-      names,
-      defaultValue: `确定要彻底删除以下 ${failedItems.length} 个失效书源吗？\n（${names}）\n删除后不可恢复！`,
-    }))) {
+    const ok = await confirm({
+      message: t('source.deleteFailedConfirm', {
+        count: failedItems.length,
+        names,
+        defaultValue: `确定要彻底删除以下 ${failedItems.length} 个失效书源吗？\n（${names}）\n删除后不可恢复！`,
+      }),
+      tone: 'danger',
+    })
+    if (!ok) {
       return
     }
     setBusyAction('delete_failed')

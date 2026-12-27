@@ -127,7 +127,7 @@ test('P1 契约 - 宽高占位与重试 remount（防跳动 / 不破坏 ETag 缓
 })
 
 test('main.tsx - 按 bookKind 分派到漫画阅读器', () => {
-  const source = read('../src/main.tsx')
+  const source = [read('../src/app/App.tsx'), read('../src/features/shelf/ShelfPage.tsx')].join('\n')
 
   assert.ok(source.includes("bookKind === 'comic'"), '必须按 bookKind 分派')
   assert.ok(source.includes('MangaReaderScreen'), '必须挂载漫画阅读器')
@@ -139,7 +139,7 @@ test('main.tsx - 按 bookKind 分派到漫画阅读器', () => {
 })
 
 test('main.tsx - 漫画分支必须传入主 UI 主题（app-shell + 显式 theme prop）', () => {
-  const source = read('../src/main.tsx')
+  const source = read('../src/app/App.tsx')
   const start = source.indexOf("if (reader.book.bookKind === 'comic')")
   assert.ok(start >= 0, '必须存在漫画分支')
   // 切到漫画分支之后的第一个 return（即文本阅读器分支）之前，取整段漫画 JSX

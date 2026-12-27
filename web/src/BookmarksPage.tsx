@@ -6,6 +6,7 @@ import { Icon } from './icons'
 import { toast } from './Toast'
 import { ButtonSpinner } from './ButtonSpinner'
 import { bookKeyOf, filterBookmarkBooks, filterBookmarkRecords, sortBookmarks } from './bookmarkGroups'
+import { useConfirm } from './ui/ConfirmDialog'
 
 /**
  * 「书签」一级页面：左栏 = 有书签的书（书名 / 作者 / 封面），右栏 = 选中那本书的书签。
@@ -45,6 +46,7 @@ export type BookmarksPageProps = {
 
 export function BookmarksPage({ onOpenBookmark }: BookmarksPageProps = {}) {
   const { t } = useTranslation()
+  const confirm = useConfirm()
   const [books, setBooks] = useState<BookmarkBook[]>([])
   const [loadingBooks, setLoadingBooks] = useState(true)
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
@@ -156,7 +158,8 @@ export function BookmarksPage({ onOpenBookmark }: BookmarksPageProps = {}) {
   }
 
   const removeMark = async (item: BookmarkRecord) => {
-    if (!window.confirm(t('bookmarks.deleteMarkConfirm', '删除这条书签？\n删除后不可恢复！'))) return
+    const ok = await confirm({ message: t('bookmarks.deleteMarkConfirm', '删除这条书签？\n删除后不可恢复！'), tone: 'danger' })
+    if (!ok) return
     setBusy(true)
     try {
       await api.deleteBookmark(item.id)
@@ -187,10 +190,14 @@ export function BookmarksPage({ onOpenBookmark }: BookmarksPageProps = {}) {
   const deleteSelectedMarks = async () => {
     if (rightSelected.size === 0) return
     const count = rightSelected.size
-    if (!window.confirm(t('bookmarks.batchDeleteMarkConfirm', {
-      count,
-      defaultValue: `删除选中的 ${count} 条书签？\n删除后不可恢复！`,
-    }))) return
+    const ok = await confirm({
+      message: t('bookmarks.batchDeleteMarkConfirm', {
+        count,
+        defaultValue: `删除选中的 ${count} 条书签？\n删除后不可恢复！`,
+      }),
+      tone: 'danger',
+    })
+    if (!ok) return
     setBusy(true)
     try {
       const result = await api.deleteBookmarksBatch({ ids: Array.from(rightSelected) })
@@ -208,10 +215,14 @@ export function BookmarksPage({ onOpenBookmark }: BookmarksPageProps = {}) {
   /** 右栏「删本书全部」：按书删（与左栏批量等价，只是作用域限定在当前书）。 */
   const deleteAllMarksOfBook = async () => {
     if (!selectedBook) return
-    if (!window.confirm(t('bookmarks.deleteBookConfirm', {
-      name: selectedBook.bookName,
-      defaultValue: `删除《${selectedBook.bookName}》的全部书签？\n删除后不可恢复！`,
-    }))) return
+    const ok = await confirm({
+      message: t('bookmarks.deleteBookConfirm', {
+        name: selectedBook.bookName,
+        defaultValue: `删除《${selectedBook.bookName}》的全部书签？\n删除后不可恢复！`,
+      }),
+      tone: 'danger',
+    })
+    if (!ok) return
     setBusy(true)
     try {
       const result = await api.deleteBookmarksBatch({
@@ -233,11 +244,15 @@ export function BookmarksPage({ onOpenBookmark }: BookmarksPageProps = {}) {
     const targets = books.filter(book => leftSelected.has(bookKeyOf(book)))
     if (targets.length === 0) return
     const names = targets.map(book => book.bookName).join(t('common.separator', '、'))
-    if (!window.confirm(t('bookmarks.batchDeleteBookConfirm', {
-      count: targets.length,
-      names,
-      defaultValue: `删除选中的 ${targets.length} 本书的全部书签？\n（${names}）\n删除后不可恢复！`,
-    }))) return
+    const ok = await confirm({
+      message: t('bookmarks.batchDeleteBookConfirm', {
+        count: targets.length,
+        names,
+        defaultValue: `删除选中的 ${targets.length} 本书的全部书签？\n（${names}）\n删除后不可恢复！`,
+      }),
+      tone: 'danger',
+    })
+    if (!ok) return
     setBusy(true)
     try {
       const result = await api.deleteBookmarksBatch({

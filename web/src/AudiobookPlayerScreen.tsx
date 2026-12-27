@@ -10,6 +10,7 @@ import { useBackdropWheelForward } from './useBackdropWheel'
 import { OpenBook, VirtualChapterList } from './ReaderScreen'
 import { SourceSwitchModal, notifySourceSwitchFallback, remapChapterAfterSourceSwitch, switchBookSource } from './sourceSwitch'
 import { toast } from './Toast'
+import { useConfirm } from './ui/ConfirmDialog'
 import type { ReaderTheme } from './readerSettings'
 
 /**
@@ -138,6 +139,7 @@ export function audiobookCacheProgressMarkup(props: {
 
 export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: AudiobookPlayerScreenProps) {
   const { t } = useTranslation()
+  const confirmDialog = useConfirm()
   /**
    * 当前书籍。与漫画阅读器同一模型（见 `MangaReaderScreen` 的说明）：
    * 换源会换掉整本书（sourceId / bookUrl / 目录全变）⇒ 必须有一份可变状态；
@@ -396,7 +398,11 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
     const details = openBook.details
     try {
       if (inShelf) {
-        if (!confirm(t('shelf.removeFromShelfConfirm', { name: details.name, defaultValue: `移出“${details.name}”将清除书架、阅读进度和缓存封面，确定继续吗？` }))) return
+        const ok = await confirmDialog({
+          message: t('shelf.removeFromShelfConfirm', { name: details.name, defaultValue: `移出“${details.name}”将清除书架、阅读进度和缓存封面，确定继续吗？` }),
+          tone: 'danger',
+        })
+        if (!ok) return
         await api.removeFromBookshelf(details.sourceId, openBook.bookUrl)
         setInShelf(false)
         toast.info(t('reader.removedFromShelfToast', { name: details.name, defaultValue: `《${details.name}》已移出书架` }))

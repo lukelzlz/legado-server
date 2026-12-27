@@ -22,7 +22,7 @@ const bookmarksPage = page
 const rulesPage = src('ReplaceRulesPage.tsx')
 const readerScreen = src('ReaderScreen.tsx')
 const header = src('AppHeader.tsx')
-const mainTsx = src('main.tsx')
+const mainTsx = [src('app/router.ts'), src('app/App.tsx'), src('features/sources/SourcesPage.tsx')].join('\n')
 const apiTs = src('api.ts')
 const stylesCss = readAllStyles()
 const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'] as const
@@ -140,7 +140,7 @@ test('导航 - 顶栏新增「书签」一级入口，且页面可路由', () =>
   assert.match(header, /\| 'bookmarks'/)
   assert.match(header, /page === 'bookmarks' \? 'active' : ''/)
   assert.match(header, /onNavigate\('bookmarks'\)/)
-  assert.match(mainTsx, /location\.hash === '#bookmarks' \? 'bookmarks'/)
+  assert.match(mainTsx, /case '#bookmarks':\s*\n\s*return 'bookmarks'/)
   assert.match(mainTsx, /page === 'bookmarks' \? \(\s*<BookmarksPage onOpenBookmark=\{/)
   assert.ok(
     header.indexOf("onNavigate('shelf')") < header.indexOf("onNavigate('bookmarks')"),

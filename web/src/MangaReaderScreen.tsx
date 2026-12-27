@@ -7,6 +7,7 @@ import { OfflineCacheModal } from './OfflineCacheModal'
 import { OpenBook, VirtualChapterList } from './ReaderScreen'
 import { SourceSwitchModal, notifySourceSwitchFallback, remapChapterAfterSourceSwitch, switchBookSource } from './sourceSwitch'
 import { toast } from './Toast'
+import { useConfirm } from './ui/ConfirmDialog'
 import type { ReaderTheme } from './readerSettings'
 
 /**
@@ -129,6 +130,7 @@ export function mangaCacheProgressMarkup(props: {
 
 export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: MangaReaderScreenProps) {
   const { t } = useTranslation()
+  const confirmDialog = useConfirm()
   /**
    * 当前书籍。
    *
@@ -406,7 +408,11 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
     const details = openBook.details
     try {
       if (inShelf) {
-        if (!confirm(t('shelf.removeFromShelfConfirm', { name: details.name, defaultValue: `移出“${details.name}”将清除书架、阅读进度和缓存封面，确定继续吗？` }))) return
+        const ok = await confirmDialog({
+          message: t('shelf.removeFromShelfConfirm', { name: details.name, defaultValue: `移出“${details.name}”将清除书架、阅读进度和缓存封面，确定继续吗？` }),
+          tone: 'danger',
+        })
+        if (!ok) return
         await api.removeFromBookshelf(details.sourceId, openBook.bookUrl)
         setInShelf(false)
         toast.info(t('reader.removedFromShelfToast', { name: details.name, defaultValue: `《${details.name}》已移出书架` }))

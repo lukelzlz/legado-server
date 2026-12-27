@@ -6,6 +6,7 @@ import { api, ReplaceRule, ReplaceRuleGroupSummary, UNGROUPED_SOURCE_GROUP } fro
 import { Icon } from './icons'
 import { toast } from './Toast'
 import { useBackdropWheelForward } from './useBackdropWheel'
+import { useConfirm } from './ui/ConfirmDialog'
 
 export const NEW_RULE_GROUP_OPTION = '__new__'
 
@@ -39,6 +40,7 @@ interface ReplaceRuleGroupManagerModalProps {
 
 export function ReplaceRuleGroupManagerModal({ groups, onChanged, onClose }: ReplaceRuleGroupManagerModalProps) {
   const { t } = useTranslation()
+  const confirm = useConfirm()
   // 遮罩上的滚轮转发给弹窗内部滚动区
   const ruleBackdropRef = useRef<HTMLDivElement>(null)
   const ruleScrollRef = useRef<HTMLDivElement>(null)
@@ -146,7 +148,8 @@ export function ReplaceRuleGroupManagerModal({ groups, onChanged, onClose }: Rep
   }
 
   const handleDeleteGroup = async (group: ReplaceRuleGroupSummary) => {
-    if (!window.confirm(ruleGroupDeleteConfirmMessage(group, t))) return
+    const ok = await confirm({ message: ruleGroupDeleteConfirmMessage(group, t), tone: 'danger' })
+    if (!ok) return
     setBusy(true)
     try {
       const resp = await api.clearReplaceRuleGroup(group.name)

@@ -3,6 +3,8 @@ import { useBackdropWheelForward } from './useBackdropWheel'
 import { useTranslation } from 'react-i18next'
 import { api, HttpTts } from './api'
 import { Icon } from './icons'
+import { useAlert, useConfirm } from './ui/ConfirmDialog'
+import { toast } from './Toast'
 
 export interface HttpTtsManagerModalProps {
   onClose: () => void
@@ -16,6 +18,7 @@ export const HttpTtsManagerModal: React.FC<HttpTtsManagerModalProps> = ({
   currentTtsId,
 }) => {
   const { t } = useTranslation()
+  const confirm = useConfirm()
   const [list, setList] = useState<HttpTts[]>([])
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
@@ -57,7 +60,10 @@ export const HttpTtsManagerModal: React.FC<HttpTtsManagerModalProps> = ({
 
   const handleDelete = async (tts: HttpTts) => {
     if (!tts.id) return
-    const confirmed = window.confirm(t('tts.confirmDelete', '确定要删除该朗读引擎吗？\n{{name}}', { name: tts.name }))
+    const confirmed = await confirm({
+      message: t('tts.confirmDelete', '确定要删除该朗读引擎吗？\n{{name}}', { name: tts.name }),
+      tone: 'danger',
+    })
     if (!confirmed) return
     try {
       await api.deleteHttpTts(tts.id)
@@ -545,6 +551,7 @@ const HttpTtsEditDialog: React.FC<HttpTtsEditDialogProps> = ({
   useBackdropWheelForward(editBackdropRef, editBodyRef)
 
   const { t } = useTranslation()
+  const showAlert = useAlert()
   const [name, setName] = useState(initialTts.name)
   const [url, setUrl] = useState(initialTts.url)
   const [header, setHeader] = useState(initialTts.header || '')
@@ -554,11 +561,13 @@ const HttpTtsEditDialog: React.FC<HttpTtsEditDialogProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!name.trim()) {
-      alert(t('tts.nameRequired', '请输入引擎名称'))
+      toast.warning(t('tts.nameRequired', '请输入引擎名称'))
+      void showAlert({ message: t('tts.nameRequired', '请输入引擎名称') })
       return
     }
     if (!url.trim()) {
-      alert(t('tts.urlRequired', '请输入请求 URL'))
+      toast.warning(t('tts.urlRequired', '请输入请求 URL'))
+      void showAlert({ message: t('tts.urlRequired', '请输入请求 URL') })
       return
     }
     onSave({

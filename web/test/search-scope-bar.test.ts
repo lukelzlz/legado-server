@@ -163,7 +163,7 @@ test('search scope bar - reselecting a group reclaims its remaining source overr
   )
   assert.deepEqual(sourceIds, ['https://outside.example/'], '组内遗留独立勾选被收回，组外单源不受影响')
 
-  const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8')
+  const main = readFileSync(new URL('../src/features/library/LibraryPage.tsx', import.meta.url), 'utf8')
   assert.ok(main.includes("void api.sourcePicker('', [group])"), '外层选组必须查询该组成员')
   assert.ok(main.includes('removeGroupSourceOverrides('), '外层选组必须实际清理组内独立勾选')
   assert.ok(main.includes('searchStore.setSelectedSourceIds(sourceIds)'), '清理必须作用于最新搜索范围')

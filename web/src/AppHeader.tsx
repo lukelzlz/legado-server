@@ -5,6 +5,7 @@ import { Icon } from './icons'
 import { Logo } from './Logo'
 import { checkForAppUpdate, promptPwaInstall, subscribePwaInstall } from './PwaManager'
 import { toast } from './Toast'
+import { useConfirm } from './ui/ConfirmDialog'
 import type { ReaderSettings } from './readerSettings'
 import { SUPPORTED_LOCALES, type SupportedLocale, changeAppLanguage, getCurrentLocale } from './i18n'
 import { api } from './api'
@@ -17,7 +18,6 @@ export interface AppHeaderProps {
   searching?: boolean
   onSettingsChange: (next: ReaderSettings) => void
   onNavigate: (page: AppPage) => void
-  onOpenReplaceRules?: () => void
   onOpenOfflineCache?: () => void
   onLogout: () => void
 }
@@ -74,11 +74,11 @@ export function AppHeader({
   searching,
   onSettingsChange,
   onNavigate,
-  onOpenReplaceRules,
   onOpenOfflineCache,
   onLogout,
 }: AppHeaderProps) {
   const { t, i18n } = useTranslation()
+  const confirm = useConfirm()
   const [menuOpen, setMenuOpen] = useState(false)
   const [canInstall, setCanInstall] = useState(false)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
@@ -152,8 +152,16 @@ export function AppHeader({
     }
   }, [menuOpen])
 
-  const handleLogout = () => {
-    if (window.confirm(t('header.logoutConfirm'))) {
+  const handleLogout = async () => {
+    const ok = await confirm({
+      title: t('header.logout', '退出登录'),
+      message: t('header.logoutConfirm', '确定要退出登录吗？'),
+      confirmText: t('header.logout', '退出登录'),
+      cancelText: t('common.cancel', '取消'),
+      tone: 'danger',
+      theme: settings.theme,
+    })
+    if (ok) {
       setMenuOpen(false)
       onLogout()
     }
@@ -294,7 +302,7 @@ export function AppHeader({
             type="button"
             className="menu-logout-btn"
             role="menuitem"
-            onClick={handleLogout}
+            onClick={() => void handleLogout()}
           >
             <Icon name="logOut" />
             <span>{t('header.logout')}</span>

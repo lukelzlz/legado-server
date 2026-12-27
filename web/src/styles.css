@@ -7,4 +7,5 @@
 @import "./readerFonts.css" layer(base);
 @import "./styles/themes.css" layer(theme);
 @import "./styles/primitives.css" layer(components);
+@import "./styles/shell.css" layer(components);
 @import "./styles/utilities.css" layer(utilities);

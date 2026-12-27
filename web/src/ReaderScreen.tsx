@@ -2,6 +2,7 @@ import React, { CSSProperties, PointerEvent as ReactPointerEvent, TouchEvent as 
 import { useTranslation } from 'react-i18next'
 import { api, BookDetails, BookmarkRecord, Chapter, ReadingProgress, SearchResult } from './api'
 import { Icon } from './icons'
+import { useConfirm } from './ui/ConfirmDialog'
 import { imageCandidates } from './imageUrls'
 import { bookmarkOffsetFromPosition, bookmarkPositionFraction, bookmarkSnippet } from './bookmarkPos'
 import { BookmarkListModal } from './BookmarkListModal'
@@ -349,6 +350,7 @@ export function VirtualChapterList({
 
 export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange, onClose, startBookmark }: ReaderScreenProps) {
   const { t } = useTranslation()
+  const confirmDialog = useConfirm()
   const [currentBook, setCurrentBook] = useState<OpenBook>(openBook)
   const [chapterIndex, setChapterIndex] = useState(startIndex)
   const [content, setContent] = useState('')
@@ -1605,7 +1607,11 @@ export function ReaderScreen({ openBook, startIndex, settings, onSettingsChange,
 
   const toggleShelf = async () => {
     if (inShelf) {
-      if (!confirm(t('shelf.removeFromShelfConfirm', { name: bookName, defaultValue: `移出“${bookName}”将清除书架、阅读进度和缓存封面，确定继续吗？` }))) return
+      const ok = await confirmDialog({
+        message: t('shelf.removeFromShelfConfirm', { name: bookName, defaultValue: `移出“${bookName}”将清除书架、阅读进度和缓存封面，确定继续吗？` }),
+        tone: 'danger',
+      })
+      if (!ok) return
       await api.removeFromBookshelf(currentBook.details.sourceId, currentBook.bookUrl)
       setInShelf(false)
       toast.info(t('reader.removedFromShelfToast', { name: bookName, defaultValue: `《${bookName}》已移出书架` }))

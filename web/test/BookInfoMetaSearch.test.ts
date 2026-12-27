@@ -4,7 +4,11 @@ import { readFileSync } from 'node:fs'
 import { readAllStyles } from './readAllStyles'
 import { BookshelfItem, SearchResult } from '../src/api'
 
-const source = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8')
+const source = [
+  readFileSync(new URL('../src/features/shelf/BookInfoEditModal.tsx', import.meta.url), 'utf8'),
+  readFileSync(new URL('../src/features/shelf/BookDetailPage.tsx', import.meta.url), 'utf8'),
+  readFileSync(new URL('../src/features/shelf/ClearCacheScopeModal.tsx', import.meta.url), 'utf8'),
+].join('\n')
 const styles = readAllStyles()
 
 test('BookInfoMetaSearch - candidate covers generation from alternateSources', () => {
@@ -153,7 +157,7 @@ test('BookInfoMetaSearch - 简介编辑框使用界面字体而非等宽字体',
 
 test('BookInfoMetaSearch - 编辑/简介弹窗作为详情页兄弟节点，遮罩后详情页仍可见', () => {
   const start = source.indexOf('function BookManageModal')
-  const end = source.indexOf('function ClearCacheScopeModal', start)
+  const end = source.indexOf('export function BookDetailPage', start)
   assert.ok(start >= 0 && end > start, '未找到 BookManageModal')
   const body = source.slice(start, end)
   assert.equal(/if \(introOpen\)\s*\{\s*return/.test(body), false, '简介弹窗不能提前 return 掉详情页')

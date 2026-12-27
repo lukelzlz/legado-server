@@ -5,6 +5,7 @@ import { api, joinWebDavPath, webDavFileUrl, WebDavInfo, ProgressSyncSettings, B
 import { toast } from './Toast'
 import { backupImportNotes } from './backupImportNotes'
 import { Icon } from './icons'
+import { useConfirm, usePrompt } from './ui/ConfirmDialog'
 
 /**
  * 本地书籍支持的扩展名（**产品约束：只有 TXT 与 EPUB**）。
@@ -107,6 +108,8 @@ async function copyText(text: string, successMessage: string, failureMessage?: s
 
 export function WebDavSettingsPage() {
   const { t } = useTranslation()
+  const confirm = useConfirm()
+  const prompt = usePrompt()
   const [info, setInfo] = useState<WebDavInfo | null>(null)
   const [path, setPath] = useState('')
   const [loading, setLoading] = useState(true)
@@ -567,7 +570,12 @@ export function WebDavSettingsPage() {
   }
 
   const handleCreateFolder = async () => {
-    const name = window.prompt(t('webdav.folderNamePrompt', { defaultValue: '新建文件夹名称' }))?.trim()
+    const raw = await prompt({
+      title: t('webdav.folderNamePrompt', { defaultValue: '新建文件夹名称' }),
+      placeholder: t('webdav.folderNamePrompt', { defaultValue: '新建文件夹名称' }),
+      required: true,
+    })
+    const name = raw?.trim()
     if (!name) return
     setBusy(true)
     try {
@@ -584,7 +592,11 @@ export function WebDavSettingsPage() {
   const handleDelete = async (entry: { name: string; path: string; directory: boolean }) => {
     const targetName = entry.directory ? t('webdav.folder', { defaultValue: '文件夹' }) : t('webdav.file', { defaultValue: '文件' })
     const extraMsg = entry.directory ? t('webdav.deleteDirExtra', { defaultValue: '其中的内容会一并删除。' }) : ''
-    if (!window.confirm(t('webdav.deleteEntryConfirm', { target: targetName, name: entry.name, extra: extraMsg, defaultValue: `确定要删除${targetName}「${entry.name}」吗？${extraMsg}` }))) return
+    const ok = await confirm({
+      message: t('webdav.deleteEntryConfirm', { target: targetName, name: entry.name, extra: extraMsg, defaultValue: `确定要删除${targetName}「${entry.name}」吗？${extraMsg}` }),
+      tone: 'danger',
+    })
+    if (!ok) return
     setBusy(true)
     try {
       await api.webDavDelete(entry.path)
@@ -598,7 +610,10 @@ export function WebDavSettingsPage() {
   }
 
   const handleImport = async (entry: { name: string; path: string }) => {
-    if (!window.confirm(t('webdav.importBackupConfirm', { name: entry.name, defaultValue: `导入备份「${entry.name}」？\n会写入其中的书源、替换净化规则、书架、分组、书签与阅读进度（同名书源/规则按其 ID 覆盖，书架按书合并，进度只在更新时间较新时覆盖）。\n\n只有**手机本地图书**会被跳过——content:// / file:// 这类路径指向手机本机文件，服务端读不到。文本、漫画与听书都会正常导入（各自进对应的阅读器）；挂在被跳过书籍上的书签同样跳过。` }))) return
+    const ok = await confirm({
+      message: t('webdav.importBackupConfirm', { name: entry.name, defaultValue: `导入备份「${entry.name}」？\n会写入其中的书源、替换净化规则、书架、分组、书签与阅读进度（同名书源/规则按其 ID 覆盖，书架按书合并，进度只在更新时间较新时覆盖）。\n\n只有**手机本地图书**会被跳过——content:// / file:// 这类路径指向手机本机文件，服务端读不到。文本、漫画与听书都会正常导入（各自进对应的阅读器）；挂在被跳过书籍上的书签同样跳过。` }),
+    })
+    if (!ok) return
     setBusy(true)
     try {
       const summary = await api.webDavImport(entry.path)

@@ -5,6 +5,7 @@ import { SourceWebViewModal } from './SourceWebViewModal'
 import { useOnlineImport } from './onlineImport'
 import { isInlineBrowserTarget } from './sourceSettingsResult'
 import { ButtonSpinner } from './ButtonSpinner'
+import { useConfirm } from './ui/ConfirmDialog'
 
 interface SourceLoginModalProps {
   sourceId: string
@@ -20,6 +21,7 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
   onToast,
 }) => {
   const { t } = useTranslation()
+  const confirm = useConfirm()
   const [loading, setLoading] = useState(true)
   const [executing, setExecuting] = useState(false)
   const [executingAction, setExecutingAction] = useState<string | null>(null)
@@ -217,7 +219,8 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
   }
 
   const handleDeleteLoginHeader = async () => {
-    if (!confirm(t('source.confirmDeleteLoginHeader', '确定删除此书源保存的登录头吗？'))) return
+    const ok = await confirm({ message: t('source.confirmDeleteLoginHeader', '确定删除此书源保存的登录头吗？'), tone: 'danger' })
+    if (!ok) return
     try {
       await api.clearSourceLoginHeader(sourceId)
       onToast(t('source.loginHeaderDeleted', '登录头已删除'), 'success')
@@ -229,7 +232,8 @@ export const SourceLoginModal: React.FC<SourceLoginModalProps> = ({
   }
 
   const handleClearLoginInfo = async () => {
-    if (!confirm(t('source.confirmClearLoginInfo', '确定清空此书源的所有登录输入信息吗？'))) return
+    const ok = await confirm({ message: t('source.confirmClearLoginInfo', '确定清空此书源的所有登录输入信息吗？'), tone: 'danger' })
+    if (!ok) return
     try {
       await api.clearSourceLoginInfo(sourceId)
       setFormData({})

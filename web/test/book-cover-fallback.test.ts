@@ -15,7 +15,12 @@ import { BookCover, coverSources } from '../src/BookCover'
 //
 // 修复方式：候选链「本地副本 → 外链」逐个 `onError` 回退，全部失败显示首字占位。
 
-const source = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8')
+const source = [
+  readFileSync(new URL('../src/features/shelf/shelfHelpers.ts', import.meta.url), 'utf8'),
+  readFileSync(new URL('../src/features/shelf/ShelfPage.tsx', import.meta.url), 'utf8'),
+  readFileSync(new URL('../src/features/shelf/BookDetailPage.tsx', import.meta.url), 'utf8'),
+  readFileSync(new URL('../src/features/shelf/ClearCacheScopeModal.tsx', import.meta.url), 'utf8'),
+].join('\n')
 
 const proxy = (url: string) => `/api/image-proxy?url=${encodeURIComponent(url)}`
 

@@ -12,7 +12,10 @@ import { readFileSync } from 'node:fs'
 //
 // 服务端侧的语义由 ShelfCoverPreservationTest（Kotlin）锁定；这里锁定前端不再发出这种请求。
 
-const source = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8')
+const source = [
+  readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8'),
+  readFileSync(new URL('../src/features/shelf/BookInfoEditModal.tsx', import.meta.url), 'utf8'),
+].join('\n')
 
 /** 截取一个具名箭头函数/方法体（按花括号配平），避免拿整份文件做字符串包含式断言。 */
 function extractFunctionBody(text: string, signature: string): string | null {

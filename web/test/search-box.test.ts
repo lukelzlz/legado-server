@@ -186,9 +186,9 @@ test('search box - 移动端媒体查询保留安全区变量，不硬编码覆�
 })
 
 test('search box - 书库页复用同一个 SearchBox（不得在 main.tsx 里再内联一份搜索框）', () => {
-  const main = sourceOf('main.tsx')
+  const main = sourceOf('features/library/LibraryPage.tsx')
 
-  assert.ok(/import \{ SearchBox \} from '\.\/SearchBox'/.test(main), 'main.tsx 必须复用 SearchBox 组件')
+  assert.ok(/import \{ SearchBox \} from '\.\.\/\.\.\/SearchBox'/.test(main), 'LibraryPage 必须复用 SearchBox 组件')
   assert.ok(main.includes('<SearchBox'), 'LibraryPage 必须渲染 SearchBox')
   assert.equal(
     /<form onSubmit=\{handleSearch\}>/.test(main),

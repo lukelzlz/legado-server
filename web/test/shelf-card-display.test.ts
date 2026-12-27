@@ -3,7 +3,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { readAllStyles } from './readAllStyles'
 
-const source = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8')
+const source = [
+  readFileSync(new URL('../src/features/shelf/ShelfPage.tsx', import.meta.url), 'utf8'),
+  readFileSync(new URL('../src/features/shelf/BookDetailPage.tsx', import.meta.url), 'utf8'),
+].join('\n')
 const styles = readAllStyles()
 
 test('shelf card shows the actual reading chapter name instead of 第 N 章 when available', () => {

@@ -100,15 +100,14 @@ function translationOf(locale: (typeof LOCALES)[number]): Record<string, any> {
 
 /** 按名字切出 `main.tsx` 里的顶层函数（到下一个顶层 `function ` 为止）。 */
 function topLevelFunctionSource(source: string, name: string): string {
-  const start = source.indexOf(`function ${name}(`)
-  assert.ok(start > -1, `main.tsx 必须存在 ${name}`)
-  const next = source.slice(start + 1).search(/\nfunction /)
-  assert.ok(next > -1, `没法定位 ${name} 的结尾`)
-  return source.slice(start, start + 1 + next)
+  const start = source.search(new RegExp(`(?:export )?function ${name}\\(`))
+  assert.ok(start > -1, `source 必须存在 ${name}`)
+  const next = source.slice(start + 1).search(/\n(?:export )?function /)
+  return next > -1 ? source.slice(start, start + 1 + next) : source.slice(start)
 }
 
-const bookManageModalSource = () => topLevelFunctionSource(readSource('main.tsx'), 'BookManageModal')
-const clearCacheModalSource = () => topLevelFunctionSource(readSource('main.tsx'), 'ClearCacheScopeModal')
+const bookManageModalSource = () => topLevelFunctionSource(readSource('features/shelf/BookDetailPage.tsx'), 'BookManageModal')
+const clearCacheModalSource = () => topLevelFunctionSource(readSource('features/shelf/ClearCacheScopeModal.tsx'), 'ClearCacheScopeModal')
 
 /**
  * 按源码顺序抽出一段 JSX 里所有 `<button …>…</button>` 元素（**含子节点**——`<strong>` 文案在开标签之后，
@@ -144,7 +143,7 @@ const modalButtons = () => extractButtonElements(clearCacheModalSource())
 
 /** `ShelfPage.clearCache` 处理函数的源码片段。 */
 function clearCacheHandler(): string {
-  const source = readSource('main.tsx')
+  const source = readSource('features/shelf/BookDetailPage.tsx')
   const start = source.indexOf('const clearCache = async (item: BookshelfItem, scope: ClearCacheScope) => {')
   assert.ok(start > -1, 'ShelfPage 必须有按 scope 的 clearCache 处理函数')
   const end = source.indexOf('\n  }\n', start)
@@ -212,7 +211,7 @@ test('shelf-clear-cache - 点这一行不再 confirm，而是打 onClearCache �
     `onClick 必须只打 onClearCache 打开范围弹窗，实际：${onClickOf(clearRow!.element)}`,
   )
 
-  const source = readSource('main.tsx')
+  const source = readSource('features/shelf/BookDetailPage.tsx')
   // props 链路：声明 → 书架页传入 → 弹窗内部不绕过 props 直调
   assert.ok(/onClearCache:\s*\(\)\s*=>\s*void/.test(bookManageModalSource()), 'BookManageModal 必须声明 onClearCache prop')
   assert.ok(
@@ -340,7 +339,7 @@ test('shelf-clear-cache - stepsForScope 精确：服务器=3 步且零本机；�
 // ---------------------------------------------------------------------------
 
 test('shelf-clear-cache - clearCache 唯一按 stepsForScope(scope) 循环派发：四个清理调用各一处且全在循环内', () => {
-  const source = readSource('main.tsx')
+  const source = readSource('features/shelf/BookDetailPage.tsx')
   const handler = clearCacheHandler()
 
   const loopAt = handler.indexOf('for (const step of stepsForScope(scope))')
@@ -416,14 +415,17 @@ test('shelf-clear-cache - 每步独立 try/catch 单点记账（只点名实际�
 })
 
 test('shelf-clear-cache - 范围弹窗在书架页以平级条件分支挂载（层级互斥），并把 theme 一路传下去', () => {
-  const source = readSource('main.tsx')
+  const source = readSource('features/shelf/BookDetailPage.tsx')
 
   assert.ok(/\{clearingCacheItem && \(\s*\n\s*<ClearCacheScopeModal/.test(source), '范围弹窗必须由 {clearingCacheItem && ...} 平级挂载（不嵌在书籍管理弹窗里）')
   assert.ok(/theme=\{theme\}/.test(source), '必须把 theme 传进范围弹窗（portal 后靠它绑主题变量）')
   assert.ok(/busy=\{clearingCache\}/.test(source), '必须把忙碌态传进去（清理中禁止再点）')
   assert.ok(/onPick=\{scope => void clearCache\(clearingCacheItem, scope\)\}/.test(source), 'onPick 必须把用户选定的 scope 交给 clearCache')
-  assert.ok(/function ShelfPage\(\{ onOpen, theme \}/.test(source), 'ShelfPage 必须显式接收 theme')
-  assert.ok(/<ShelfPage theme=\{settings\.theme\}/.test(source), 'App 必须把 settings.theme 传给 ShelfPage')
+  assert.ok(/function BookDetailPage\(\{[\s\S]*?\btheme\b/.test(source), 'BookDetailPage 必须显式接收 theme')
+  assert.ok(/function ShelfPage\(\{ onOpen, theme \}/.test(readSource('features/shelf/ShelfPage.tsx')), 'ShelfPage 必须显式接收 theme')
+  const appSource = readSource('app/App.tsx')
+  assert.ok(/<ShelfPage theme=\{settings\.theme\}/.test(appSource), 'App 必须把 settings.theme 传给 ShelfPage')
+  assert.ok(/<BookDetailPage\s+theme=\{settings\.theme\}/.test(appSource), 'App 必须把 settings.theme 传给 BookDetailPage')
 
   // 平级挂载的证据：范围弹窗与书籍管理弹窗是两个互斥的顶层条件分支
   const manageAt = source.indexOf('{managingItem && (')
@@ -501,7 +503,7 @@ test('shelf-clear-cache - issue #66：点遮罩 / 执行完在组件侧都走同
   assert.ok(!/onPick/.test(onClickOf(cancel)), '取消不得触发任何 scope')
 
   // 而 onClose 在书架页被解释成 closeClearCacheScope（只退一级，不关一级）
-  const source = readSource('main.tsx')
+  const source = readSource('features/shelf/BookDetailPage.tsx')
   assert.ok(
     /onClose=\{\(\) => dispatchShelfModal\(\{\s*type: 'closeClearCacheScope'\s*\}\)\}/.test(source),
     '范围弹窗的 onClose 必须只退一级（closeClearCacheScope）',
@@ -588,8 +590,8 @@ test('shelf-clear-cache - 本地书的「服务器缓存」副说明走条件文
   assert.ok(helper.includes("item.bookUrl.startsWith('local://')"), 'isLocalBook 必须判 local:// 路径')
   // main.tsx 必须复用同一份判据，不得再各自内联一份（否则三个入口迟早分叉）
   assert.ok(
-    /import \{ isLocalBook \} from '\.\/localBook'/.test(readSource('main.tsx')),
-    'main.tsx 必须从 localBook 模块复用 isLocalBook',
+    /import \{ isLocalBook \} from '\.\.\/\.\.\/localBook'/.test(readSource('features/shelf/BookDetailPage.tsx')),
+    'BookDetailPage.tsx 必须从 localBook 模块复用 isLocalBook',
   )
 
   // 四语齐全、非空、互不雷同，且都必须点明"正文不会被删"
@@ -746,7 +748,7 @@ test('shelf-clear-cache - confirm() 的旧文案已改造为弹窗副说明：cl
     assert.ok(!('clearCacheConfirm' in translationOf(locale).shelf), `${locale} 不得残留 clearCacheConfirm`)
     assert.ok('clearCacheHint' in translationOf(locale).shelf, `${locale} 必须有 clearCacheHint（副说明）`)
   }
-  const main = readSource('main.tsx')
+  const main = [readSource('features/shelf/BookDetailPage.tsx'), readSource('features/shelf/ClearCacheScopeModal.tsx'), readSource('features/shelf/ShelfPage.tsx')].join('\n')
   assert.ok(!main.includes('clearCacheConfirm'), 'main.tsx 里不得残留 clearCacheConfirm 引用')
 })
 

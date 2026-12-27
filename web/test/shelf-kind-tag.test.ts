@@ -185,15 +185,15 @@ test('书架角标 - .shelf-card-tag-local 几何与漫画 / 听书 / 小说完�
 test('书架角标 - ShelfPage 接线：四类角标由 ShelfKindTag 唯一产出，本地书按身份判 local', () => {
   // main.tsx 末尾有 createRoot(document.getElementById('root')!)，无法在 Node 里 import，
   // 因此这里只做接线断言：保证抽出的组件没有变成没人用的死代码。
-  const source = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../src/features/shelf/ShelfPage.tsx', import.meta.url), 'utf8')
 
   assert.ok(
     source.includes('<ShelfKindTag bookKind={item.bookKind} local={isLocalBook(item)} />'),
     '书架卡片必须挂载 <ShelfKindTag bookKind={item.bookKind} local={isLocalBook(item)} />（本地身份优先于服务端 book_kind）',
   )
   assert.ok(
-    /import \{ isLocalBook \} from '\.\/localBook'/.test(source),
-    'main.tsx 必须复用 localBook 模块的判据（不得再内联一份）',
+    /import \{ isLocalBook \} from '\.\.\/\.\.\/localBook'/.test(source),
+    'ShelfPage.tsx 必须复用 localBook 模块的判据（不得再内联一份）',
   )
   // 修复前：本地书是**左上角**另起一个 span（与右上「小说」同显）。四类互斥后必须只剩一处。
   assert.ok(
@@ -234,15 +234,15 @@ function shelfBook(overrides: Partial<BookshelfItem> = {}): BookshelfItem {
 
 /** 按名字切出 `main.tsx` 里的顶层函数（到下一个顶层 `function ` 为止）。 */
 function topLevelFunctionSource(source: string, name: string): string {
-  const start = source.indexOf(`function ${name}(`)
-  assert.ok(start > -1, `main.tsx 必须存在 ${name}`)
-  const next = source.slice(start + 1).search(/\nfunction /)
+  const start = source.search(new RegExp(`(?:export )?function ${name}\\(`))
+  assert.ok(start > -1, `source 必须存在 ${name}`)
+  const next = source.slice(start + 1).search(/\n(?:export )?function /)
   assert.ok(next > -1, `没法定位 ${name} 的结尾`)
   return source.slice(start, start + 1 + next)
 }
 
 test('书籍管理弹窗 - 本地书的「离线缓存」与「清除缓存」两行**整段条件渲染**（不是禁用）', () => {
-  const mainTsx = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const mainTsx = readFileSync(new URL('../src/features/shelf/BookDetailPage.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   const modal = topLevelFunctionSource(mainTsx, 'BookManageModal')
 
   // ① 「离线缓存全本 / 重新缓存 / 重试离线缓存」：onCache 那行必须被 !isLocalBook(item) 罩住

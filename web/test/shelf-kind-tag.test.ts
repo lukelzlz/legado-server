@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import React from 'react'
 import { readFileSync } from 'node:fs'
+import { readAllStyles } from './readAllStyles'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { changeAppLanguage, resources, SUPPORTED_LOCALES } from '../src/i18n'
 import { ShelfKindTag } from '../src/ShelfKindTag'
@@ -151,7 +152,7 @@ test('书架角标 - localTag 的 zh-TW 必须是「本機」、en 不得含中�
 })
 
 test('书架角标 - .shelf-card-tag-local 几何与漫画 / 听书 / 小说完全一致，仅背景色为中性灰', () => {
-  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
+  const css = readAllStyles()
 
   const ruleBody = (cls: string): string => {
     const matched = css.match(new RegExp(`\\.${cls}\\s*\\{([^}]*)\\}`))

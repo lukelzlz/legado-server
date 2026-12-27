@@ -5,7 +5,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const stylesCss = fs.readFileSync(path.resolve(__dirname, '../src/styles.css'), 'utf-8')
+import { readAllStyles } from './readAllStyles'
+const stylesCss = readAllStyles()
 const readerScreenTsx = fs.readFileSync(path.resolve(__dirname, '../src/ReaderScreen.tsx'), 'utf-8')
 
 test('ReaderChapterControlBar - CSS styles and animation contracts', () => {

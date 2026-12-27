@@ -17,9 +17,10 @@ import { ButtonSpinner } from '../src/ButtonSpinner.tsx'
  * 3. 换源、清除缓存、书籍编辑保存、书源登录、网络导入等关键场景的 Spinner 与禁用保护。
  */
 
+import { readAllStyles } from './readAllStyles'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const sourceOf = (file: string) => fs.readFileSync(path.join(here, '..', 'src', file), 'utf8')
-const stylesCss = () => sourceOf('styles.css')
+const stylesCss = () => readAllStyles()
 
 test('loading states - ButtonSpinner 渲染契约与无障碍属性', () => {
   const htmlDefault = renderToStaticMarkup(React.createElement(ButtonSpinner))

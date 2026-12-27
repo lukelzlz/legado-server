@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { HttpTtsManagerModal } from '../src/HttpTtsManagerModal'
 import { TtsSettingsModal } from '../src/TtsSettingsModal'
+import { readAllStyles } from './readAllStyles'
 import { defaultReaderSettings, ensureValidTtsSettings, loadReaderSettings } from '../src/readerSettings'
 
 test('HttpTtsManagerModal - renders modal layout with toolbar and empty prompt correctly', () => {
@@ -78,7 +79,7 @@ test('CSS - secondary button and tts timer grid styles alignment', async () => {
   const path = await import('node:path')
   const { fileURLToPath } = await import('node:url')
   const __dirname = path.dirname(fileURLToPath(import.meta.url))
-  const css = fs.readFileSync(path.resolve(__dirname, '../src/styles.css'), 'utf-8')
+  const css = readAllStyles()
 
   // secondary-button should be formally declared with primary-button metrics
   assert.ok(css.includes('.primary-button, .secondary-button'))

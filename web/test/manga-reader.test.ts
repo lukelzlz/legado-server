@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { renderToStaticMarkup } from 'react-dom/server'
 import '../src/i18n'
 import { MangaReaderScreen } from '../src/MangaReaderScreen'
+import { readAllStyles } from './readAllStyles'
 import { api } from '../src/api'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -153,7 +154,7 @@ test('main.tsx - 漫画分支必须传入主 UI 主题（app-shell + 显式 them
 })
 
 test('styles.css - 漫画样式已声明（含书架漫画徽标）', () => {
-  const css = read('../src/styles.css')
+  const css = readAllStyles()
 
   for (const selector of ['.manga-scroll', '.manga-image-frame', '.manga-image-failed', '.shelf-card-tag-comic']) {
     assert.ok(css.includes(selector), `styles.css 必须声明 ${selector}`)
@@ -182,9 +183,11 @@ test('漫画 UI - 沉浸式交互与图片加载进度（借参考实现的交�
 })
 
 test('漫画 UI - 主题兼容硬约束：漫画样式不得写死任何颜色', () => {
-  const css = read('../src/styles.css')
-  const block = css.slice(css.indexOf('漫画阅读器（方案 E）'))
-  assert.ok(block.length > 0, '必须能找到漫画样式块')
+  const css = readAllStyles()
+  const start = css.indexOf('漫画阅读器（方案 E）')
+  assert.ok(start >= 0, '必须能找到漫画样式块')
+  const nextImport = css.indexOf('/* --- @import ', start)
+  const block = nextImport > start ? css.slice(start, nextImport) : css.slice(start)
 
   // 写死颜色会在夜间模式下变成"透光背景 + 隐形黑字"（AGENTS.md 记过这条）
   assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(block), '漫画样式严禁出现十六进制颜色，必须用主题变量')

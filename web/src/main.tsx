@@ -10,7 +10,7 @@ import { OpenBook, ReaderScreen } from './ReaderScreen'
 import { MangaReaderScreen } from './MangaReaderScreen'
 import { AudiobookPlayerScreen } from './AudiobookPlayerScreen'
 import { loadReaderSettings, ReaderSettings, ReaderTheme, saveReaderSettings } from './readerSettings'
-import { AppHeader } from './AppHeader'
+import { AppHeader, syncDocumentTheme } from './AppHeader'
 import { cleanAuthor, cleanTitle, defaultSearchFilters, filterSearchGroups, isExactMatch, isPopularMatch, SearchFilters, SearchGroup, SortMode } from './searchFilters'
 import { groupSearchResults, searchStore, SourceChoice, SourceChoiceStatus, useSearchStore } from './searchStore'
 import { SourceSwitchModal } from './SourceSwitchModal'
@@ -47,7 +47,6 @@ import { toast, ToastContainer } from './Toast'
 import { formatSourceJson } from './sourceFormat'
 import { SourceDebugPanel } from './SourceDebugPanel'
 import './styles.css'
-import './readerFonts.css'
 import './i18n'
 import { changeAppLanguage, normalizeLocale } from './i18n'
 
@@ -4484,12 +4483,20 @@ function App() {
 
   useEffect(() => {
     saveReaderSettings(settings)
-    if (typeof document !== 'undefined') {
-      document.documentElement.classList.remove('theme-light', 'theme-paper', 'theme-dark')
-      document.documentElement.classList.add(`theme-${settings.theme}`)
-      document.body.classList.remove('theme-light', 'theme-paper', 'theme-dark')
-      document.body.classList.add(`theme-${settings.theme}`)
+    syncDocumentTheme(settings.theme)
+    if (settings.theme !== 'auto' || typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return
     }
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const onSchemeChange = () => {
+      syncDocumentTheme('auto')
+    }
+    if (typeof media.addEventListener === 'function') {
+      media.addEventListener('change', onSchemeChange)
+      return () => media.removeEventListener('change', onSchemeChange)
+    }
+    media.addListener?.(onSchemeChange)
+    return () => media.removeListener?.(onSchemeChange)
   }, [settings])
 
   /**

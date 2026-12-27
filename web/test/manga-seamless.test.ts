@@ -7,8 +7,9 @@ import '../src/i18n'
 import { mangaImageFrameClass } from '../src/MangaReaderScreen'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
+import { readAllStyles } from './readAllStyles'
 const read = (relative: string) => readFileSync(path.resolve(here, relative), 'utf8')
-const css = read('../src/styles.css')
+const css = readAllStyles()
 const componentSource = read('../src/MangaReaderScreen.tsx')
 
 /** 取出某个选择器的规则块（第一个匹配），断言时只关心块内声明。 */

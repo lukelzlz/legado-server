@@ -16,6 +16,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const src = (name: string) =>
   fs.readFileSync(path.resolve(here, '../src', name), 'utf-8').replace(/\r\n/g, '\n')
 
+import { readAllStyles } from './readAllStyles'
 const page = src('BookmarksPage.tsx')
 const bookmarksPage = page
 const rulesPage = src('ReplaceRulesPage.tsx')
@@ -23,7 +24,7 @@ const readerScreen = src('ReaderScreen.tsx')
 const header = src('AppHeader.tsx')
 const mainTsx = src('main.tsx')
 const apiTs = src('api.ts')
-const stylesCss = src('styles.css')
+const stylesCss = readAllStyles()
 const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'] as const
 
 const mark = (patch: Partial<BookmarkRecord>): BookmarkRecord => ({

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { api } from '../src/api'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
+import { readAllStyles } from './readAllStyles'
 const read = (relative: string) => readFileSync(path.resolve(here, relative), 'utf8')
 
 /**
@@ -87,7 +88,7 @@ test('P2 - 缓存管理：服务端图片缓存与本机缓存分开显示', () 
 })
 
 test('P2 - 服务端缓存区块样式同样只用主题变量', () => {
-  const css = read('../src/styles.css')
+  const css = readAllStyles()
   const start = css.indexOf('.server-cache-section')
   assert.ok(start > 0, '必须能找到服务端缓存区块样式')
   const block = css.slice(start, start + 1600)

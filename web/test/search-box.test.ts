@@ -22,7 +22,8 @@ import { clearSearchInput, handleSearchKeyDown, SearchBox } from '../src/SearchB
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const sourceOf = (file: string) => fs.readFileSync(path.join(here, '..', 'src', file), 'utf8')
-const stylesCss = () => sourceOf('styles.css')
+import { readAllStyles } from './readAllStyles'
+const stylesCss = () => readAllStyles()
 
 const render = (overrides: Partial<React.ComponentProps<typeof SearchBox>> = {}) =>
   renderToStaticMarkup(

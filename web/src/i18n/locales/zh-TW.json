@@ -53,7 +53,10 @@
     "more": "更多",
     "saved": "已儲存",
     "select": "選擇模式",
-    "separator": "、"
+    "separator": "、",
+    "dialogClose": "關閉對話方塊",
+    "confirmAction": "請確認操作",
+    "inputPlaceholder": "請輸入內容"
   },
   "header": {
     "shelf": "書架",
@@ -87,7 +90,16 @@
     "webdavTitle": "WebDAV 檔案服務",
     "openMenu": "開啟功能選單",
     "closeMenu": "關閉功能選單",
-    "bookmarks": "書籤"
+    "bookmarks": "書籤",
+    "themeSepia": "羊皮",
+    "themeInk": "墨黑",
+    "themeAuto": "跟隨系統",
+    "more": "更多",
+    "settings": "資料與設定",
+    "groupReading": "閱讀",
+    "groupManage": "管理",
+    "collapseSidebar": "收合側欄",
+    "expandSidebar": "展開側欄"
   },
   "login": {
     "brand": "閱讀伺服器",
@@ -716,7 +728,10 @@
     "emptyChaptersHint": "沒有拿到這本書的章節列表，通常是書源規則或目錄快取出了問題。返回書架重試一次，仍不行就換一個書源。",
     "refreshChapter": "重新整理目前章節",
     "refreshChapterDone": "目前章節已重新整理",
-    "refreshChapterFailed": "重新整理章節失敗"
+    "refreshChapterFailed": "重新整理章節失敗",
+    "themeSepia": "羊皮",
+    "themeInk": "墨黑",
+    "themeAuto": "跟隨系統"
   },
   "tts": {
     "title": "聽書設定",
@@ -1665,5 +1680,19 @@
     "coverRefreshResult": "封面：成功 {{fetched}} 張，失敗 {{failed}} 本，跳過 {{skipped}} 本",
     "openMark": "跳到這條書籤的位置",
     "notInShelf": "這本書不在書架裡，無法跳轉（書籤仍保留）"
+  },
+  "bottomNav": {
+    "title": "底部導覽列",
+    "desc": "自訂行動端底部顯示的入口數量（2–6 項，含固定的「更多」入口）。",
+    "tabCount": "目前 {{count}} / 6 項",
+    "pinnedLabel": "已固定入口",
+    "availableLabel": "可新增入口",
+    "moreFixed": "更多（固定）",
+    "moreHint": "未固定到欄位的頁面皆可透過「更多」存取。",
+    "minHint": "至少保留 1 個固定入口（共 2 項）。",
+    "maxHint": "最多可固定 5 個入口（共 6 項）。",
+    "reset": "恢復預設",
+    "moveUp": "上移",
+    "moveDown": "下移"
   }
 }

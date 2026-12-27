@@ -22,11 +22,51 @@ export interface AppHeaderProps {
   onLogout: () => void
 }
 
-export const APP_THEMES: ReadonlyArray<{ id: ReaderSettings['theme']; name: string; key: string }> = [
+export type AppTheme = 'light' | 'sepia' | 'paper' | 'dark' | 'ink' | 'auto'
+export type ResolvedAppTheme = Exclude<AppTheme, 'auto'>
+
+export const RESOLVED_THEME_IDS: ReadonlyArray<ResolvedAppTheme> = [
+  'light',
+  'sepia',
+  'paper',
+  'dark',
+  'ink',
+]
+
+export const APP_THEMES: ReadonlyArray<{ id: AppTheme; name: string; key: string }> = [
   { id: 'light', name: '晓白', key: 'header.themeLight' },
+  { id: 'sepia', name: '羊皮', key: 'header.themeSepia' },
   { id: 'paper', name: '护眼', key: 'header.themePaper' },
   { id: 'dark', name: '夜读', key: 'header.themeDark' },
+  { id: 'ink', name: '墨黑', key: 'header.themeInk' },
+  { id: 'auto', name: '跟随系统', key: 'header.themeAuto' },
 ]
+
+export function resolveAppTheme(theme: AppTheme): ResolvedAppTheme {
+  if (theme !== 'auto') return theme
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    try {
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+    } catch {
+      return 'light'
+    }
+  }
+  return 'light'
+}
+
+export function syncDocumentTheme(theme: AppTheme): ResolvedAppTheme {
+  const resolved = resolveAppTheme(theme)
+  if (typeof document !== 'undefined') {
+    const classesToRemove = [...RESOLVED_THEME_IDS.map(id => `theme-${id}`), 'theme-auto']
+    document.documentElement.classList.remove(...classesToRemove)
+    document.documentElement.classList.add(`theme-${resolved}`)
+    if (document.body) {
+      document.body.classList.remove(...classesToRemove)
+      document.body.classList.add(`theme-${resolved}`)
+    }
+  }
+  return resolved
+}
 
 export function AppHeader({
   page,
@@ -119,7 +159,7 @@ export function AppHeader({
     }
   }
 
-  const handleThemeChange = (theme: ReaderSettings['theme']) => {
+  const handleThemeChange = (theme: AppTheme) => {
     onSettingsChange({ ...settings, theme })
   }
 
@@ -180,7 +220,7 @@ export function AppHeader({
           <div className="menu-section-label">{t('header.language')}</div>
           <div className="menu-lang-grid" role="radiogroup" aria-label={t('header.language')}>
             {SUPPORTED_LOCALES.map(loc => {
-              const isSelected = (i18n.language || getCurrentLocale()) === loc.code
+              const isSelected = getCurrentLocale() === loc.code
               return (
                 <button
                   key={loc.code}

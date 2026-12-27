@@ -15,7 +15,8 @@ const src = (name: string) => fs.readFileSync(path.resolve(here, '../src', name)
 const readerScreen = src('ReaderScreen.tsx')
 const bookmarkModal = src('BookmarkListModal.tsx')
 const apiTs = src('api.ts')
-const stylesCss = src('styles.css')
+import { readAllStyles } from './readAllStyles'
+const stylesCss = readAllStyles()
 const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'] as const
 
 // ---------------------------------------------------------------------------

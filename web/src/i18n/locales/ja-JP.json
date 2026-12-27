@@ -740,7 +740,13 @@
     "refreshChapterFailed": "章の更新に失敗しました",
     "themeSepia": "セピア",
     "themeInk": "インク",
-    "themeAuto": "システム"
+    "themeAuto": "システム",
+    "prefetchAllToServer": "全話をサーバーにプリフェッチ",
+    "prefetchAllToServerTitle": "全話をサーバーに事前キャッシュし、閲覧・再生時に優先利用します",
+    "chromeSection": "表示と没入モード",
+    "dockToolbars": "ツールバーを固定表示",
+    "dockToolbarsHint": "デスクトップで上下バーを常時表示します。オフにすると中央タップで切替できます",
+    "sidebarPinnedHint": "ワイド画面で目次を左側に固定表示します"
   },
   "tts": {
     "title": "朗読設定",

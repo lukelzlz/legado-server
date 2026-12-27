@@ -303,16 +303,19 @@ test('清缓存范围弹窗 - 本地书永远进不了 clearCacheScope 层（red
 
 test('阅读器目录抽屉 - 本地书整段不渲染缓存区（4 个 cache-range-btn + 自定义范围 + 下载到本设备）', () => {
   const reader = readFileSync(new URL('../src/ReaderScreen.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const tocDrawer = readFileSync(new URL('../src/features/reader/novel/components/ReaderTocDrawer.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const tocFooter = readFileSync(new URL('../src/features/reader/shared/TocCacheFooter.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
-  // 整个 `drawer-cache-section` 必须被 `{!localBook && (` 罩住（Guard 与元素之间只允许注释）
+  // 整个 `drawer-cache-section` 必须被 `{!isLocal && (` 罩住
   assert.ok(
-    /\{!localBook && \(\s*(?:\/\*[\s\S]*?\*\/\s*)?<div className="drawer-cache-section">/.test(reader),
-    '阅读器目录抽屉的整个缓存区必须由 {!localBook && ( ... )} 条件渲染',
+    /\{!isLocal && \(\s*<div className="drawer-cache-section">/.test(tocFooter),
+    '阅读器目录抽屉的整个缓存区必须由 {!isLocal && ( ... )} 条件渲染',
   )
-  // 四类缓存按钮 / 自定义范围 / 下载到本设备都必须仍在**同一个**缓存区里（不能有第二个未加守卫的副本）
-  assert.equal((reader.match(/className="cache-range-btn"/g) ?? []).length, 4, '四个范围按钮必须都还在缓存区里')
-  assert.equal((reader.match(/className="cache-local-sync-row"/g) ?? []).length, 1, '「下载到本设备」必须只有一处')
-  assert.equal((reader.match(/className="drawer-cache-section"/g) ?? []).length, 1, '缓存区只能有一处（否则守卫会漏掉一处）')
+  // 小说通过 ReaderTocDrawer 传入 isLocal={localBook} 且不含 includeCurrentButton（4 个范围按钮）
+  assert.ok(tocDrawer.includes('isLocal={localBook}'), 'ReaderTocDrawer 必须透传 localBook')
+  assert.ok(!tocDrawer.includes('includeCurrentButton'), '小说目录保持 4 个缓存范围按钮')
+  assert.equal((tocFooter.match(/className="cache-local-sync-row"/g) ?? []).length, 1, '「下载到本设备」必须只有一处')
+  assert.equal((tocFooter.match(/className="drawer-cache-section"/g) ?? []).length, 1, '缓存区只能有一处（否则守卫会漏掉一处）')
   // 本地书判据必须复用共享模块（与服务端同源）
   assert.ok(/import \{ isLocalBook \} from '\.\/localBook'/.test(reader), 'ReaderScreen 必须复用 localBook 模块的判据')
   assert.ok(
@@ -320,6 +323,6 @@ test('阅读器目录抽屉 - 本地书整段不渲染缓存区（4 个 cache-ra
     '阅读器必须按当前书身份算出 localBook',
   )
   // 缓存区之外的动作（换源 / 加书架）不得被顺手隐藏
-  const footerActions = reader.slice(reader.indexOf('<div className="drawer-footer-actions">'))
+  const footerActions = tocFooter.slice(tocFooter.indexOf('<div className="drawer-footer-actions">'))
   assert.ok(footerActions.includes('reader.switchSource') && footerActions.includes('reader.addToShelf'), '换源 / 加书架必须保持原样')
 })

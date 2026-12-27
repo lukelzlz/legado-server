@@ -174,9 +174,10 @@ test('漫画 UI - 沉浸式交互与图片加载进度（借参考实现的交�
   // ③ 图片适配（适宽 / 原始尺寸）
   assert.ok(source.includes("'original'") && source.includes('is-fit-original'), '必须有原始尺寸模式')
   // ④ 复用本项目阅读器外壳与设置排版 —— 不新造一套，才能与文本阅读器观感一致
+  const drawerSource = read('../src/features/reader/shared/ReaderDrawer.tsx')
   assert.ok(source.includes("className={`reader-workspace"), '必须复用 reader-workspace 外壳')
-  assert.ok(source.includes('reader-drawer-left'), '目录必须复用左侧抽屉')
-  assert.ok(source.includes('reader-drawer-right'), '设置必须复用右侧抽屉')
+  assert.ok(source.includes('<ReaderDrawer') && source.includes('side="left"') && source.includes('side="right"'), '目录与设置必须复用共享 ReaderDrawer')
+  assert.ok(drawerSource.includes('reader-drawer-${side}'), '共享 ReaderDrawer 必须输出 reader-drawer-left / reader-drawer-right')
   assert.ok(source.includes('setting-section'), '设置抽屉必须复用本项目的设置排版')
   assert.ok(source.includes('reader-floating-footer'), '必须复用悬浮底栏')
   assert.ok(source.includes('VirtualChapterList'), '目录必须复用既有虚拟章节列表')

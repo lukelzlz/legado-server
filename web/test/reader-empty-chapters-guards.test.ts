@@ -18,7 +18,10 @@ import { readFileSync } from 'node:fs'
 //         非空又让「坏快照清理」的 effect 跳过 ⇒ 永久锁死。
 
 const mainSource = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8')
-const readerSource = readFileSync(new URL('../src/ReaderScreen.tsx', import.meta.url), 'utf8')
+const readerSource = [
+  readFileSync(new URL('../src/ReaderScreen.tsx', import.meta.url), 'utf8'),
+  readFileSync(new URL('../src/features/reader/novel/hooks/useChapterContent.ts', import.meta.url), 'utf8'),
+].join('\n')
 
 /** 截取一个具名箭头函数/方法体（按花括号配平），避免拿整份文件做包含式断言。 */
 function extractFunctionBody(text: string, signature: string): string | null {

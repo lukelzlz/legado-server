@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 import { readAllStyles } from './readAllStyles'
 const stylesCss = readAllStyles()
-const readerScreenTsx = fs.readFileSync(path.resolve(__dirname, '../src/ReaderScreen.tsx'), 'utf-8')
+const readerScreenTsx = fs.readFileSync(path.resolve(__dirname, '../src/features/reader/novel/components/ReaderFooterBar.tsx'), 'utf-8')
 
 test('ReaderChapterControlBar - CSS styles and animation contracts', () => {
   // 1. Text reader bars occupy their own grid rows around the scrolling body.
@@ -34,7 +34,7 @@ test('ReaderChapterControlBar - ReaderScreen markup and event handler wiring', (
   assert.match(readerScreenTsx, /className="reader-chapter-slider"/)
 
   // 2. Click propagation stop guards on floating footer
-  assert.match(readerScreenTsx, /<footer className="reader-floating-footer" inert=\{activeDrawer !== null\} onClick=\{e => e\.stopPropagation\(\)\} onPointerDown=\{e => e\.stopPropagation\(\)\}>/)
+  assert.match(readerScreenTsx, /<footer[\s\S]*?className="reader-floating-footer"[\s\S]*?inert=\{inert\}[\s\S]*?onClick=\{e => e\.stopPropagation\(\)\}[\s\S]*?onPointerDown=\{e => e\.stopPropagation\(\)\}/)
 
   // 3. State management for slider dragging and committing
   assert.match(readerScreenTsx, /const \[sliderChapterIndex, setSliderChapterIndex\] = useState\(chapterIndex\)/)

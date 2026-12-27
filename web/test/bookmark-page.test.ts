@@ -271,8 +271,9 @@ test('书签跳转 - 点书签回传 chapterIndex/chapterPos，阅读器开屏�
   assert.match(mainTsx, /const openBookmarkTarget = async/)
   assert.match(mainTsx, /startBookmark=\{reader\.bookmark\}/)
   assert.match(readerScreen, /startBookmark\?: \{ chapterIndex: number; chapterPos: number \}/)
+  const chapterContentHook = src('features/reader/novel/hooks/useChapterContent.ts')
   assert.match(
-    readerScreen,
+    chapterContentHook,
     /pendingBookmarkJumpRef = useRef<\{ chapterIndex: number; chapterPos: number \} \| null>\(startBookmark \?\? null\)/,
     '开屏必须把书签落点交给既有的「待落点」通道',
   )

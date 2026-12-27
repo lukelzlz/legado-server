@@ -31,7 +31,13 @@ import {
 import { api, setCsrfToken } from '../src/api'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const readerSrc = fs.readFileSync(path.resolve(here, '../src/ReaderScreen.tsx'), 'utf-8')
+const readerSrc = [
+  fs.readFileSync(path.resolve(here, '../src/ReaderScreen.tsx'), 'utf-8'),
+  fs.readFileSync(path.resolve(here, '../src/features/reader/novel/components/ScrollStreamCanvas.tsx'), 'utf-8'),
+  fs.readFileSync(path.resolve(here, '../src/features/reader/novel/hooks/useScrollStream.ts'), 'utf-8'),
+  fs.readFileSync(path.resolve(here, '../src/features/reader/novel/hooks/useChapterContent.ts'), 'utf-8'),
+  fs.readFileSync(path.resolve(here, '../src/features/reader/novel/hooks/useReaderTts.ts'), 'utf-8'),
+].join('\n')
 
 test('Anchor-First Stream: 开书与显式跳章只初始化目标单章起点（上方零骨架）', () => {
   assert.deepEqual(initAnchorStream(0, 500), { head: 0, tail: 0 })
@@ -329,7 +335,7 @@ test('ReaderScreen Wiring Contracts: 全流点击委托、无障碍可见、TTS 
   // 2. 流起点顶部显式「加载上一章」条与下拉释放接线
   assert.match(readerSrc, /className="reader-stream-prepend-zone"/)
   assert.match(readerSrc, /handlePrependPrevChapter/)
-  assert.match(readerSrc, /onTouchStart=\{onScrollWindowTouchStart\}/)
+  assert.match(readerSrc, /onTouchStart=\{onTouchStart\}|onTouchStart=\{scroll\.onScrollWindowTouchStart\}/)
 
   // 3. TTS 起始句拾取限定在 activeContainer 内，不误选流首章 h1
   assert.match(readerSrc, /activeContainer\?\.querySelector\('h1'\)/)

@@ -1,18 +1,30 @@
 import React, { FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, setCsrfToken } from './api'
+import { APP_THEMES, syncDocumentTheme, type AppTheme } from './AppHeader'
 import { Logo } from './Logo'
 import { SUPPORTED_LOCALES, changeAppLanguage, getCurrentLocale } from './i18n'
+import { loadReaderSettings, saveReaderSettings } from './readerSettings'
 
 export interface LoginProps {
   onLogin: () => void
 }
+
+const LOGIN_THEME_IDS: readonly AppTheme[] = ['light', 'dark', 'auto']
 
 export function Login({ onLogin }: LoginProps) {
   const { t } = useTranslation()
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [theme, setTheme] = useState<AppTheme>(() => loadReaderSettings().theme)
+
+  const handleThemeChange = (next: AppTheme) => {
+    setTheme(next)
+    const current = loadReaderSettings()
+    saveReaderSettings({ ...current, theme: next })
+    syncDocumentTheme(next)
+  }
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -30,7 +42,7 @@ export function Login({ onLogin }: LoginProps) {
   }
 
   return (
-    <main className="login-shell">
+    <main className={`login-shell theme-${theme}`}>
       <form className="login-panel" onSubmit={submit}>
         <div className="login-mark">
           <Logo size={28} />
@@ -38,8 +50,8 @@ export function Login({ onLogin }: LoginProps) {
         </div>
         <h1>{t('login.title')}</h1>
         <p>{t('login.desc')}</p>
-        <label>
-          {t('login.password')}
+        <label className="login-field">
+          <span>{t('login.password')}</span>
           <input
             autoFocus
             type="password"
@@ -54,20 +66,44 @@ export function Login({ onLogin }: LoginProps) {
             {error}
           </p>
         )}
-        <button type="submit" className="primary-button" disabled={busy}>
+        <button type="submit" className="primary-button login-submit-btn" disabled={busy}>
           {busy ? t('login.submitting') : t('login.submit')}
         </button>
-        <div className="login-lang-switch" role="radiogroup" aria-label={t('header.language')}>
-          {SUPPORTED_LOCALES.map(loc => (
-            <button
-              key={loc.code}
-              type="button"
-              className={`login-lang-btn ${getCurrentLocale() === loc.code ? 'active' : ''}`}
-              onClick={() => void changeAppLanguage(loc.code)}
-            >
-              {loc.nativeName}
-            </button>
-          ))}
+        <div className="login-meta-bar">
+          <div className="login-lang-switch" role="radiogroup" aria-label={t('header.language')}>
+            {SUPPORTED_LOCALES.map(loc => (
+              <button
+                key={loc.code}
+                type="button"
+                role="radio"
+                aria-checked={getCurrentLocale() === loc.code}
+                className={`login-lang-btn ${getCurrentLocale() === loc.code ? 'active' : ''}`}
+                onClick={() => void changeAppLanguage(loc.code)}
+              >
+                {loc.nativeName}
+              </button>
+            ))}
+          </div>
+          <div className="login-theme-switch" role="radiogroup" aria-label={t('header.themeSection', '全站主题')}>
+            {LOGIN_THEME_IDS.map(id => {
+              const meta = APP_THEMES.find(item => item.id === id)
+              if (!meta) return null
+              const active = theme === id
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  className={`login-theme-btn${active ? ' active' : ''}`}
+                  onClick={() => handleThemeChange(id)}
+                  title={t(meta.key, meta.name)}
+                >
+                  <span className={`theme-swatch theme-swatch-${id}`} aria-hidden="true" />
+                </button>
+              )
+            })}
+          </div>
         </div>
       </form>
     </main>

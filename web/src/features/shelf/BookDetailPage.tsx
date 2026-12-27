@@ -16,6 +16,7 @@ import { Icon } from '../../icons'
 import { ButtonSpinner } from '../../ButtonSpinner'
 import { toast } from '../../Toast'
 import { useConfirm } from '../../ui/ConfirmDialog'
+import { useEscapeKey } from '../../ui/useEscapeKey'
 import { readDetailTarget, type DetailTarget } from '../../app/router'
 import { BookInfoEditModal } from './BookInfoEditModal'
 import { BookIntroModal } from './BookIntroModal'
@@ -23,7 +24,7 @@ import { RemoveBookConfirmModal } from './RemoveBookConfirmModal'
 import { BookTocModal } from './BookTocModal'
 import { VariableEditorModal } from './VariableEditorModal'
 import { ClearCacheScopeModal } from './ClearCacheScopeModal'
-import { CACHE_POLL_GRACE_MS, computeBookProgressPercent, readCustomVariable, resolveShelfCover, type BookmarkJumpTarget } from './shelfHelpers'
+import { CACHE_POLL_GRACE_MS, computeBookProgressPercent, formatSourceLabel, readCustomVariable, resolveShelfCover, type BookmarkJumpTarget } from './shelfHelpers'
 
 export function BookManageModal({
   item,
@@ -72,6 +73,7 @@ export function BookManageModal({
   const [refreshingDetails, setRefreshingDetails] = useState(false)
   /** 详情页标签（字数/状态/评分/分类）：服务端落库在 source_tags，刷新详情时更新。 */
   const [sourceTags, setSourceTags] = useState<string[]>(() => item.sourceTags || [])
+  const [detailsLoading, setDetailsLoading] = useState<boolean>(() => !isLocalBook(item) && !(item.intro || readCachedIntro(item.sourceId, item.bookUrl)))
   const [allowUpdate, setAllowUpdate] = useState(true)
   const [deleteAlert, setDeleteAlert] = useState(true)
   const [loginSource, setLoginSource] = useState<{ id: string; name: string } | null>(null)
@@ -132,21 +134,37 @@ export function BookManageModal({
     }
   }
 
+  useEscapeKey(menuOpen, () => setMenuOpen(false))
+  useEscapeKey(groupPickerOpen, () => {
+    setPickedGroups(splitBookGroups(item.groupName))
+    setGroupPickerOpen(false)
+  })
+  useEscapeKey(logOpen, () => setLogOpen(false))
+
   // 详情页的标签必须来自书源对这本书的详情规则（kind/wordCount），不能用书架表里的
   // 章节数/缓存数/分组冒充；进入页面时拉一次，失败静默（标签只是可选的展示信息）。
   useEffect(() => {
     if (isLocalBook(item)) {
       setSourceTags([])
+      setDetailsLoading(false)
       return
     }
     let active = true
+    const hasCachedIntro = Boolean(item.intro || readCachedIntro(item.sourceId, item.bookUrl))
+    setDetailsLoading(!hasCachedIntro)
     // 先用已落库的标签秒出（旧版没有 source_tags 时为空），再用书源详情刷新一遍。
     setSourceTags(item.sourceTags || [])
     void api.details(item.sourceId, item.bookUrl)
       .then(details => {
-        if (active) setSourceTags(details?.tags || [])
+        if (!active) return
+        setSourceTags(details?.tags || [])
+        const text = cleanIntroText(details?.intro || '')
+        if (text) writeCachedIntro(item.sourceId, item.bookUrl, text)
       })
       .catch(() => undefined)
+      .finally(() => {
+        if (active) setDetailsLoading(false)
+      })
     return () => { active = false }
   }, [item.sourceId, item.bookUrl])
 
@@ -291,6 +309,8 @@ export function BookManageModal({
   const percent = Math.min(100, Math.round((item.cachedChapters / Math.max(1, item.totalChapters || 1)) * 100))
   const readPercent = computeBookProgressPercent(item)
   const groupNames = splitBookGroups(item.groupName)
+  const sourceLabel = formatSourceLabel(item.sourceId)
+  const resolvedIntro = cleanIntroText(item.intro || readCachedIntro(item.sourceId, item.bookUrl) || '')
 
 
   // 编辑 / 简介弹窗不能提前 return 掉详情页：它们必须作为详情页的兄弟节点挂载，
@@ -300,17 +320,15 @@ export function BookManageModal({
     <>
       <div className="book-detail-page" role="dialog" aria-modal="true" aria-label={t('shelf.bookManageWithTitle', '书籍管理: {{name}}', { name: item.name })}>
       <header className="book-detail-topbar">
-        <button type="button" className="subtle-button close-btn" onClick={onClose} aria-label={t('common.back', '返回')}>
+        <button type="button" className="subtle-button book-detail-back-btn" onClick={onClose} aria-label={t('common.back', '返回')}>
           <Icon name="arrowLeft" />
+          <span>{t('common.back', '返回')}</span>
         </button>
         <div className="book-detail-topbar-spacer" />
-        <button type="button" className="subtle-button detail-icon-btn" onClick={() => setEditingInfo(true)} aria-label={t('shelf.editBookInfo', '编辑书籍信息')} title={t('shelf.editBookInfo', '编辑书籍信息')}>
-          <Icon name="edit" />
-        </button>
-        <button type="button" className="subtle-button detail-icon-btn" onClick={() => void shareBook()} aria-label={t('common.copy', '复制')} title={t('common.copy', '复制')}>
+        <button type="button" className="subtle-button detail-icon-btn" onClick={() => void shareBook()} aria-label={t('common.copy', '复制链接')} title={t('common.copy', '复制链接')}>
           <Icon name="share" />
         </button>
-        <button type="button" className="subtle-button detail-icon-btn" onClick={() => setMenuOpen(v => !v)} aria-label={t('shelf.bookManage', '书籍管理')} title={t('shelf.bookManage', '书籍管理')}>
+        <button type="button" className="subtle-button detail-icon-btn" onClick={() => setMenuOpen(v => !v)} aria-label={t('shelf.bookManage', '更多操作')} title={t('shelf.bookManage', '更多操作')}>
           <Icon name="more" />
         </button>
       </header>
@@ -319,7 +337,7 @@ export function BookManageModal({
         <div className="book-detail-body">
           <section className="book-detail-hero">
             <div className="book-detail-cover">
-              <BookCover coverKey={item.coverKey} coverUrl={item.coverUrl} name={item.name} />
+              <BookCover coverKey={item.coverKey} coverUrl={item.coverUrl} name={item.name} fallbackClassName="cover-fallback" />
               <ShelfKindTag bookKind={item.bookKind} local={isLocalBook(item)} />
             </div>
             <div className="book-detail-hero-info">
@@ -332,7 +350,7 @@ export function BookManageModal({
                     {groupNames.join('·')}
                   </span>
                 )}
-                <small>{item.sourceId}</small>
+                {sourceLabel && <span className="book-detail-source-chip" title={item.sourceId}>{sourceLabel}</span>}
               </div>
             </div>
           </section>
@@ -390,22 +408,23 @@ export function BookManageModal({
           </div>
 
           <div className="book-detail-intro">
-            {(item.intro || readCachedIntro(item.sourceId, item.bookUrl))
-              ? <p>{cleanIntroText(item.intro || readCachedIntro(item.sourceId, item.bookUrl) || '')}</p>
-              : <p className="book-detail-intro-empty">{t('shelf.bookIntroEmpty', '这本书没有简介')}</p>}
+            {resolvedIntro
+              ? <p>{resolvedIntro}</p>
+              : detailsLoading
+                ? <p className="book-detail-intro-skeleton" aria-busy="true">{t('common.loading', '加载中…')}</p>
+                : <p className="book-detail-intro-empty">{t('shelf.bookIntroEmpty', '这本书没有简介')}</p>}
+            <button
+              type="button"
+              className="book-detail-intro-more"
+              onClick={() => setIntroOpen(true)}
+            >
+              <span>{t('shelf.bookIntro', '查看完整简介')}</span>
+              <Icon name="arrowRight" />
+            </button>
           </div>
 
           <section className="book-detail-secondary-actions" aria-label={t('shelf.moreActions', '更多操作')}>
             <div className="manage-sheet-actions">
-              <button className="manage-action-row" type="button" onClick={() => setIntroOpen(true)}>
-                <div className="action-icon"><Icon name="book" /></div>
-                <div className="action-text">
-                  <strong>{t('shelf.bookIntro', '书籍详情')}</strong>
-                  <small>{t('shelf.bookIntroDesc', '查看书籍简介（已缓存到书架数据里）')}</small>
-                </div>
-                <Icon name="arrowRight" />
-              </button>
-
               <button className="manage-action-row" type="button" onClick={() => setEditingInfo(true)}>
                 <div className="action-icon"><Icon name="edit" /></div>
                 <div className="action-text">
@@ -423,17 +442,6 @@ export function BookManageModal({
                 </div>
                 <Icon name="arrowRight" />
               </button>
-
-              {!isLocalBook(item) && (
-                <button className="manage-action-row" type="button" onClick={() => { onClose(); onSwitchSource() }}>
-                  <div className="action-icon"><Icon name="refresh" /></div>
-                  <div className="action-text">
-                    <strong>{t('source.switchSourceTitle', '切换书源')}</strong>
-                    <small>{item.alternateSources?.length ? t('shelf.switchSourceDescWithCount', '已有 {{count}} 个备选书源，可全网检索', { count: item.alternateSources.length }) : t('shelf.switchSourceDesc', '在其他书源中搜索匹配并无缝替换')}</small>
-                  </div>
-                  <Icon name="arrowRight" />
-                </button>
-              )}
 
               {!isLocalBook(item) && (
                 isCaching ? (
@@ -718,6 +726,7 @@ export function BookManageModal({
     {introOpen && (
       <BookIntroModal
         item={item}
+        theme={theme}
         onClose={() => setIntroOpen(false)}
         onIntroUpdated={intro => onUpdateInfo({ ...item, intro: intro ?? undefined })}
       />
@@ -726,6 +735,7 @@ export function BookManageModal({
       <BookInfoEditModal
         item={item}
         groups={groups}
+        theme={theme}
         onSaved={updated => {
           onUpdateInfo(updated)
           setEditingInfo(false)

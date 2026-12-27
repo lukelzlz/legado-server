@@ -1,17 +1,31 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { api, type BookshelfItem } from '../../api'
+import type { ReaderTheme } from '../../readerSettings'
 import { cleanIntroText, clearCachedIntro, readCachedIntro, writeCachedIntro } from '../../shelfBookText'
 import { Icon } from '../../icons'
 import { ButtonSpinner } from '../../ButtonSpinner'
 import { toast } from '../../Toast'
+import { useEscapeKey } from '../../ui/useEscapeKey'
 
 /**
  * 书籍详情弹窗：只显示简介，独立于「书籍管理」面板挂载（两级弹窗互斥，避免嵌套 modal-backdrop）。
  * 简介优先取书架缓存 `book_shelf.details`（`BookshelfItem.intro`），没有再请求书源并回写缓存。
  */
-export function BookIntroModal({ item, onClose, onIntroUpdated }: { item: BookshelfItem; onClose: () => void; onIntroUpdated?: (intro: string | null) => void }) {
+export function BookIntroModal({
+  item,
+  theme,
+  onClose,
+  onIntroUpdated,
+}: {
+  item: BookshelfItem
+  theme?: ReaderTheme
+  onClose: () => void
+  onIntroUpdated?: (intro: string | null) => void
+}) {
   const { t } = useTranslation()
+  useEscapeKey(true, onClose)
   // 空值统一成 null：否则「接口返回空简介」会把状态写成 ""，一旦 effect 依赖里含 intro
   // 就会立刻再发一次完全相同的详情请求（review 指出的重复请求）。
   const [intro, setIntro] = useState<string | null>(() =>
@@ -71,8 +85,8 @@ export function BookIntroModal({ item, onClose, onIntroUpdated }: { item: Booksh
   }, [item.sourceId, item.bookUrl])
 
 
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
+  const content = (
+    <div className={`modal-backdrop top-layer-modal-backdrop${theme ? ` theme-${theme}` : ''}`} onClick={onClose}>
       <div
         className="book-intro-sheet"
         onClick={event => event.stopPropagation()}
@@ -96,7 +110,7 @@ export function BookIntroModal({ item, onClose, onIntroUpdated }: { item: Booksh
             >
               {refreshing ? <ButtonSpinner /> : <Icon name="refresh" />}
             </button>
-            <button className="subtle-button close-btn" onClick={onClose} aria-label={t('common.close', '关闭')}>
+            <button type="button" className="subtle-button close-btn" onClick={onClose} aria-label={t('common.close', '关闭')}>
               <Icon name="close" />
             </button>
           </div>
@@ -109,4 +123,6 @@ export function BookIntroModal({ item, onClose, onIntroUpdated }: { item: Booksh
       </div>
     </div>
   )
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content
 }

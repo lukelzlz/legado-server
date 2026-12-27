@@ -75,3 +75,23 @@ export function computeBookProgressPercent(item: {
   const total = Math.max(1, item.totalChapters || item.cachedChapters || 1)
   return Math.max(0, Math.min(100, Math.round(((item.chapterIndex + 1) / total) * 100)))
 }
+
+/**
+ * 将内部 `sourceId` 格式化为可读的来源域名或名称，避免直接暴露 `s0`/`s1` 或冗长协议前缀。
+ */
+export function formatSourceLabel(sourceId?: string | null): string {
+  if (!sourceId) return ''
+  const trimmed = sourceId.trim()
+  if (!trimmed || trimmed === 'loc_book') return ''
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const host = new URL(trimmed).hostname.replace(/^www\./i, '')
+      return host || trimmed
+    } catch {
+      return trimmed.replace(/^https?:\/\//i, '').split('/')[0] || trimmed
+    }
+  }
+  // Hide short synthetic test/internal IDs like s0, s1, s2 from card metadata
+  if (/^[a-z]\d{1,3}$/i.test(trimmed)) return ''
+  return trimmed
+}

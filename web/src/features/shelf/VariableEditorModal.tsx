@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { ReaderTheme } from '../../readerSettings'
 import { Icon } from '../../icons'
-import { ButtonSpinner } from '../../ButtonSpinner'
+import { useEscapeKey } from '../../ui/useEscapeKey'
 
 /** 源变量 / 书籍变量共用的填写弹窗（主题跟随、portal 到 body 避开 backdrop-filter 包含块）。 */
 export function VariableEditorModal({
@@ -25,13 +25,14 @@ export function VariableEditorModal({
 }) {
   const { t } = useTranslation()
   const [text, setText] = useState(value)
+  useEscapeKey(!busy, onClose)
 
   useEffect(() => {
     setText(value)
   }, [value])
 
 
-  return createPortal(
+  const content = (
     <div className={`modal-backdrop top-layer-modal-backdrop theme-${theme}`} onClick={busy ? undefined : onClose}>
       <div
         className="variable-editor-dialog"
@@ -64,8 +65,9 @@ export function VariableEditorModal({
           </button>
         </footer>
       </div>
-    </div>,
-    document.body,
+    </div>
   )
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content
 }
 

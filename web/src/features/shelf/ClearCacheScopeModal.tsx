@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react'
+import React from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { BookshelfItem } from '../../api'
@@ -8,6 +8,7 @@ import { Icon } from '../../icons'
 import { ButtonSpinner } from '../../ButtonSpinner'
 import { BookCover } from '../../BookCover'
 import { isLocalBook } from '../../localBook'
+import { useEscapeKey } from '../../ui/useEscapeKey'
 
 /**
  * 「清除缓存」的范围选择弹窗：**服务器 / 浏览器 / 两者**三选一。
@@ -43,7 +44,7 @@ export function ClearCacheScopeModal({
   onClose: () => void
 }) {
   const { t } = useTranslation()
-
+  useEscapeKey(!busy, onClose)
 
   return createPortal(
     <div className={`modal-backdrop top-layer-modal-backdrop theme-${theme}`} onClick={busy ? undefined : onClose}>

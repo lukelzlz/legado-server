@@ -218,7 +218,7 @@
     "selectAll": "Select All",
     "deselectAll": "Deselect All",
     "emptyTitle": "Your bookshelf is empty",
-    "emptyDesc": "Go to \"Library\" to search online novels, or import local books from WebDAV",
+    "emptyDesc": "Search online books in Library or use the button below to import local files",
     "goSearch": "Search in Library",
     "importBook": "Import Local Books",
     "allBooks": "All Books",
@@ -364,7 +364,7 @@
     "clearGroupBelonging": "Remove from any group",
     "booksInGroup": "{{count}} books",
     "caching": "Caching",
-    "cachingWithCount": "Caching · {{count}} ch.",
+    "cachingWithCount": "Caching {{count}} ch.",
     "chaptersCached": "{{count}} ch. cached",
     "cacheFailed": "Cache interrupted",
     "localTag": "Local",
@@ -480,7 +480,8 @@
     "readingPercent": "{{percent}}% read",
     "sourceLabel": "Source",
     "quickActions": "Quick actions",
-    "moreActions": "More actions"
+    "moreActions": "More actions",
+    "subtitle": "Resume your reading or import local TXT / EPUB books directly"
   },
   "audiobook": {
     "back": "Back",

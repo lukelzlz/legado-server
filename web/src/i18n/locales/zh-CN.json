@@ -218,7 +218,7 @@
     "selectAll": "全选",
     "deselectAll": "取消全选",
     "emptyTitle": "书架空空如也",
-    "emptyDesc": "前往「书库」搜索想看的小说，或者从 WebDAV 导入本地图书",
+    "emptyDesc": "在「书库」搜索添加在线书籍，或点击下方按钮导入本地文件",
     "goSearch": "前往书库搜书",
     "importBook": "导入本地图书",
     "allBooks": "全部书籍",
@@ -364,8 +364,8 @@
     "clearGroupBelonging": "清除当前分组归属",
     "booksInGroup": "{{count}} 本书",
     "caching": "缓存中",
-    "cachingWithCount": "缓存中 · {{count}} 章",
-    "chaptersCached": "{{count}}章已缓存",
+    "cachingWithCount": "缓存中 {{count}} 章",
+    "chaptersCached": "{{count}} 章已缓存",
     "cacheFailed": "缓存中断",
     "localTag": "本地",
     "comicTag": "漫画",
@@ -480,7 +480,8 @@
     "readingPercent": "已读 {{percent}}%",
     "sourceLabel": "书源",
     "quickActions": "快捷操作",
-    "moreActions": "更多操作"
+    "moreActions": "更多操作",
+    "subtitle": "继续上次未读完的故事，或直接导入本地 TXT / EPUB 电子书"
   },
   "audiobook": {
     "back": "返回",

@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { api, type BookshelfItem, type Chapter } from '../../api'
 import type { ReaderTheme } from '../../readerSettings'
 import { Icon } from '../../icons'
 import { ButtonSpinner } from '../../ButtonSpinner'
+import { useEscapeKey } from '../../ui/useEscapeKey'
 
 /** 书籍详情页的目录弹窗：懒加载目录，当前章高亮并滚到中间，点章直接进阅读器落章。 */
 export function BookTocModal({
@@ -19,10 +20,12 @@ export function BookTocModal({
   onPick: (chapter: Chapter) => void
 }) {
   const { t } = useTranslation()
+  useEscapeKey(true, onClose)
   const [chapters, setChapters] = useState<Chapter[]>([])
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [query, setQuery] = useState('')
+  const [reloadTick, setReloadTick] = useState(0)
   const currentRef = useRef<HTMLButtonElement | null>(null)
   const currentIndex = item.chapterIndex ?? 0
   const normalizedQuery = query.trim().toLowerCase()
@@ -31,6 +34,10 @@ export function BookTocModal({
     if (!normalizedQuery) return indexed
     return indexed.filter(({ chapter }) => chapter.title.toLowerCase().includes(normalizedQuery))
   }, [chapters, normalizedQuery])
+
+  const retryLoad = useCallback(() => {
+    setReloadTick(tick => tick + 1)
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -53,13 +60,13 @@ export function BookTocModal({
       }
     })()
     return () => { active = false }
-  }, [item.sourceId, item.tocUrl, item.bookUrl])
+  }, [item.sourceId, item.tocUrl, item.bookUrl, reloadTick])
 
   useEffect(() => {
     if (!loading && currentRef.current) currentRef.current.scrollIntoView({ block: 'center' })
   }, [loading, chapters.length, query])
 
-  return createPortal(
+  const content = (
     <div className={`modal-backdrop top-layer-modal-backdrop theme-${theme}`} onClick={onClose}>
       <div
         className="book-toc-dialog"
@@ -94,7 +101,10 @@ export function BookTocModal({
           {loading ? (
             <div className="book-toc-state"><ButtonSpinner /></div>
           ) : failed ? (
-            <div className="book-toc-state">{t('source.failedToLoadToc', '目录读取失败')}</div>
+            <div className="book-toc-state">
+              <span>{t('source.failedToLoadToc', '目录读取失败')}</span>
+              <button type="button" className="subtle-button" onClick={retryLoad}>{t('common.retry', '重试')}</button>
+            </div>
           ) : chapters.length === 0 ? (
             <div className="book-toc-state">{t('reader.emptyChaptersHint', '没有拿到这本书的章节列表，通常是书源规则或目录缓存出了问题。返回书架重试一次，仍不行就换一个书源。')}</div>
           ) : visibleChapters.length === 0 ? (
@@ -119,7 +129,8 @@ export function BookTocModal({
           })}
         </div>
       </div>
-    </div>,
-    document.body,
+    </div>
   )
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content
 }

@@ -11,5 +11,8 @@
 @import "./styles/features/shelf.css" layer(components);
 @import "./styles/features/library.css" layer(components);
 @import "./styles/features/bookmarks.css" layer(components);
+@import "./styles/features/settings.css" layer(components);
+@import "./styles/features/rules.css" layer(components);
+@import "./styles/features/sources.css" layer(components);
 @import "./styles/reader.css" layer(components);
 @import "./styles/utilities.css" layer(utilities);

@@ -8,6 +8,7 @@ import { useOnlineImport } from './onlineImport'
 import { SourceWebViewModal } from './SourceWebViewModal'
 import { toast } from './Toast'
 import { useConfirm } from './ui/ConfirmDialog'
+import { PageHeader } from './ui/PageHeader'
 
 /** 订阅条目类型（开源阅读 RuleSub.type）→ 一键导入类型。 */
 export const SUBSCRIPTION_KINDS = ['bookSource', 'rssSource', 'replaceRule'] as const
@@ -322,13 +323,11 @@ export function SubscriptionPage({ onSourcesChange }: { onSourcesChange: () => v
   const [rssReloadKey, setRssReloadKey] = useState(0)
   return (
     <main className="subscription-page">
-      <header className="page-title">
-        <div>
-          <span className="section-kicker">{t('subscription.pageKicker', '订阅')}</span>
-          <h1>{t('subscription.pageTitle', '订阅')}</h1>
-          <p>{t('subscription.subscriptionPageDesc', '管理订阅源与规则订阅，与开源阅读的「订阅」页一致。')}</p>
-        </div>
-      </header>
+      <PageHeader
+        leading={<span className="section-kicker">{t('subscription.pageKicker', '订阅')}</span>}
+        title={t('subscription.pageTitle', '订阅')}
+        subtitle={t('subscription.subscriptionPageDesc', '管理订阅源与规则订阅，与开源阅读的「订阅」页一致。')}
+      />
       <RssSourceSection onSourcesChange={onSourcesChange} reloadKey={rssReloadKey} />
       <RuleSubscriptionSection onSourcesChange={onSourcesChange} onRssChange={() => setRssReloadKey(key => key + 1)} />
     </main>

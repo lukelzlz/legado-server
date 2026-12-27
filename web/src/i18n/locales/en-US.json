@@ -170,7 +170,8 @@
     "unknownAuthor": "Unknown Author",
     "unitsBook": "books",
     "reading": "Opening…",
-    "statResultCount": "{{count}} results"
+    "statResultCount": "{{count}} results",
+    "clearScope": "Clear scope"
   },
   "explore": {
     "title": "Explore",
@@ -189,7 +190,8 @@
     "addingToShelf": "Adding...",
     "inShelf": "In Shelf",
     "readNow": "Read Now",
-    "sourceCount": "{{count}} sources available"
+    "sourceCount": "{{count}} sources available",
+    "selectSourceHint": "Browse curated titles by source and category"
   },
   "shelf": {
     "headerTitle": "My Bookshelf",
@@ -471,7 +473,14 @@
     "bookTypeComic": "Comic",
     "bookTypeAudio": "Audiobook",
     "bookTypeLocal": "Local",
-    "bookIntroField": "Intro"
+    "bookIntroField": "Intro",
+    "viewMode": "View mode",
+    "viewGrid": "Grid",
+    "viewList": "List",
+    "readingPercent": "{{percent}}% read",
+    "sourceLabel": "Source",
+    "quickActions": "Quick actions",
+    "moreActions": "More actions"
   },
   "audiobook": {
     "back": "Back",
@@ -1679,7 +1688,9 @@
     "coverNothingToDo": "No books need a cover",
     "coverRefreshResult": "Covers: {{fetched}} fetched, {{failed}} failed, {{skipped}} skipped",
     "openMark": "Jump to this bookmark",
-    "notInShelf": "This book is not in the shelf, cannot jump (bookmark kept)"
+    "notInShelf": "This book is not in the shelf, cannot jump (bookmark kept)",
+    "quoteLabel": "Excerpt",
+    "noteLabel": "Note"
   },
   "bottomNav": {
     "title": "Bottom navigation",

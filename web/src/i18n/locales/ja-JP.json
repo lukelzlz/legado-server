@@ -170,7 +170,8 @@
     "unknownAuthor": "不明な著者",
     "unitsBook": "冊",
     "reading": "開いています...",
-    "statResultCount": "結果 {{count}} 件"
+    "statResultCount": "結果 {{count}} 件",
+    "clearScope": "範囲をクリア"
   },
   "explore": {
     "title": "見つける",
@@ -189,7 +190,8 @@
     "addingToShelf": "追加中...",
     "inShelf": "本棚にあり",
     "readNow": "今すぐ読む",
-    "sourceCount": "{{count}} 件のソースが利用可能"
+    "sourceCount": "{{count}} 件のソースが利用可能",
+    "selectSourceHint": "ソースとカテゴリ別に作品を探す"
   },
   "shelf": {
     "headerTitle": "私の本棚",
@@ -471,7 +473,14 @@
     "bookTypeComic": "漫画",
     "bookTypeAudio": "オーディオ",
     "bookTypeLocal": "ローカル",
-    "bookIntroField": "あらすじ"
+    "bookIntroField": "あらすじ",
+    "viewMode": "表示モード",
+    "viewGrid": "グリッド",
+    "viewList": "リスト",
+    "readingPercent": "{{percent}}% 読了",
+    "sourceLabel": "ソース",
+    "quickActions": "クイック操作",
+    "moreActions": "その他の操作"
   },
   "audiobook": {
     "back": "戻る",
@@ -1679,7 +1688,9 @@
     "coverNothingToDo": "表紙が必要な本はありません",
     "coverRefreshResult": "表紙：成功 {{fetched}} 件、失敗 {{failed}} 件、スキップ {{skipped}} 件",
     "openMark": "このしおりへ移動",
-    "notInShelf": "この本は本棚にないため移動できません（しおりは保持されます）"
+    "notInShelf": "この本は本棚にないため移動できません（しおりは保持されます）",
+    "quoteLabel": "引用",
+    "noteLabel": "メモ"
   },
   "bottomNav": {
     "title": "下部ナビゲーション",

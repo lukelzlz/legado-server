@@ -36,3 +36,42 @@ export function readCustomVariable(raw?: string): string {
  * 用户点「缓存」之后无论如何都继续轮询的宽限期（毫秒）。
  */
 export const CACHE_POLL_GRACE_MS = 30_000
+
+/** 书架视图模式（网格 / 列表），持久化至 localStorage。 */
+export type ShelfViewMode = 'grid' | 'list'
+export const SHELF_VIEW_MODE_STORAGE_KEY = 'legado.shelfViewMode.v1'
+
+export function readShelfViewMode(): ShelfViewMode {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+    return 'grid'
+  }
+  try {
+    const raw = window.localStorage.getItem(SHELF_VIEW_MODE_STORAGE_KEY)
+    return raw === 'list' ? 'list' : 'grid'
+  } catch {
+    return 'grid'
+  }
+}
+
+export function writeShelfViewMode(mode: ShelfViewMode): void {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+    return
+  }
+  try {
+    window.localStorage.setItem(SHELF_VIEW_MODE_STORAGE_KEY, mode)
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+export function computeBookProgressPercent(item: {
+  completed?: boolean
+  chapterIndex?: number
+  totalChapters?: number
+  cachedChapters?: number
+}): number {
+  if (item.completed) return 100
+  if (typeof item.chapterIndex !== 'number' || item.chapterIndex < 0) return 0
+  const total = Math.max(1, item.totalChapters || item.cachedChapters || 1)
+  return Math.max(0, Math.min(100, Math.round(((item.chapterIndex + 1) / total) * 100)))
+}

@@ -139,6 +139,7 @@ export function SourceChoiceList({
 
           return (
             <button
+              type="button"
               key={key}
               className={`source-choice-item ${isSelected ? 'selected' : ''} ${isLoading ? 'loading' : ''}`}
               disabled={isLoading}

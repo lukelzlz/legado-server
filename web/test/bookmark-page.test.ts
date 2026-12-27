@@ -158,15 +158,12 @@ test('styles.css - 窄屏下书签页的右栏必须仍然可见', () => {
   assert.match(stylesCss, /\.rules-content-area \{\s*display: none;/)
 })
 
-test('styles.css - 书签页特有样式存在，且不含写死颜色（主题切换零适配）', () => {
-  const start = stylesCss.indexOf('「书签」一级页面')
-  const end = stylesCss.indexOf('漫画阅读器（方案 E）')
-  assert.ok(start > 0 && end > start, '必须能找到书签页样式块')
-  const block = stylesCss.slice(start, end)
-  assert.match(block, /\.bookmark-book-cover\s*\{/)
-  assert.match(block, /\.bookmark-book-count\s*\{/)
-  assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(block), false, '书签页样式严禁写死十六进制颜色')
-  assert.equal(/\brgba?\(/.test(block), false, '书签页样式严禁写死 rgb()/rgba() 颜色')
+test('bookmarks.css - 书签页特有样式存在，且不含写死颜色（主题切换零适配）', () => {
+  const bookmarksCss = fs.readFileSync(path.resolve(here, '../src/styles/features/bookmarks.css'), 'utf-8').replace(/\r\n/g, '\n')
+  assert.match(bookmarksCss, /\.bookmark-book-cover\s*\{/)
+  assert.match(bookmarksCss, /\.bookmark-book-count\s*\{/)
+  assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(bookmarksCss), false, 'bookmarks.css 严禁写死十六进制颜色')
+  assert.equal(/\brgba?\(/.test(bookmarksCss), false, 'bookmarks.css 严禁写死 rgb()/rgba() 颜色')
 })
 
 // ---------------------------------------------------------------------------

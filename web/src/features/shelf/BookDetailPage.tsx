@@ -9,6 +9,7 @@ import { SHELF_MODAL_SHELF, shelfModalReducer } from '../../shelfModalStack'
 import { clearOfflineBook } from '../../offlineStorage'
 import { useBackdropWheelForward } from '../../useBackdropWheel'
 import { BookCover } from '../../BookCover'
+import { ShelfKindTag } from '../../ShelfKindTag'
 import { SourceSwitchModal } from '../../SourceSwitchModal'
 import { SourceLoginModal } from '../../SourceLoginModal'
 import { Icon } from '../../icons'
@@ -22,7 +23,7 @@ import { RemoveBookConfirmModal } from './RemoveBookConfirmModal'
 import { BookTocModal } from './BookTocModal'
 import { VariableEditorModal } from './VariableEditorModal'
 import { ClearCacheScopeModal } from './ClearCacheScopeModal'
-import { CACHE_POLL_GRACE_MS, readCustomVariable, resolveShelfCover, type BookmarkJumpTarget } from './shelfHelpers'
+import { CACHE_POLL_GRACE_MS, computeBookProgressPercent, readCustomVariable, resolveShelfCover, type BookmarkJumpTarget } from './shelfHelpers'
 
 export function BookManageModal({
   item,
@@ -288,6 +289,8 @@ export function BookManageModal({
   const isReady = item.cacheState === 'ready'
   const isFailed = item.cacheState === 'failed'
   const percent = Math.min(100, Math.round((item.cachedChapters / Math.max(1, item.totalChapters || 1)) * 100))
+  const readPercent = computeBookProgressPercent(item)
+  const groupNames = splitBookGroups(item.groupName)
 
 
   // 编辑 / 简介弹窗不能提前 return 掉详情页：它们必须作为详情页的兄弟节点挂载，
@@ -317,11 +320,20 @@ export function BookManageModal({
           <section className="book-detail-hero">
             <div className="book-detail-cover">
               <BookCover coverKey={item.coverKey} coverUrl={item.coverUrl} name={item.name} />
+              <ShelfKindTag bookKind={item.bookKind} local={isLocalBook(item)} />
             </div>
             <div className="book-detail-hero-info">
               <h2>{item.name}</h2>
               <p>{item.author || t('common.unknownAuthor', '未知作者')}</p>
-              <small>{item.sourceId}</small>
+              <div className="book-detail-hero-meta-row">
+                {groupNames.length > 0 && (
+                  <span className="book-detail-group-pill">
+                    <Icon name="bookmark" width={12} height={12} />
+                    {groupNames.join('·')}
+                  </span>
+                )}
+                <small>{item.sourceId}</small>
+              </div>
             </div>
           </section>
 
@@ -365,9 +377,12 @@ export function BookManageModal({
                     chapter: item.chapterTitle || t('shelf.chapterAt', '第 {{count}} 章', { count: item.chapterIndex + 1 }),
                   })}
             </div>
+            <div className="book-detail-progress-track" role="progressbar" aria-valuenow={readPercent} aria-valuemin={0} aria-valuemax={100}>
+              <div className="book-detail-progress-fill" style={{ width: `${readPercent}%` }} />
+            </div>
             <div className="book-detail-progress-sub">
               {[
-                item.completed ? t('shelf.statusCompleted', '已读完') : null,
+                item.completed ? t('shelf.statusCompleted', '已读完') : t('shelf.readingPercent', '已读 {{percent}}%', { percent: readPercent }),
                 t('reader.totalChapters', { count: item.totalChapters || item.cachedChapters }),
                 item.cachedChapters > 0 ? t('shelf.chaptersCached', { count: item.cachedChapters }) : null,
               ].filter(Boolean).join(' · ')}
@@ -379,6 +394,165 @@ export function BookManageModal({
               ? <p>{cleanIntroText(item.intro || readCachedIntro(item.sourceId, item.bookUrl) || '')}</p>
               : <p className="book-detail-intro-empty">{t('shelf.bookIntroEmpty', '这本书没有简介')}</p>}
           </div>
+
+          <section className="book-detail-secondary-actions" aria-label={t('shelf.moreActions', '更多操作')}>
+            <div className="manage-sheet-actions">
+              <button className="manage-action-row" type="button" onClick={() => setIntroOpen(true)}>
+                <div className="action-icon"><Icon name="book" /></div>
+                <div className="action-text">
+                  <strong>{t('shelf.bookIntro', '书籍详情')}</strong>
+                  <small>{t('shelf.bookIntroDesc', '查看书籍简介（已缓存到书架数据里）')}</small>
+                </div>
+                <Icon name="arrowRight" />
+              </button>
+
+              <button className="manage-action-row" type="button" onClick={() => setEditingInfo(true)}>
+                <div className="action-icon"><Icon name="edit" /></div>
+                <div className="action-text">
+                  <strong>{t('shelf.editBookInfo', '编辑书籍信息')}</strong>
+                  <small>{t('shelf.editBookInfoDesc', '修改书名、作者或更换封面')}</small>
+                </div>
+                <Icon name="arrowRight" />
+              </button>
+
+              <button className="manage-action-row" type="button" onClick={openBookVariable}>
+                <div className="action-icon"><Icon name="sliders" /></div>
+                <div className="action-text">
+                  <strong>{t('shelf.menuBookVariable', '设置书籍变量')}</strong>
+                  <small>{t('shelf.bookVariableEditorHint', '这里填写书籍变量 custom，书源 JS 通过 book.getVariable("custom") 读取')}</small>
+                </div>
+                <Icon name="arrowRight" />
+              </button>
+
+              {!isLocalBook(item) && (
+                <button className="manage-action-row" type="button" onClick={() => { onClose(); onSwitchSource() }}>
+                  <div className="action-icon"><Icon name="refresh" /></div>
+                  <div className="action-text">
+                    <strong>{t('source.switchSourceTitle', '切换书源')}</strong>
+                    <small>{item.alternateSources?.length ? t('shelf.switchSourceDescWithCount', '已有 {{count}} 个备选书源，可全网检索', { count: item.alternateSources.length }) : t('shelf.switchSourceDesc', '在其他书源中搜索匹配并无缝替换')}</small>
+                  </div>
+                  <Icon name="arrowRight" />
+                </button>
+              )}
+
+              {!isLocalBook(item) && (
+                isCaching ? (
+                  <div className="manage-cache-box">
+                    <div className="manage-cache-info-row">
+                      <div className="action-icon"><Icon name="download" /></div>
+                      <div className="action-text">
+                        <strong>{t('shelf.cachingAll', '正在离线缓存全本')}</strong>
+                        <small>{percent}% ({item.cachedChapters} / {item.totalChapters || '?'}) {t('reader.cacheCustomUnit', '章')}</small>
+                      </div>
+                      <button type="button" className="subtle-button cancel-cache-link" onClick={onCancelCache}>{t('shelf.cancelCacheLink', '取消缓存')}</button>
+                    </div>
+                    <div className="manage-cache-bar-track">
+                      <div className="manage-cache-bar-fill" style={{ width: `${percent}%` }} />
+                    </div>
+                  </div>
+                ) : (
+                  <button className="manage-action-row" type="button" onClick={() => onCache()}>
+                    <div className="action-icon"><Icon name="download" /></div>
+                    <div className="action-text">
+                      <strong>{isReady ? t('shelf.recacheOrVerify', '重新缓存 / 校验全本') : isFailed ? t('shelf.retryCache', '重试离线缓存') : t('shelf.cacheAllTitle', '离线缓存全本')}</strong>
+                      <small>{isReady ? t('shelf.cacheAllDescReady', '已离线缓存 {{count}} 章 ✓', { count: item.cachedChapters }) : isFailed ? (item.cacheError || t('shelf.cacheAllDescFailed', '部分章节未缓存，点击重试')) : t('shelf.cacheAllDescIdle', '预先下载全书正文以供离线阅读')}</small>
+                    </div>
+                    <Icon name="arrowRight" />
+                  </button>
+                )
+              )}
+
+              <button
+                className={`manage-action-row ${recleaning ? 'is-loading' : ''}`}
+                type="button"
+                disabled={recleaning}
+                aria-busy={recleaning}
+                onClick={async () => {
+                  setRecleaning(true)
+                  try {
+                    const res = await api.recleanBookCache(item.sourceId, item.bookUrl)
+                    if (res.recleanedChapters > 0) {
+                      toast.success(t('shelf.recleanSuccess', '《{{name}}》重新清洗完成，共处理 {{count}} 章', { name: item.name, count: res.recleanedChapters }))
+                    } else {
+                      toast.info(t('shelf.recleanNoChapters', '《{{name}}》暂无已缓存章节', { name: item.name }))
+                    }
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : t('shelf.recleanFailed', '重新清洗失败'))
+                  } finally {
+                    setRecleaning(false)
+                  }
+                }}
+              >
+                <div className="action-icon"><Icon name="sliders" /></div>
+                <div className="action-text">
+                  <strong>{recleaning ? t('shelf.recleaningDesc', '正在重新清洗正文...') : t('shelf.recleanRules', '重新应用净化规则')}</strong>
+                  <small>{t('shelf.recleanRulesDesc', '基于原文副本重新运行当前启用的替换规则')}</small>
+                </div>
+                {recleaning ? <ButtonSpinner size={14} /> : <Icon name="arrowRight" />}
+              </button>
+
+              {isLocalBook(item) && (
+                <button
+                  className={`manage-action-row ${reparsing ? 'is-loading' : ''}`}
+                  type="button"
+                  disabled={reparsing}
+                  aria-busy={reparsing}
+                  onClick={async () => {
+                    setReparsing(true)
+                    try {
+                      const res = await api.reparseLocalBooks({ sourceId: item.sourceId, bookUrl: item.bookUrl })
+                      if (res.reparsed > 0) {
+                        toast.success(t('shelf.reparseLocalSuccess', '《{{name}}》已重新解析，共 {{count}} 章', { name: item.name, count: res.chapters }))
+                        onUpdateInfo(item)
+                      } else {
+                        toast.info(res.items[0]?.error ?? t('shelf.reparseLocalSkipped', '《{{name}}》无需重新解析', { name: item.name }))
+                      }
+                    } catch (err) {
+                      toast.error(err instanceof Error ? err.message : t('shelf.reparseLocalFailed', '重新解析失败'))
+                    } finally {
+                      setReparsing(false)
+                    }
+                  }}
+                >
+                  <div className="action-icon"><Icon name="refresh" /></div>
+                  <div className="action-text">
+                    <strong>{reparsing ? t('shelf.reparsingDesc', '正在重新解析本地文件...') : t('shelf.reparseLocalRules', '重新解析本地文件')}</strong>
+                    <small>{t('shelf.reparseLocalRulesDesc', '按留存的 TXT / EPUB 原文件重建目录与正文，阅读进度保留')}</small>
+                  </div>
+                  {reparsing ? <ButtonSpinner size={14} /> : <Icon name="arrowRight" />}
+                </button>
+              )}
+
+              <button className="manage-action-row" type="button" onClick={onToggleCompleted}>
+                <div className="action-icon"><Icon name="check" /></div>
+                <div className="action-text">
+                  <strong>{item.completed ? t('shelf.markAsReading', '恢复为正在阅读') : t('shelf.markAsCompleted', '标记为已读完')}</strong>
+                  <small>{item.completed ? t('shelf.markAsReadingDesc', '状态恢复为正在阅读') : t('shelf.markAsCompletedDesc', '状态标记为已读完')}</small>
+                </div>
+                <Icon name="arrowRight" />
+              </button>
+
+              {!isLocalBook(item) && (
+                <button className="manage-action-row danger" type="button" onClick={() => onClearCache()}>
+                  <div className="action-icon"><Icon name="trash" /></div>
+                  <div className="action-text">
+                    <strong>{t('shelf.clearCache', '清除缓存')}</strong>
+                    <small>{t('shelf.clearCacheDesc', '清除本书已下载的图片、音频与正文缓存（含本机离线）')}</small>
+                  </div>
+                  <Icon name="arrowRight" />
+                </button>
+              )}
+
+              <button className="manage-action-row danger" type="button" onClick={() => setRemoveConfirmOpen(true)}>
+                <div className="action-icon"><Icon name="close" /></div>
+                <div className="action-text">
+                  <strong>{t('shelf.removeFromShelf', '移出书架')}</strong>
+                  <small>{t('shelf.removeFromShelfDesc', '清除阅读进度与离线缓存')}</small>
+                </div>
+                <Icon name="arrowRight" />
+              </button>
+            </div>
+          </section>
         </div>
 
         <button type="button" className="book-detail-fab" onClick={onRead}>
@@ -403,241 +577,6 @@ export function BookManageModal({
                 <button type="button" className="book-detail-menu-item" onClick={() => { setMenuOpen(false); setClearOpen(true) }}><span>{t('shelf.menuClearCache', '清理缓存')}</span></button>
                 <button type="button" className="book-detail-menu-item" onClick={() => { setMenuOpen(false); setLogOpen(true) }}><span>{t('shelf.menuLog', '日志')}</span></button>
               </nav>
-              {/* 旧书籍管理面板的操作行：保留在 DOM 中供源码测试与向后兼容，但新版详情页菜单不再展示
-                  （预览版的 12 项菜单不应混入旧管理行）。 */}
-              <div className="manage-sheet-actions" hidden>
-          {/* 书籍详情：单独开弹窗展示简介（不塞在管理面板里） */}
-          <button className="manage-action-row" type="button" onClick={() => setIntroOpen(true)}>
-            <div className="action-icon"><Icon name="book" /></div>
-            <div className="action-text">
-              <strong>{t('shelf.bookIntro', '书籍详情')}</strong>
-              <small>{t('shelf.bookIntroDesc', '查看书籍简介（已缓存到书架数据里）')}</small>
-            </div>
-            <Icon name="arrowRight" />
-          </button>
-
-          {/* Quick Group Selector（多选）：收起时右侧是编辑按钮；进入编辑后该按钮原位替换成「取消 / 确认」 */}
-          <div className="manage-group-row">
-            <div className="action-icon"><Icon name="bookmark" /></div>
-            <div className="action-text">
-              <strong>{t('shelf.group', '所属分组')}</strong>
-              <small>
-                {t('shelf.currentGroup', '当前：{{group}}', {
-                  group: splitBookGroups(item.groupName).join('、') || t('search.scopeUngrouped', '未分组'),
-                })}
-              </small>
-            </div>
-            {groupPickerOpen ? (
-              <div className="manage-group-inline-actions">
-                <button
-                  type="button"
-                  className="manage-group-inline-btn"
-                  onClick={() => {
-                    setPickedGroups(splitBookGroups(item.groupName))
-                    setGroupPickerOpen(false)
-                  }}
-                >
-                  {t('common.cancel', '取消')}
-                </button>
-                <button
-                  type="button"
-                  className="manage-group-inline-btn primary"
-                  disabled={savingGroups}
-                  onClick={() => void saveGroups()}
-                >
-                  {savingGroups ? t('common.saving', '保存中…') : t('common.confirm', '确认')}
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                className="manage-group-edit"
-                aria-label={t('shelf.modifyGroup', '修改所属分组')}
-                title={t('shelf.modifyGroup', '修改所属分组')}
-                onClick={() => setGroupPickerOpen(true)}
-              >
-                <Icon name="edit" />
-              </button>
-            )}
-          </div>
-
-          {groupPickerOpen && (
-            <div className="manage-group-picker">
-              <div className="manage-group-list">
-                <label className="manage-group-option">
-                  <input
-                    type="checkbox"
-                    checked={pickedGroups.length === 0}
-                    onChange={() => setPickedGroups([])}
-                  />
-                  <span>{t('search.scopeUngrouped', '未分组')}</span>
-                </label>
-                {groups.map(group => {
-                  const checked = pickedGroups.includes(group.name)
-                  return (
-                    <label key={group.id} className="manage-group-option">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => setPickedGroups(prev => checked
-                          ? prev.filter(name => name !== group.name)
-                          : [...prev, group.name])}
-                      />
-                      <span>{group.name}</span>
-                    </label>
-                  )
-                })}
-              </div>
-            </div>
-          )}
-
-          <button className="manage-action-row" onClick={() => setEditingInfo(true)}>
-            <div className="action-icon"><Icon name="edit" /></div>
-            <div className="action-text">
-              <strong>{t('shelf.editBookInfo', '编辑书籍信息')}</strong>
-              <small>{t('shelf.editBookInfoDesc', '修改书名、作者或更换封面')}</small>
-            </div>
-            <Icon name="arrowRight" />
-          </button>
-
-          {!isLocalBook(item) && (
-            <button className="manage-action-row" onClick={() => { onClose(); onSwitchSource() }}>
-              <div className="action-icon"><Icon name="sliders" /></div>
-              <div className="action-text">
-                <strong>{t('source.switchSourceTitle', '切换书源')}</strong>
-                <small>{item.alternateSources?.length ? t('shelf.switchSourceDescWithCount', '已有 {{count}} 个备选书源，可全网检索', { count: item.alternateSources.length }) : t('shelf.switchSourceDesc', '在其他书源中搜索匹配并无缝替换')}</small>
-              </div>
-              <Icon name="arrowRight" />
-            </button>
-          )}
-
-          {/* 「离线缓存全本 / 重新缓存 / 重试离线缓存」对本地书**整段不渲染**（issue #66 用户原话：
-              「缓存按钮也不该有」）。原因是本地书正文就是用户上传文件解析后落库的那份，
-              没有"抓取"这一步 —— 摆一个永远无事可做的缓存按钮只会误导。 */}
-          {!isLocalBook(item) && (
-            isCaching ? (
-              <div className="manage-cache-box">
-                <div className="manage-cache-info-row">
-                  <div className="action-icon"><Icon name="download" /></div>
-                  <div className="action-text">
-                    <strong>{t('shelf.cachingAll', '正在离线缓存全本')}</strong>
-                    <small>{percent}% ({item.cachedChapters} / {item.totalChapters || '?'}) {t('reader.cacheCustomUnit', '章')}</small>
-                  </div>
-                  <button className="subtle-button cancel-cache-link" onClick={onCancelCache}>{t('shelf.cancelCacheLink', '取消缓存')}</button>
-                </div>
-                <div className="manage-cache-bar-track">
-                  <div className="manage-cache-bar-fill" style={{ width: `${percent}%` }} />
-                </div>
-              </div>
-            ) : (
-              <button className="manage-action-row" onClick={() => onCache()}>
-                <div className="action-icon"><Icon name="download" /></div>
-                <div className="action-text">
-                  <strong>{isReady ? t('shelf.recacheOrVerify', '重新缓存 / 校验全本') : isFailed ? t('shelf.retryCache', '重试离线缓存') : t('shelf.cacheAllTitle', '离线缓存全本')}</strong>
-                  <small>{isReady ? t('shelf.cacheAllDescReady', '已离线缓存 {{count}} 章 ✓', { count: item.cachedChapters }) : isFailed ? (item.cacheError || t('shelf.cacheAllDescFailed', '部分章节未缓存，点击重试')) : t('shelf.cacheAllDescIdle', '预先下载全书正文以供离线阅读')}</small>
-                </div>
-                <Icon name="arrowRight" />
-              </button>
-            )
-          )}
-
-          <button
-            className={`manage-action-row ${recleaning ? 'is-loading' : ''}`}
-            disabled={recleaning}
-            aria-busy={recleaning}
-            onClick={async () => {
-              setRecleaning(true)
-              try {
-                const res = await api.recleanBookCache(item.sourceId, item.bookUrl)
-                if (res.recleanedChapters > 0) {
-                  toast.success(t('shelf.recleanSuccess', '《{{name}}》重新清洗完成，共处理 {{count}} 章', { name: item.name, count: res.recleanedChapters }))
-                } else {
-                  toast.info(t('shelf.recleanNoChapters', '《{{name}}》暂无已缓存章节', { name: item.name }))
-                }
-              } catch (err) {
-                toast.error(err instanceof Error ? err.message : t('shelf.recleanFailed', '重新清洗失败'))
-              } finally {
-                setRecleaning(false)
-              }
-            }}
-          >
-            <div className="action-icon"><Icon name="sliders" /></div>
-            <div className="action-text">
-              <strong>{recleaning ? t('shelf.recleaningDesc', '正在重新清洗正文...') : t('shelf.recleanRules', '重新应用净化规则')}</strong>
-              <small>{t('shelf.recleanRulesDesc', '基于原文副本重新运行当前启用的替换规则')}</small>
-            </div>
-            {recleaning ? <ButtonSpinner size={14} /> : <Icon name="arrowRight" />}
-          </button>
-
-          {/* 本地书专用：解析器缺陷修复之后，老书需要按留存的原文件重新解析才能拿到分段正文。
-              线上书源的书走不到这里（它们的正文是即时抓取的，不涉及解析器版本）。 */}
-          {isLocalBook(item) && (
-            <button
-              className={`manage-action-row ${reparsing ? 'is-loading' : ''}`}
-              disabled={reparsing}
-              aria-busy={reparsing}
-              onClick={async () => {
-                setReparsing(true)
-                try {
-                  const res = await api.reparseLocalBooks({ sourceId: item.sourceId, bookUrl: item.bookUrl })
-                  if (res.reparsed > 0) {
-                    toast.success(t('shelf.reparseLocalSuccess', '《{{name}}》已重新解析，共 {{count}} 章', { name: item.name, count: res.chapters }))
-                    // 复用既有回调：让书架列表重新拉一次服务端状态
-                    onUpdateInfo(item)
-                  } else {
-                    toast.info(res.items[0]?.error ?? t('shelf.reparseLocalSkipped', '《{{name}}》无需重新解析', { name: item.name }))
-                  }
-                } catch (err) {
-                  toast.error(err instanceof Error ? err.message : t('shelf.reparseLocalFailed', '重新解析失败'))
-                } finally {
-                  setReparsing(false)
-                }
-              }}
-            >
-              <div className="action-icon"><Icon name="refresh" /></div>
-              <div className="action-text">
-                <strong>{reparsing ? t('shelf.reparsingDesc', '正在重新解析本地文件...') : t('shelf.reparseLocalRules', '重新解析本地文件')}</strong>
-                <small>{t('shelf.reparseLocalRulesDesc', '按留存的 TXT / EPUB 原文件重建目录与正文，阅读进度保留')}</small>
-              </div>
-              {reparsing ? <ButtonSpinner size={14} /> : <Icon name="arrowRight" />}
-            </button>
-          )}
-
-          <button className="manage-action-row" onClick={() => { onClose(); onToggleCompleted() }}>
-            <div className="action-icon"><Icon name="check" /></div>
-            <div className="action-text">
-              <strong>{item.completed ? t('shelf.markAsReading', '恢复为正在阅读') : t('shelf.markAsCompleted', '标记为已读完')}</strong>
-              <small>{item.completed ? t('shelf.markAsReadingDesc', '状态恢复为正在阅读') : t('shelf.markAsCompletedDesc', '状态标记为已读完')}</small>
-            </div>
-            <Icon name="arrowRight" />
-          </button>
-
-          {/* 「清除缓存」与「移出书架」同为**危险动作**（都不可逆、都要重新联网下载），
-              因此共用 danger 红色配色；但语义严格区分：本行只回收磁盘，书还在书架上、
-              进度与封面都不动。
-              本地书（issue #66 用户原话：「本地书根本不要有清除缓存的按钮」）**整行不渲染**：
-              它的正文只能从留存的原文件重新解析得到，不存在"清掉再下载"这条路径。 */}
-          {!isLocalBook(item) && (
-            <button className="manage-action-row danger" onClick={() => onClearCache()}>
-              <div className="action-icon"><Icon name="trash" /></div>
-              <div className="action-text">
-                <strong>{t('shelf.clearCache', '清除缓存')}</strong>
-                <small>{t('shelf.clearCacheDesc', '清除本书已下载的图片、音频与正文缓存（含本机离线）')}</small>
-              </div>
-              <Icon name="arrowRight" />
-            </button>
-          )}
-
-          <button className="manage-action-row danger" onClick={() => { onClose(); onRemove() }}>
-            <div className="action-icon"><Icon name="close" /></div>
-            <div className="action-text">
-              <strong>{t('shelf.removeFromShelf', '移出书架')}</strong>
-              <small>{t('shelf.removeFromShelfDesc', '清除阅读进度与离线缓存')}</small>
-            </div>
-            <Icon name="arrowRight" />
-          </button>
-
-              </div>
             </aside>
           </div>
         )}

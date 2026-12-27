@@ -170,7 +170,8 @@
     "unknownAuthor": "未知作者",
     "unitsBook": "本",
     "reading": "正在開啟...",
-    "statResultCount": "結果 {{count}}"
+    "statResultCount": "結果 {{count}}",
+    "clearScope": "清除範圍"
   },
   "explore": {
     "title": "發現",
@@ -189,7 +190,8 @@
     "addingToShelf": "加入中...",
     "inShelf": "已在書架",
     "readNow": "立即閱讀",
-    "sourceCount": "{{count}} 個書源可用"
+    "sourceCount": "{{count}} 個書源可用",
+    "selectSourceHint": "依書源與分類瀏覽推薦書籍"
   },
   "shelf": {
     "headerTitle": "我的書架",
@@ -471,7 +473,14 @@
     "bookTypeComic": "漫畫",
     "bookTypeAudio": "有聲書",
     "bookTypeLocal": "本地",
-    "bookIntroField": "簡介"
+    "bookIntroField": "簡介",
+    "viewMode": "檢視模式",
+    "viewGrid": "網格檢視",
+    "viewList": "清單檢視",
+    "readingPercent": "已讀 {{percent}}%",
+    "sourceLabel": "書源",
+    "quickActions": "快捷操作",
+    "moreActions": "更多操作"
   },
   "audiobook": {
     "back": "返回",
@@ -1679,7 +1688,9 @@
     "coverNothingToDo": "沒有需要補封面的書",
     "coverRefreshResult": "封面：成功 {{fetched}} 張，失敗 {{failed}} 本，跳過 {{skipped}} 本",
     "openMark": "跳到這條書籤的位置",
-    "notInShelf": "這本書不在書架裡，無法跳轉（書籤仍保留）"
+    "notInShelf": "這本書不在書架裡，無法跳轉（書籤仍保留）",
+    "quoteLabel": "原文摘錄",
+    "noteLabel": "備註"
   },
   "bottomNav": {
     "title": "底部導覽列",

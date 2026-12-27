@@ -11,10 +11,56 @@ import { GlobalSearchModal } from '../../GlobalSearchModal'
 import { Icon } from '../../icons'
 import { toast } from '../../Toast'
 import { useConfirm } from '../../ui/ConfirmDialog'
+import { PageHeader } from '../../ui/PageHeader'
+import { SegmentedControl } from '../../ui/SegmentedControl'
+import { EmptyState } from '../../ui/EmptyState'
+import { Button } from '../../ui/Button'
 import { navigateToRoute } from '../../app/router'
 import { GroupManageModal } from './GroupManageModal'
 import { BatchMoveGroupModal } from './BatchMoveGroupModal'
-import { CACHE_POLL_GRACE_MS, resolveShelfCover, type BookmarkJumpTarget } from './shelfHelpers'
+import {
+  CACHE_POLL_GRACE_MS,
+  computeBookProgressPercent,
+  readShelfViewMode,
+  resolveShelfCover,
+  writeShelfViewMode,
+  type BookmarkJumpTarget,
+  type ShelfViewMode,
+} from './shelfHelpers'
+
+export function ShelfViewToggle({
+  value,
+  onChange,
+}: {
+  value: ShelfViewMode
+  onChange: (mode: ShelfViewMode) => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <SegmentedControl<ShelfViewMode>
+      className="shelf-view-toggle"
+      size="sm"
+      role="radiogroup"
+      ariaLabel={t('shelf.viewMode', '视图模式')}
+      value={value}
+      onChange={onChange}
+      options={[
+        {
+          value: 'grid',
+          label: t('shelf.viewGrid', '网格视图'),
+          icon: <Icon name="grid" />,
+          ariaLabel: t('shelf.viewGrid', '网格视图'),
+        },
+        {
+          value: 'list',
+          label: t('shelf.viewList', '列表视图'),
+          icon: <Icon name="list" />,
+          ariaLabel: t('shelf.viewList', '列表视图'),
+        },
+      ]}
+    />
+  )
+}
 
 export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: BookmarkJumpTarget) => void; theme: ReaderTheme }) {
   const { t } = useTranslation()
@@ -36,6 +82,13 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
   const previousStateRef = useRef<Map<string, string>>(new Map())
   /** 全局搜索弹窗（书架页顶栏「搜索」按钮打开）。 */
   const [showGlobalSearch, setShowGlobalSearch] = useState(false)
+  /** 书架视图模式（网格 / 列表），持久化到 localStorage。 */
+  const [viewMode, setViewMode] = useState<ShelfViewMode>(() => readShelfViewMode())
+
+  const handleViewModeChange = (next: ShelfViewMode) => {
+    setViewMode(next)
+    writeShelfViewMode(next)
+  }
 
   const load = useCallback(async () => {
     try {
@@ -448,11 +501,10 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
       }}
     >
       <header className="page-title shelf-page-header">
-        <div>
-          <span className="section-kicker">{t('shelf.headerTitle', '我的书架')}</span>
-          <h1>{t('header.shelf', '书架')}</h1>
-          <p>{t('shelf.emptyDesc', '继续上次未读完的故事，或导入本地 TXT / EPUB 电子书。')}</p>
-        </div>
+        <PageHeader
+          title={t('header.shelf', '书架')}
+          subtitle={t('shelf.emptyDesc', '继续上次未读完的故事，或导入本地 TXT / EPUB 电子书。')}
+        />
         <div className="shelf-header-actions">
           {/* 书架搜索入口：弹窗里三件事（书架 / 目录 / 正文），都是查本地库 */}
           <button
@@ -487,7 +539,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
             <Icon name="upload" />
             <span>{uploading ? t('common.loading', '导入中...') : t('shelf.importBook', '导入本地')}</span>
           </button>
-          <small>{t('shelf.bookCount', { count: visibleItems.length, defaultValue: `${visibleItems.length} 本书` })}</small>
+          <small className="shelf-book-count">{t('shelf.bookCount', { count: visibleItems.length, defaultValue: `${visibleItems.length} 本书` })}</small>
           <button
             type="button"
             className={`shelf-batch-toggle-btn ${batchMode ? 'active' : ''}`}
@@ -543,7 +595,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
         </button>
       </nav>
 
-      {/* Secondary Status Filter Pills */}
+      {/* Secondary Status Filter Pills & View Mode Toggle */}
       <div className="shelf-subfilter-bar">
         <div className="shelf-status-pills">
           {([['all', t('common.all', '全部')], ['reading', t('shelf.recentRead', '正在阅读')], ['completed', t('shelf.statusCompleted', '已读完')]] as const).map(([key, label]) => (
@@ -557,33 +609,142 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
             </button>
           ))}
         </div>
+        <ShelfViewToggle value={viewMode} onChange={handleViewModeChange} />
       </div>
 
       {message && <p className="form-error">{message}</p>}
 
       {items.length === 0 && !message ? (
-        <section className="shelf-empty">
-          <Icon name="book" />
-          <h2>{t('shelf.emptyTitle', '书架还是空的')}</h2>
-          <p>{t('shelf.emptyDesc', '在书库检索添加在线小说，或直接导入本地 TXT / EPUB 文件。')}</p>
-          <button
-            type="button"
-            className="shelf-import-btn"
-            style={{ marginTop: '12px' }}
-            disabled={uploading}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <Icon name="upload" />
-            <span>{uploading ? t('common.loading', '正在解析导入...') : t('shelf.importBook', '导入本地 TXT / EPUB')}</span>
-          </button>
-        </section>
+        <EmptyState
+          className="shelf-empty"
+          icon={<Icon name="book" />}
+          title={t('shelf.emptyTitle', '书架还是空的')}
+          description={t('shelf.emptyDesc', '在书库检索添加在线小说，或直接导入本地 TXT / EPUB 文件。')}
+          action={
+            <Button
+              variant="primary"
+              loading={uploading}
+              leftIcon={<Icon name="upload" />}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {uploading ? t('common.loading', '正在解析导入...') : t('shelf.importBook', '导入本地 TXT / EPUB')}
+            </Button>
+          }
+        />
       ) : visibleItems.length === 0 ? (
-        <section className="shelf-empty">
-          <Icon name="book" />
-          <h2>{t('shelf.emptyFilterTitle', '当前分组与筛选下没有书籍')}</h2>
-        </section>
+        <EmptyState
+          className="shelf-empty"
+          icon={<Icon name="book" />}
+          title={t('shelf.emptyFilterTitle', '当前分组与筛选下没有书籍')}
+        />
       ) : (
         <>
+          {viewMode === 'list' ? (
+            <section className="shelf-list" aria-label={t('header.shelf', '书架')}>
+              {pagedItems.map(item => {
+                const badge = cacheBadge(item)
+                const isCaching = item.cacheState === 'caching'
+                const badgeClass = isCaching ? 'caching' : 'ready'
+                const readPercent = computeBookProgressPercent(item)
+                const itemKey = `${item.sourceId}\u0000${item.bookUrl}`
+                const isSelected = selectedKeys.has(itemKey)
+                const chapterLabel = item.completed
+                  ? t('shelf.completed', '已读完')
+                  : item.chapterIndex === undefined
+                    ? t('shelf.justAdded', '刚加入书架')
+                    : item.chapterTitle || t('shelf.chapterAt', '第 {{count}} 章', { count: item.chapterIndex + 1 })
+                const groupNames = splitBookGroups(item.groupName)
+
+                return (
+                  <article
+                    key={itemKey}
+                    className={`shelf-list-row ${batchMode ? 'batch-selectable' : ''} ${isSelected ? 'selected' : ''}`}
+                    onClick={batchMode ? () => toggleSelectKey(itemKey) : undefined}
+                  >
+                    {batchMode && (
+                      <div className={`shelf-card-checkbox ${isSelected ? 'checked' : ''}`}>
+                        {isSelected && <Icon name="check" />}
+                      </div>
+                    )}
+                    <div
+                      className="shelf-list-cover"
+                      onClick={batchMode ? (e) => { e.stopPropagation(); toggleSelectKey(itemKey) } : () => onOpen(item)}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={batchMode ? t('shelf.selectBook', '选择 {{name}}', { name: item.name }) : t('shelf.continueReadingBook', '继续阅读 {{name}}', { name: item.name })}
+                    >
+                      <BookCover
+                        coverKey={item.coverKey}
+                        coverUrl={item.coverUrl}
+                        name={item.name}
+                        fallbackClassName="cover-fallback"
+                      />
+                      <ShelfKindTag bookKind={item.bookKind} local={isLocalBook(item)} />
+                    </div>
+
+                    <div className="shelf-list-body">
+                      <div className="shelf-list-head">
+                        <h3
+                          className="shelf-list-title"
+                          onClick={batchMode ? (e) => { e.stopPropagation(); toggleSelectKey(itemKey) } : () => onOpen(item)}
+                          title={item.name}
+                        >
+                          {item.name}
+                        </h3>
+                        {badge && <span className={`shelf-card-badge ${badgeClass}`}>{badge}</span>}
+                      </div>
+
+                      <div className="shelf-list-sub">
+                        <span>{item.author || t('common.unknownAuthor', '未知作者')}</span>
+                        <span className="shelf-list-source" title={item.sourceId}>{item.sourceId}</span>
+                        {groupNames.length > 0 && (
+                          <span className="shelf-card-group-tag" title={groupNames.join('、')}>
+                            {groupNames.join('·')}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="shelf-card-meta">
+                        <span className={`shelf-meta-chapter ${item.completed ? 'completed' : ''}`} title={chapterLabel}>
+                          {chapterLabel}
+                        </span>
+                      </div>
+
+                      <div className="shelf-list-progress-row">
+                        <div className="shelf-list-progress-track">
+                          <div className="shelf-list-progress-fill" style={{ width: `${readPercent}%` }} />
+                        </div>
+                        <span className="shelf-list-progress-pct">
+                          {t('shelf.readingPercent', '已读 {{percent}}%', { percent: readPercent })}
+                        </span>
+                      </div>
+                    </div>
+
+                    {!batchMode && (
+                      <div className="shelf-list-actions">
+                        <button type="button" className="shelf-btn-read" onClick={() => onOpen(item)}>
+                          {item.completed ? t('shelf.reRead', '重新阅读') : t('shelf.continueReading', '继续阅读')}
+                        </button>
+                        <button
+                          type="button"
+                          className="shelf-btn-manage"
+                          onClick={() => {
+                            navigateToRoute('detail', {
+                              detailTarget: { sourceId: item.sourceId, bookUrl: item.bookUrl },
+                            })
+                          }}
+                          aria-label={t('shelf.manageBook', '管理 {{name}}', { name: item.name })}
+                          title={t('shelf.bookManage', '书籍管理')}
+                        >
+                          <Icon name="more" />
+                        </button>
+                      </div>
+                    )}
+                  </article>
+                )
+              })}
+            </section>
+          ) : (
           <section className="shelf-grid">
             {pagedItems.map(item => {
             const badge = cacheBadge(item)
@@ -682,6 +843,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
             )
           })}
           </section>
+          )}
 
           {remainingCount > 0 && (
             <div className="shelf-load-more-wrap">

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { api, type ExploreCategory, type ExploreSourceItem, type SearchResult, type BookshelfItem } from './api'
 import { BookCover } from './BookCover'
 import { Icon } from './icons'
+import { EmptyState } from './ui/EmptyState'
 import { toast } from './Toast'
 import { loadSourceBook } from './searchStore'
 import type { OpenBook } from './ReaderScreen'
@@ -347,10 +348,12 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
             <p>{t('explore.loadingBooks', '正在加载书籍...')}</p>
           </div>
         ) : books.length === 0 ? (
-          <div className="explore-empty-books">
-            <Icon name="search" width={48} height={48} className="explore-empty-icon" />
-            <p>{t('explore.noBooks', '该分类下暂无书籍')}</p>
-          </div>
+          <EmptyState
+            className="explore-empty-books"
+            icon={<Icon name="search" width={40} height={40} className="explore-empty-icon" />}
+            title={t('explore.noBooks', '该分类下暂无书籍')}
+            description={t('explore.selectSourceHint', '按书源与分类浏览推荐书籍')}
+          />
         ) : (
           <>
             <div className="explore-book-grid">

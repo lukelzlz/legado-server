@@ -1,4 +1,4 @@
-export type ReaderTheme = 'light' | 'paper' | 'dark'
+export type ReaderTheme = 'light' | 'sepia' | 'paper' | 'dark' | 'ink' | 'auto'
 export type ReaderFont = 'song' | 'hei' | 'kai' | 'fangsong' | 'system'
   | 'source-han-sans-sc' | 'lxgw-neoxihei' | 'lxgw-wenkai' | 'ipaex-gothic'
 export type ReaderPageMode = 'scroll' | 'paginate'
@@ -119,7 +119,9 @@ export function loadReaderSettings(): ReaderSettings {
       ? defaultReaderSettings.ttsVoice
       : (typeof saved.ttsVoice === 'string' && saved.ttsVoice.trim() ? saved.ttsVoice : defaultReaderSettings.ttsVoice)
     return {
-      theme: saved.theme === 'paper' || saved.theme === 'dark' ? saved.theme : defaultReaderSettings.theme,
+      theme: saved.theme === 'light' || saved.theme === 'sepia' || saved.theme === 'paper' || saved.theme === 'dark' || saved.theme === 'ink' || saved.theme === 'auto'
+        ? saved.theme
+        : defaultReaderSettings.theme,
       fontSize: typeof saved.fontSize === 'number' ? Math.min(28, Math.max(15, saved.fontSize)) : defaultReaderSettings.fontSize,
       lineHeight: typeof saved.lineHeight === 'number' ? Math.min(2.4, Math.max(1.45, saved.lineHeight)) : defaultReaderSettings.lineHeight,
       letterSpacing: typeof saved.letterSpacing === 'number' ? Math.min(1.5, Math.max(-.25, saved.letterSpacing)) : defaultReaderSettings.letterSpacing,

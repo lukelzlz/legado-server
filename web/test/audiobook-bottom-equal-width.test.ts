@@ -9,8 +9,9 @@ import '../src/i18n'
 import { AudiobookPlayerScreen } from '../src/AudiobookPlayerScreen'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
+import { readAllStyles } from './readAllStyles'
 const read = (relative: string) => readFileSync(path.resolve(here, relative), 'utf8')
-const css = read('../src/styles.css')
+const css = readAllStyles()
 
 /**
  * 有声书底部功能条「动态均分」。

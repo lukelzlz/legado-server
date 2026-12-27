@@ -53,7 +53,10 @@
     "more": "More",
     "saved": "Saved",
     "select": "Selection mode",
-    "separator": ", "
+    "separator": ", ",
+    "dialogClose": "Close dialog",
+    "confirmAction": "Confirm action",
+    "inputPlaceholder": "Enter value"
   },
   "header": {
     "shelf": "Bookshelf",
@@ -87,7 +90,16 @@
     "webdavTitle": "WebDAV Files",
     "openMenu": "Open Menu",
     "closeMenu": "Close Menu",
-    "bookmarks": "Bookmarks"
+    "bookmarks": "Bookmarks",
+    "themeSepia": "Sepia",
+    "themeInk": "Ink",
+    "themeAuto": "System",
+    "more": "More",
+    "settings": "Data & Settings",
+    "groupReading": "Reading",
+    "groupManage": "Manage",
+    "collapseSidebar": "Collapse sidebar",
+    "expandSidebar": "Expand sidebar"
   },
   "login": {
     "brand": "Reader Server",
@@ -716,7 +728,10 @@
     "emptyChaptersHint": "The chapter list for this book could not be loaded — usually a book-source rule or TOC cache problem. Go back to the shelf and retry, or switch to another source.",
     "refreshChapter": "Refresh current chapter",
     "refreshChapterDone": "Current chapter refreshed",
-    "refreshChapterFailed": "Failed to refresh chapter"
+    "refreshChapterFailed": "Failed to refresh chapter",
+    "themeSepia": "Sepia",
+    "themeInk": "Ink",
+    "themeAuto": "System"
   },
   "tts": {
     "title": "Speech Settings",
@@ -1665,5 +1680,19 @@
     "coverRefreshResult": "Covers: {{fetched}} fetched, {{failed}} failed, {{skipped}} skipped",
     "openMark": "Jump to this bookmark",
     "notInShelf": "This book is not in the shelf, cannot jump (bookmark kept)"
+  },
+  "bottomNav": {
+    "title": "Bottom navigation",
+    "desc": "Customize mobile bottom bar tabs (2–6 items, including the fixed \"More\" slot).",
+    "tabCount": "{{count}} / 6 tabs",
+    "pinnedLabel": "Pinned tabs",
+    "availableLabel": "Available pages",
+    "moreFixed": "More (fixed)",
+    "moreHint": "Unpinned pages remain accessible from \"More\".",
+    "minHint": "Keep at least 1 pinned tab (2 total).",
+    "maxHint": "Up to 5 pinned tabs allowed (6 total).",
+    "reset": "Reset to default",
+    "moveUp": "Move up",
+    "moveDown": "Move down"
   }
 }

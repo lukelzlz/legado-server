@@ -53,7 +53,10 @@
     "more": "更多",
     "saved": "已保存",
     "select": "选择模式",
-    "separator": "、"
+    "separator": "、",
+    "dialogClose": "关闭对话框",
+    "confirmAction": "请确认操作",
+    "inputPlaceholder": "请输入内容"
   },
   "header": {
     "shelf": "书架",
@@ -87,7 +90,16 @@
     "webdavTitle": "WebDAV 文件服务",
     "openMenu": "打开功能菜单",
     "closeMenu": "关闭功能菜单",
-    "bookmarks": "书签"
+    "bookmarks": "书签",
+    "themeSepia": "羊皮",
+    "themeInk": "墨黑",
+    "themeAuto": "跟随系统",
+    "more": "更多",
+    "settings": "数据与设置",
+    "groupReading": "阅读",
+    "groupManage": "管理",
+    "collapseSidebar": "收起侧栏",
+    "expandSidebar": "展开侧栏"
   },
   "login": {
     "brand": "阅读服务器",
@@ -716,7 +728,10 @@
     "emptyChaptersHint": "没有拿到这本书的章节列表，通常是书源规则或目录缓存出了问题。返回书架重试一次，仍不行就换一个书源。",
     "refreshChapter": "刷新当前章节",
     "refreshChapterDone": "当前章节已刷新",
-    "refreshChapterFailed": "刷新章节失败"
+    "refreshChapterFailed": "刷新章节失败",
+    "themeSepia": "羊皮",
+    "themeInk": "墨黑",
+    "themeAuto": "跟随系统"
   },
   "tts": {
     "title": "听书设置",
@@ -1665,5 +1680,19 @@
     "coverRefreshResult": "封面：成功 {{fetched}} 张，失败 {{failed}} 本，跳过 {{skipped}} 本",
     "openMark": "跳到这条书签的位置",
     "notInShelf": "这本书不在书架里，无法跳转（书签仍保留）"
+  },
+  "bottomNav": {
+    "title": "底部导航栏",
+    "desc": "自定义移动端底部显示的入口数量（2–6 项，含固定的“更多”入口）。",
+    "tabCount": "当前 {{count}} / 6 项",
+    "pinnedLabel": "已固定入口",
+    "availableLabel": "可添加入口",
+    "moreFixed": "更多（固定）",
+    "moreHint": "未固定到栏位的页面均可通过“更多”访问。",
+    "minHint": "至少保留 1 个固定入口（共 2 项）。",
+    "maxHint": "最多可固定 5 个入口（共 6 项）。",
+    "reset": "恢复默认",
+    "moveUp": "上移",
+    "moveDown": "下移"
   }
 }

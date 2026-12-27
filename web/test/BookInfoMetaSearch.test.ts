@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { readAllStyles } from './readAllStyles'
 import { BookshelfItem, SearchResult } from '../src/api'
 
 const source = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8')
-const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
+const styles = readAllStyles()
 
 test('BookInfoMetaSearch - candidate covers generation from alternateSources', () => {
   const localItem: BookshelfItem = {

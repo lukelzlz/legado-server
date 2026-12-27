@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { readAllStyles } from './readAllStyles'
 import { fileURLToPath } from 'node:url'
 import {
   chapterTurnClassName,
@@ -400,7 +401,7 @@ test('ReaderPagination - Chapter Turn: class contract carries both phase and dir
 
 test('ReaderPagination - Chapter Turn: every class the contract emits is actually styled', () => {
   const testDir = path.dirname(fileURLToPath(import.meta.url))
-  const css = fs.readFileSync(path.resolve(testDir, '../src/styles.css'), 'utf-8')
+  const css = readAllStyles()
 
   // 基类必须有布局声明，否则过渡层不占高度、动画不可见
   assert.ok(/\.reader-chapter-turn\s*\{/.test(css), '缺少 .reader-chapter-turn 基类规则')
@@ -511,7 +512,7 @@ test('ReaderScroll - 上下各 2 章缓冲预载（用户要求：不要只加�
 test('ReaderScroll - 连续流的渲染契约与引擎滚动锚定', () => {
   const testDir = path.dirname(fileURLToPath(import.meta.url))
   const reader = fs.readFileSync(path.resolve(testDir, '../src/ReaderScreen.tsx'), 'utf-8')
-  const css = fs.readFileSync(path.resolve(testDir, '../src/styles.css'), 'utf-8')
+  const css = readAllStyles()
   const code = stripComments(reader)
 
   assert.match(code, /key=\{scrollSectionKey\(entry\.index\)\}/)

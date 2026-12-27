@@ -22,7 +22,8 @@ const modal = src('GlobalSearchModal.tsx')
 const mainTsx = src('main.tsx')
 const reader = src('ReaderScreen.tsx')
 const apiTs = src('api.ts')
-const styles = src('styles.css')
+import { readAllStyles } from './readAllStyles'
+const styles = readAllStyles()
 const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'] as const
 const locales = Object.fromEntries(
   LOCALES.map(locale => [locale, JSON.parse(src(`i18n/locales/${locale}.json`)) as Record<string, any>]),

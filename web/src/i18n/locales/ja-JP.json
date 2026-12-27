@@ -53,7 +53,10 @@
     "more": "その他",
     "saved": "保存しました",
     "select": "選択モード",
-    "separator": "、"
+    "separator": "、",
+    "dialogClose": "ダイアログを閉じる",
+    "confirmAction": "操作の確認",
+    "inputPlaceholder": "内容を入力"
   },
   "header": {
     "shelf": "本棚",
@@ -87,7 +90,16 @@
     "webdavTitle": "WebDAV ファイル",
     "openMenu": "メニューを開く",
     "closeMenu": "メニューを閉じる",
-    "bookmarks": "しおり"
+    "bookmarks": "しおり",
+    "themeSepia": "セピア",
+    "themeInk": "インク",
+    "themeAuto": "システム",
+    "more": "その他",
+    "settings": "データと設定",
+    "groupReading": "読書",
+    "groupManage": "管理",
+    "collapseSidebar": "サイドバーを閉じる",
+    "expandSidebar": "サイドバーを開く"
   },
   "login": {
     "brand": "リーダーサーバー",
@@ -716,7 +728,10 @@
     "emptyChaptersHint": "この本の章一覧を取得できませんでした。多くの場合、書源ルールまたは目次キャッシュの問題です。本棚に戻って再試行するか、別の書源に切り替えてください。",
     "refreshChapter": "現在の章を更新",
     "refreshChapterDone": "現在の章を更新しました",
-    "refreshChapterFailed": "章の更新に失敗しました"
+    "refreshChapterFailed": "章の更新に失敗しました",
+    "themeSepia": "セピア",
+    "themeInk": "インク",
+    "themeAuto": "システム"
   },
   "tts": {
     "title": "朗読設定",
@@ -1665,5 +1680,19 @@
     "coverRefreshResult": "表紙：成功 {{fetched}} 件、失敗 {{failed}} 件、スキップ {{skipped}} 件",
     "openMark": "このしおりへ移動",
     "notInShelf": "この本は本棚にないため移動できません（しおりは保持されます）"
+  },
+  "bottomNav": {
+    "title": "下部ナビゲーション",
+    "desc": "モバイル下部バーの表示項目数を設定します（2〜6個、「その他」は固定）。",
+    "tabCount": "現在 {{count}} / 6 項目",
+    "pinnedLabel": "固定タブ",
+    "availableLabel": "追加できるページ",
+    "moreFixed": "その他（固定）",
+    "moreHint": "固定されていないページは「その他」から開けます。",
+    "minHint": "最低1つの固定タブが必要です（合計2項目）。",
+    "maxHint": "固定タブは最大5つまでです（合計6項目）。",
+    "reset": "デフォルトに戻す",
+    "moveUp": "上へ移動",
+    "moveDown": "下へ移動"
   }
 }

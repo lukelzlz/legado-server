@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { readAllStyles } from './readAllStyles'
 
 const source = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8')
-const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
+const styles = readAllStyles()
 
 test('shelf card shows the actual reading chapter name instead of 第 N 章 when available', () => {
   assert.ok(source.includes('item.chapterTitle'), '书架与详情页都必须读取服务端回查的真实章节标题')

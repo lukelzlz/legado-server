@@ -192,6 +192,7 @@ export function LibraryPage({ sources, onOpen }: { sources: SourceSummary[]; onO
         <BookDetailModal
           book={search.openBook}
           choices={search.choices}
+          sources={sources}
           loading={search.detailLoading}
           error={search.detailError}
           resumeIndex={resumeIndex}

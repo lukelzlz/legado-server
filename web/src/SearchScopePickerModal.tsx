@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, SourceSummary, UNGROUPED_SOURCE_GROUP } from './api'
 import { Icon } from './icons'
+import { useEscapeKey } from './ui/useEscapeKey'
 
 export interface SearchScopePickerModalProps {
   selectedGroups: string[]
@@ -71,13 +72,7 @@ export function SearchScopePickerModal({
     return () => controller.abort()
   }, [query, retry, t])
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
+  useEscapeKey(true, onClose)
 
   const selectedSet = useMemo(() => new Set(draftSourceIds), [draftSourceIds])
 
@@ -150,6 +145,17 @@ export function SearchScopePickerModal({
                 placeholder={t('search.scopePickerSearchPlaceholder', '输入书源名称、地址或分组名称')}
                 aria-label={t('search.scopePickerSearchPlaceholder', '输入书源名称、地址或分组名称')}
               />
+              {query.length > 0 && (
+                <button
+                  type="button"
+                  className="search-scope-picker-search-clear"
+                  onClick={() => setQuery('')}
+                  aria-label={t('common.clear', '清空')}
+                  title={t('common.clear', '清空')}
+                >
+                  <Icon name="close" width={14} height={14} />
+                </button>
+              )}
             </label>
             <div className="search-scope-picker-source-list" aria-live="polite">
               {loading && <p className="search-scope-picker-empty">{t('common.loading', '加载中...')}</p>}

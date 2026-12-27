@@ -191,7 +191,8 @@
     "inShelf": "In Shelf",
     "readNow": "Read Now",
     "sourceCount": "{{count}} sources available",
-    "selectSourceHint": "Browse curated titles by source and category"
+    "selectSourceHint": "Browse curated titles by source and category",
+    "loadBooksFailed": "Failed to load books. Please retry."
   },
   "shelf": {
     "headerTitle": "My Bookshelf",
@@ -1703,7 +1704,8 @@
     "openMark": "Jump to this bookmark",
     "notInShelf": "This book is not in the shelf, cannot jump (bookmark kept)",
     "quoteLabel": "Excerpt",
-    "noteLabel": "Note"
+    "noteLabel": "Note",
+    "emptyBooksHint": "Tap the bookmark icon in the reader to save favorite chapters and quotes."
   },
   "bottomNav": {
     "title": "Bottom navigation",

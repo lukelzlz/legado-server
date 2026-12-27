@@ -6,6 +6,8 @@ import { Icon } from './icons'
 import { EmptyState } from './ui/EmptyState'
 import { toast } from './Toast'
 import { loadSourceBook } from './searchStore'
+import { cleanAuthor, cleanTitle } from './searchFilters'
+import { BookDetailModal } from './features/library/BookDetailModal'
 import type { OpenBook } from './ReaderScreen'
 
 interface ExplorePageProps {
@@ -31,8 +33,14 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
   const [loadingSources, setLoadingSources] = useState(false)
   const [loadingCategories, setLoadingCategories] = useState(false)
   const [loadingBooks, setLoadingBooks] = useState(false)
+  const [booksError, setBooksError] = useState('')
+  const [booksRetryTick, setBooksRetryTick] = useState(0)
   const [loadingMore, setLoadingMore] = useState(false)
   const [openingBookUrl, setOpeningBookUrl] = useState<string | null>(null)
+  const [detailBook, setDetailBook] = useState<OpenBook | null>(null)
+  const [detailLoading, setDetailLoading] = useState(false)
+  const [detailError, setDetailError] = useState('')
+  const [detailResult, setDetailResult] = useState<SearchResult | null>(null)
 
   // 书架比对
   const [shelfBooks, setShelfBooks] = useState<BookshelfItem[]>([])
@@ -132,11 +140,13 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
   useEffect(() => {
     if (!selectedSourceId || !selectedCategory?.url) {
       setBooks([])
+      setBooksError('')
       return
     }
 
     let active = true
     setLoadingBooks(true)
+    setBooksError('')
     setBooks([])
     setPage(1)
     setHasMore(true)
@@ -151,7 +161,9 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
       })
       .catch(err => {
         if (!active) return
-        toast.error(err.message || t('explore.loadingBooks', '正在加载书籍...'))
+        const msg = err instanceof Error && err.message ? err.message : t('explore.loadBooksFailed', '书籍列表加载失败，请重试')
+        setBooksError(msg)
+        toast.error(msg)
       })
       .finally(() => {
         if (active) setLoadingBooks(false)
@@ -160,7 +172,7 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
     return () => {
       active = false
     }
-  }, [selectedSourceId, selectedCategory, t])
+  }, [selectedSourceId, selectedCategory, booksRetryTick, t])
 
   // 加载更多
   const handleLoadMore = async () => {
@@ -184,9 +196,43 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
     }
   }
 
-  // 判断是否已在书架
+  // 判断是否已在书架（使用归一化书名与作者避免标点/空白误差，fixes B26）
   const isBookInShelf = (book: SearchResult): boolean => {
-    return shelfBooks.some(s => s.name === book.name && (!book.author || s.author === book.author))
+    const targetName = cleanTitle(book.name).toLowerCase()
+    const targetAuthor = (cleanAuthor(book.author) || '').toLowerCase()
+    return shelfBooks.some(s =>
+      (s.sourceId === book.sourceId && s.bookUrl === book.bookUrl) ||
+      (cleanTitle(s.name).toLowerCase() === targetName &&
+        (!targetAuthor || (cleanAuthor(s.author) || '').toLowerCase() === targetAuthor)),
+    )
+  }
+
+  // 打开书籍详情弹窗（fixes B25）
+  const handleOpenDetail = async (book: SearchResult) => {
+    setDetailResult(book)
+    setDetailError('')
+    setDetailLoading(true)
+    setDetailBook({
+      bookUrl: book.bookUrl,
+      details: {
+        sourceId: book.sourceId,
+        name: book.name,
+        author: book.author,
+        coverUrl: book.coverUrl,
+        intro: book.intro,
+        tocUrl: book.bookUrl,
+      },
+      chapters: [],
+      progress: undefined,
+    })
+    try {
+      const loaded = await loadSourceBook(book)
+      setDetailBook(loaded)
+    } catch (err: unknown) {
+      setDetailError(err instanceof Error ? err.message : t('explore.loadBooksFailed', '书籍列表加载失败，请重试'))
+    } finally {
+      setDetailLoading(false)
+    }
   }
 
   // 一键加入书架
@@ -347,6 +393,22 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
             <div className="explore-spinner" />
             <p>{t('explore.loadingBooks', '正在加载书籍...')}</p>
           </div>
+        ) : booksError ? (
+          <EmptyState
+            className="explore-empty-books explore-error-state"
+            icon={<Icon name="alertTriangle" width={36} height={36} />}
+            title={booksError}
+            action={
+              <button
+                type="button"
+                className="subtle-button"
+                onClick={() => setBooksRetryTick(tick => tick + 1)}
+              >
+                <Icon name="refresh" width={14} height={14} />
+                <span>{t('common.retry', '重试')}</span>
+              </button>
+            }
+          />
         ) : books.length === 0 ? (
           <EmptyState
             className="explore-empty-books"
@@ -365,18 +427,31 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
 
                 return (
                   <article key={`${book.bookUrl}-${idx}`} className="explore-book-card">
-                    <div className="explore-book-cover-wrapper">
-                      <BookCover
-                        coverUrl={book.coverUrl}
-                        name={book.name}
-                        className="explore-book-cover"
-                        fallbackClassName="explore-book-cover-placeholder explore-cover-text"
-                        fallbackText={book.name.slice(0, 4)}
-                      />
-                    </div>
+                    <button
+                      type="button"
+                      className="explore-book-cover-trigger"
+                      onClick={() => void handleOpenDetail(book)}
+                      aria-label={book.name}
+                    >
+                      <div className="explore-book-cover-wrapper">
+                        <BookCover
+                          coverUrl={book.coverUrl}
+                          name={book.name}
+                          className="explore-book-cover"
+                          fallbackClassName="explore-book-cover-placeholder explore-cover-text"
+                          fallbackText={book.name.slice(0, 4)}
+                        />
+                      </div>
+                    </button>
 
                     <div className="explore-book-info">
-                      <h4 className="explore-book-name" title={book.name}>{book.name}</h4>
+                      <button
+                        type="button"
+                        className="explore-book-title-btn"
+                        onClick={() => void handleOpenDetail(book)}
+                      >
+                        <h4 className="explore-book-name" title={book.name}>{book.name}</h4>
+                      </button>
                       {book.author && (
                         <div className="explore-book-author">
                           <span>{book.author}</span>
@@ -434,6 +509,28 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
           </>
         )}
       </section>
+      {detailBook && detailResult && (
+        <BookDetailModal
+          book={detailBook}
+          choices={[{ result: detailResult, status: detailLoading ? 'loading' : detailError ? 'error' : 'loaded', book: detailBook }]}
+          loading={detailLoading}
+          error={detailError}
+          resumeIndex={detailBook.progress
+            ? Math.min(Math.max(detailBook.progress.chapterIndex, 0), Math.max(0, detailBook.chapters.length - 1))
+            : 0}
+          onOpen={index => {
+            const target = detailBook
+            setDetailBook(null)
+            setDetailResult(null)
+            onOpen(target, index)
+          }}
+          onChooseSource={() => undefined}
+          onClose={() => {
+            setDetailBook(null)
+            setDetailResult(null)
+          }}
+        />
+      )}
     </main>
   )
 }

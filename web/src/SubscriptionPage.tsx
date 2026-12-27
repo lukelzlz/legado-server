@@ -127,10 +127,12 @@ function RssSourceSection({ onSourcesChange, reloadKey }: { onSourcesChange: () 
       </header>
       <form onSubmit={importUrl}>
         <input value={url} onChange={event => setUrl(event.target.value)} placeholder={t('rss.urlPlaceholder', '订阅源 JSON 地址')} inputMode="url" />
-        <button className={`primary-button ${onlineImport.busy ? 'is-loading' : ''}`} disabled={onlineImport.busy || !url.trim()} aria-busy={onlineImport.busy}>
-          {onlineImport.busy && <ButtonSpinner size={12} />}{t('rss.importUrl', '网络导入')}
-        </button>
-        <button type="button" className="subtle-button" onClick={() => fileRef.current?.click()}>{t('rss.importFile', '导入文件')}</button>
+        <div className="rss-source-import-actions">
+          <button type="submit" className={`primary-button ${onlineImport.busy ? 'is-loading' : ''}`} disabled={onlineImport.busy || !url.trim()} aria-busy={onlineImport.busy}>
+            {onlineImport.busy && <ButtonSpinner size={12} />}{t('rss.importUrl', '网络导入')}
+          </button>
+          <button type="button" className="subtle-button" onClick={() => fileRef.current?.click()}>{t('rss.importFile', '导入文件')}</button>
+        </div>
         <input ref={fileRef} type="file" accept=".json,application/json,text/plain" hidden onChange={event => void importFile(event.target.files?.[0])} />
       </form>
       {visible.length === 0 ? (
@@ -300,9 +302,9 @@ function RuleSubscriptionSection({ onSourcesChange, onRssChange }: { onSourcesCh
       <div className="subscription-list">
         {items.length === 0 ? <p>{t('subscription.emptySubscriptions', '还没有订阅。')}</p> : items.map(item => (
           <article key={item.id}>
-            <div>
+            <div className="subscription-list-info">
               <strong><span className="rule-sub-type">{typeLabel(item.type)}</span>{item.name || item.url}</strong>
-              <small>{item.name ? `${item.url} · ` : ''}{item.autoUpdate ? t('subscription.autoEvery', '每 {{hours}} 小时自动更新', { hours: item.updateInterval ?? 0 }) : t('subscription.manualOnly', '仅手动导入')} · {status(item)}</small>
+              <small className={item.lastError ? 'is-error' : ''}>{item.name ? `${item.url} · ` : ''}{item.autoUpdate ? t('subscription.autoEvery', '每 {{hours}} 小时自动更新', { hours: item.updateInterval ?? 0 }) : t('subscription.manualOnly', '仅手动导入')} · {status(item)}</small>
             </div>
             <div className="subscription-actions">
               <button type="button" className="subtle-button" onClick={() => importNow(item)} disabled={busy !== null || onlineImport.busy}>{t('subscription.syncNow', '导入')}</button>
@@ -324,7 +326,6 @@ export function SubscriptionPage({ onSourcesChange }: { onSourcesChange: () => v
   return (
     <main className="subscription-page">
       <PageHeader
-        leading={<span className="section-kicker">{t('subscription.pageKicker', '订阅')}</span>}
         title={t('subscription.pageTitle', '订阅')}
         subtitle={t('subscription.subscriptionPageDesc', '管理订阅源与规则订阅，与开源阅读的「订阅」页一致。')}
       />

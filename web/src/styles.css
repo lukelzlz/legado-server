@@ -14,5 +14,6 @@
 @import "./styles/features/settings.css" layer(components);
 @import "./styles/features/rules.css" layer(components);
 @import "./styles/features/sources.css" layer(components);
+@import "./styles/features/subscriptions.css" layer(components);
 @import "./styles/reader.css" layer(components);
 @import "./styles/utilities.css" layer(utilities);

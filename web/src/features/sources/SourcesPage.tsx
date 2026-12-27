@@ -10,6 +10,10 @@ import { NetworkImportModal } from '../../NetworkImportModal'
 import { SourceHealthModal } from '../../SourceHealthModal'
 import { SourceGroupManagerModal } from '../../SourceGroupManagerModal'
 import { SourceEditor } from './SourceEditor'
+import { PageHeader } from '../../ui/PageHeader'
+import { EmptyState } from '../../ui/EmptyState'
+
+type SourceStatusFilter = 'all' | 'enabled' | 'disabled' | 'login'
 
 export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected: SourceSummary | null; onSelect: (source: SourceSummary | null) => void; onSourcesChange: () => void }) {
   const { t } = useTranslation()
@@ -19,6 +23,7 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
   const [groupSummaries, setGroupSummaries] = useState<SourceGroupSummary[]>([])
   const [query, setQuery] = useState('')
   const [groupFilter, setGroupFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState<SourceStatusFilter>('all')
   const [notice, setNotice] = useState('')
   const [importing, setImporting] = useState(false)
   const [isBatchMode, setIsBatchMode] = useState(false)
@@ -68,6 +73,9 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
 
   const filteredSources = useMemo(() => {
     return sources.filter(source => {
+      if (statusFilter === 'enabled' && !source.enabled) return false
+      if (statusFilter === 'disabled' && source.enabled) return false
+      if (statusFilter === 'login' && !source.hasLogin) return false
       if (groupFilter) {
         if (groupFilter === UNGROUPED_SOURCE_GROUP && source.group) return false
         if (groupFilter !== UNGROUPED_SOURCE_GROUP && (source.group ?? '') !== groupFilter) return false
@@ -78,7 +86,7 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
       }
       return true
     })
-  }, [sources, groupFilter, query])
+  }, [sources, statusFilter, groupFilter, query])
 
   const toggleSelect = (id: string) => {
     setSelectedIds(prev => {
@@ -291,6 +299,25 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
           </div>
         )}
 
+        <div className="source-status-pills" role="group" aria-label={t('source.headerTitle', '书源管理')}>
+          {([
+            { id: 'all' as const, label: t('source.filterAll', '全部') },
+            { id: 'enabled' as const, label: t('source.filterEnabled', '已启用') },
+            { id: 'disabled' as const, label: t('source.filterDisabled', '已停用') },
+            { id: 'login' as const, label: t('source.filterLogin', '需登录') },
+          ]).map(item => (
+            <button
+              key={item.id}
+              type="button"
+              className={`source-status-pill ${statusFilter === item.id ? 'is-active' : ''}`}
+              aria-pressed={statusFilter === item.id}
+              onClick={() => setStatusFilter(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
         <div className="source-filter">
           <Icon name="search" />
           <input placeholder={t('source.filterSourcesPlaceholder', '筛选书源')} value={query} onChange={event => setQuery(event.target.value)} />
@@ -324,6 +351,13 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
         {notice && <p className="sidebar-notice">{notice}</p>}
 
         <nav className="source-list">
+          {filteredSources.length === 0 && (
+            <EmptyState
+              compact
+              icon={<Icon name="search" />}
+              title={t('source.emptyFilteredSources', '没有符合当前筛选条件的书源')}
+            />
+          )}
           {filteredSources.map(source => {
             const isChecked = selectedIds.has(source.id)
             const isCurrent = selected?.id === source.id
@@ -374,20 +408,18 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
       </aside>
 
       <section className="sources-content">
-        <header className="page-title">
-          <div>
-            <span className="section-kicker">{t('login.brand', '阅读服务器')}</span>
-            <h1>{t('source.headerTitle', '书源管理')}</h1>
-            <p>{t('source.headerSubtitle', '导入、校验与维护你的阅读来源。')}</p>
-          </div>
-          <div className="page-title-actions">
-            {selected && (
+        <PageHeader
+          leading={<span className="section-kicker">{t('login.brand', '阅读服务器')}</span>}
+          title={t('source.headerTitle', '书源管理')}
+          subtitle={t('source.headerSubtitle', '导入、校验与维护你的阅读来源。')}
+          actions={
+            selected ? (
               <button type="button" className="danger-button" onClick={() => void remove()}>
                 {t('source.deleteSource', '删除书源')}
               </button>
-            )}
-          </div>
-        </header>
+            ) : undefined
+          }
+        />
         <SourceEditor
           selected={selected}
           onSaved={reloadAndNotify}

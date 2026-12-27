@@ -19,7 +19,7 @@ const src = (name: string) =>
 import { readAllStyles } from './readAllStyles'
 const page = src('BookmarksPage.tsx')
 const bookmarksPage = page
-const rulesPage = src('ReplaceRulesPage.tsx')
+const rulesPage = src('features/rules/ReplaceRulesWorkspace.tsx')
 const readerScreen = src('ReaderScreen.tsx')
 const header = src('AppHeader.tsx')
 const mainTsx = [src('app/router.ts'), src('app/App.tsx'), src('features/sources/SourcesPage.tsx')].join('\n')

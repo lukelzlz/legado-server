@@ -1,7 +1,6 @@
-import { useState } from 'react'
+import React, { useState } from 'react'
 import { api, BookDetails, Chapter, SearchResult } from './api'
 import { bustTocCacheUrl, formatSourceJson } from './sourceFormat'
-import './sourceDebugPanel.css'
 
 type StepKey = 'search' | 'details' | 'chapters' | 'content'
 type TabKey = 'all' | StepKey
@@ -118,7 +117,7 @@ export function SourceDebugPanel({ sourceId, text, savedJson, onSave }: Props) {
           <tbody>
             <tr><th>序号</th><th>标题</th><th>URL</th></tr>
             {show.map((item, i) => 'gap' in item ? (
-              <tr key={`gap-${i}`} className="dj-mini"><td colSpan={3} style={{ textAlign: 'center' }}>
+              <tr key={`gap-${i}`} className="dj-mini"><td colSpan={3} className="dj-gap-cell">
                 …… 省略 {item.gap} 章 ……
               </td></tr>
             ) : (

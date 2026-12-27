@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.0](https://github.com/lukelzlz/legado-server/compare/v0.5.0...v1.0.0) (2026-12-27)
+
+
+### Features
+
+* **web:** 全面重构前端现代化扁平 UI 与组件解耦（PROPOSAL-041 / ADR-040） ([#126](https://github.com/lukelzlz/legado-server/issues/126)) ([efe0eac](https://github.com/lukelzlz/legado-server/commit/efe0eac13cd074a5aaea0abeb0917c0e013bc803))
+
+
+### Miscellaneous Chores
+
+* release 1.0.0 ([#129](https://github.com/lukelzlz/legado-server/issues/129)) ([15bd059](https://github.com/lukelzlz/legado-server/commit/15bd05918fb591af4b8d25d82a14cc852e89f36a))
+
 ## [0.5.0](https://github.com/lukelzlz/legado-server/compare/v0.4.0...v0.5.0) (2026-12-26)
 
 

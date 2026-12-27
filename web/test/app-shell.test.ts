@@ -71,6 +71,20 @@ test('AppShell SSR - renders desktop sidebar groups (阅读 / 管理) and collap
   assert.ok(html.includes('class="app-nav-pulse"'), 'searching=true should render pulse indicator')
   assert.ok(html.includes('id="page-content"'), 'children must be rendered inside shell')
   assert.ok(html.includes('href="/simple/"'), 'shell drawer must preserve /simple/ link')
+
+  // Default render must omit is-expanded-tablet so tablets (720px-959px) get the compact 68px rail
+  const defaultHtml = renderToStaticMarkup(
+    React.createElement(AppShell, {
+      page: 'shelf',
+      settings: defaultReaderSettings,
+      onSettingsChange: () => undefined,
+      onNavigate: () => undefined,
+      onLogout: () => undefined,
+      children: React.createElement('div', null, 'Default'),
+    }),
+  )
+  assert.ok(defaultHtml.includes('class="app-sidebar"'), 'default render must emit class="app-sidebar" without is-expanded-tablet')
+  assert.equal(defaultHtml.includes('is-expanded-tablet'), false, 'default render must not force expanded sidebar on tablet')
 })
 
 test('AppShell SSR - configurable mobile bottom nav supports 2, 4, and 6 tabs', () => {

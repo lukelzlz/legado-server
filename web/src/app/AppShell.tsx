@@ -100,6 +100,7 @@ export function AppShell({
   const { t, i18n } = useTranslation()
   const confirm = useConfirm()
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => readSidebarCollapsed(initialSidebarCollapsed))
+  const [sidebarExplicitlyExpanded, setSidebarExplicitlyExpanded] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const [canInstall, setCanInstall] = useState(false)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
@@ -140,8 +141,18 @@ export function AppShell({
   }, [])
 
   const toggleSidebar = () => {
+    const isTablet =
+      typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(min-width: 720px) and (max-width: 959px)').matches
+    if (isTablet && !sidebarCollapsed && !sidebarExplicitlyExpanded) {
+      setSidebarExplicitlyExpanded(true)
+      writeSidebarCollapsed(false)
+      return
+    }
     setSidebarCollapsed(prev => {
       const next = !prev
+      setSidebarExplicitlyExpanded(!next)
       writeSidebarCollapsed(next)
       return next
     })
@@ -234,7 +245,7 @@ export function AppShell({
     <div className="app-layout">
       {/* Desktop / Tablet Collapsible Sidebar */}
       <aside
-        className={`app-sidebar${sidebarCollapsed ? ' is-collapsed' : ' is-expanded-tablet'}`}
+        className={`app-sidebar${sidebarCollapsed ? ' is-collapsed' : sidebarExplicitlyExpanded ? ' is-expanded-tablet' : ''}`}
         aria-label={t('header.mainNav', '主导航')}
       >
         <div className="app-sidebar__header">

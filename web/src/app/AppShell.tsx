@@ -8,7 +8,7 @@ import { Logo } from '../Logo'
 import { checkForAppUpdate, promptPwaInstall, subscribePwaInstall } from '../PwaManager'
 import type { ReaderSettings } from '../readerSettings'
 import { toast } from '../Toast'
-import { Drawer } from '../ui/Drawer'
+import { Drawer, type DrawerSide } from '../ui/Drawer'
 import { useConfirm } from '../ui/ConfirmDialog'
 import {
   BOTTOM_NAV_CHANGED_EVENT,
@@ -102,6 +102,12 @@ export function AppShell({
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => readSidebarCollapsed(initialSidebarCollapsed))
   const [sidebarExplicitlyExpanded, setSidebarExplicitlyExpanded] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
+  const [drawerSide, setDrawerSide] = useState<DrawerSide>(() => {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      return window.matchMedia('(min-width: 720px)').matches ? 'right' : 'bottom'
+    }
+    return 'bottom'
+  })
   const [canInstall, setCanInstall] = useState(false)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
   const [storedPinned, setStoredPinned] = useState<NavPageId[]>(() =>
@@ -138,6 +144,18 @@ export function AppShell({
 
   useEffect(() => {
     return subscribePwaInstall(setCanInstall)
+  }, [])
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia('(min-width: 720px)')
+    const syncSide = () => setDrawerSide(mq.matches ? 'right' : 'bottom')
+    syncSide()
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', syncSide)
+      return () => mq.removeEventListener('change', syncSide)
+    }
+    return undefined
   }, [])
 
   const toggleSidebar = () => {
@@ -212,6 +230,7 @@ export function AppShell({
   }
 
   const overflowActive = overflowPages.some(id => isNavActive(page, id))
+  const bottomHasMore = bottomItems.includes('more')
   const currentLocale = getCurrentLocale()
 
   const renderSidebarItem = (item: NavItemMeta) => {
@@ -285,22 +304,13 @@ export function AppShell({
           <div className="app-sidebar__footer-row">
             <button
               type="button"
-              className="app-sidebar__footer-btn"
+              className="app-sidebar__footer-btn app-sidebar__footer-btn--menu"
               onClick={() => setMoreOpen(true)}
-              aria-label={t('header.themeSection', '全站主题')}
-              title={t('header.themeSection', '全站主题')}
-            >
-              <Icon name="palette" width={18} height={18} />
-              <span className="app-sidebar__footer-label">{t('header.more', '更多')}</span>
-            </button>
-            <button
-              type="button"
-              className="app-sidebar__footer-btn"
-              onClick={() => setMoreOpen(true)}
-              aria-label={t('header.openMenu', '打开功能菜单')}
+              aria-label={t('header.functionMenu', '功能菜单')}
               title={t('header.functionMenu', '功能菜单')}
             >
-              <Icon name="menu" width={18} height={18} />
+              <Icon name="palette" width={18} height={18} />
+              <span className="app-sidebar__footer-label">{t('header.themeSection', '全站主题')}</span>
             </button>
             <button
               type="button"
@@ -329,16 +339,18 @@ export function AppShell({
             <strong>{t('login.brand', '阅读服务器')}</strong>
           </button>
           <div className="app-mobile-topbar__actions">
-            <button
-              type="button"
-              className={`header-menu-btn${moreOpen ? ' active' : ''}`}
-              aria-label={moreOpen ? t('header.closeMenu', '关闭功能菜单') : t('header.openMenu', '打开功能菜单')}
-              aria-expanded={moreOpen}
-              aria-haspopup="dialog"
-              onClick={() => setMoreOpen(prev => !prev)}
-            >
-              <Icon name="menu" width={18} height={18} />
-            </button>
+            {!bottomHasMore && (
+              <button
+                type="button"
+                className={`header-menu-btn${moreOpen ? ' active' : ''}`}
+                aria-label={moreOpen ? t('header.closeMenu', '关闭功能菜单') : t('header.openMenu', '打开功能菜单')}
+                aria-expanded={moreOpen}
+                aria-haspopup="dialog"
+                onClick={() => setMoreOpen(prev => !prev)}
+              >
+                <Icon name="menu" width={18} height={18} />
+              </button>
+            )}
           </div>
         </header>
 
@@ -399,7 +411,7 @@ export function AppShell({
       <Drawer
         open={moreOpen}
         onClose={() => setMoreOpen(false)}
-        side="bottom"
+        side={drawerSide}
         title={t('header.functionMenu', '功能菜单')}
         theme={settings.theme}
       >

@@ -1,22 +1,28 @@
 import React, { FormEvent, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { api, type BookGroup } from '../../api'
+import type { ReaderTheme } from '../../readerSettings'
 import { Icon } from '../../icons'
 import { toast } from '../../Toast'
 import { useBackdropWheelForward } from '../../useBackdropWheel'
 import { useConfirm } from '../../ui/ConfirmDialog'
+import { useEscapeKey } from '../../ui/useEscapeKey'
 
 export function GroupManageModal({
   groups,
+  theme,
   onClose,
   onGroupsChanged,
 }: {
   groups: BookGroup[]
+  theme?: ReaderTheme
   onClose: () => void
   onGroupsChanged: () => Promise<void>
 }) {
   const { t } = useTranslation()
   const confirm = useConfirm()
+  useEscapeKey(true, onClose)
   // 遮罩上的滚轮转发给分组列表（弹窗固定高度、内容多时靠内部滚动）
   const groupBackdropRef = useRef<HTMLDivElement>(null)
   const groupScrollRef = useRef<HTMLDivElement>(null)
@@ -118,15 +124,15 @@ export function GroupManageModal({
     }
   }
 
-  return (
-    <div ref={groupBackdropRef} className="modal-backdrop top-layer-modal-backdrop" onClick={onClose}>
+  const content = (
+    <div ref={groupBackdropRef} className={`modal-backdrop top-layer-modal-backdrop${theme ? ` theme-${theme}` : ''}`} onClick={onClose}>
       <div className="group-manage-modal" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={t('shelf.manageGroups', '管理书架分组')}>
         <header className="group-manage-header">
           <div>
             <span className="section-kicker">{t('shelf.groupManageKicker', '书架分类')}</span>
             <h2>{t('shelf.groupManageTitle', '书架分组管理')}</h2>
           </div>
-          <button className="subtle-button close-btn" onClick={onClose} aria-label={t('common.close', '关闭')}><Icon name="close" /></button>
+          <button type="button" className="subtle-button close-btn" onClick={onClose} aria-label={t('common.close', '关闭')}><Icon name="close" /></button>
         </header>
 
         <div className="group-manage-body" ref={groupScrollRef}>
@@ -238,10 +244,12 @@ export function GroupManageModal({
         </div>
 
         <footer className="group-manage-footer">
-          <button type="button" className="primary-button" onClick={onClose}>{t('common.ok', '完成')}</button>
+          <button type="button" className="subtle-button" onClick={onClose}>{t('common.done', '完成')}</button>
         </footer>
       </div>
     </div>
   )
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content
 }
 

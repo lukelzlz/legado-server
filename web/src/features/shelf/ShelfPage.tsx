@@ -21,6 +21,7 @@ import { BatchMoveGroupModal } from './BatchMoveGroupModal'
 import {
   CACHE_POLL_GRACE_MS,
   computeBookProgressPercent,
+  formatSourceLabel,
   readShelfViewMode,
   resolveShelfCover,
   writeShelfViewMode,
@@ -500,112 +501,123 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
         }
       }}
     >
-      <header className="page-title shelf-page-header">
-        <PageHeader
-          title={t('header.shelf', '书架')}
-          subtitle={t('shelf.emptyDesc', '继续上次未读完的故事，或导入本地 TXT / EPUB 电子书。')}
-        />
-        <div className="shelf-header-actions">
-          {/* 书架搜索入口：弹窗里三件事（书架 / 目录 / 正文），都是查本地库 */}
+      <PageHeader
+        className="shelf-page-header"
+        title={t('header.shelf', '书架')}
+        subtitle={t('shelf.subtitle', '继续上次未读完的故事，或直接导入本地 TXT / EPUB 电子书。')}
+        actions={
+          <div className="shelf-header-actions">
+            <button
+              type="button"
+              className="shelf-search-btn"
+              disabled={items.length === 0}
+              onClick={() => setShowGlobalSearch(true)}
+              title={t('search.title', '搜索')}
+              aria-label={t('search.title', '搜索')}
+            >
+              <Icon name="search" />
+              <span>{t('search.title', '搜索')}</span>
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept=".txt,.epub,.text,application/epub+zip,text/plain"
+              style={{ display: 'none' }}
+              onChange={e => {
+                if (e.target.files && e.target.files.length > 0) {
+                  void handleImportFiles(e.target.files)
+                  e.target.value = ''
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="shelf-import-btn"
+              disabled={uploading}
+              onClick={() => fileInputRef.current?.click()}
+              title={t('shelf.importBook', '导入本地图书')}
+            >
+              <Icon name="upload" />
+              <span>{uploading ? t('common.loading', '导入中...') : t('shelf.importBook', '导入本地')}</span>
+            </button>
+            {items.length > 0 && (
+              <>
+                <small className="shelf-book-count">{t('shelf.bookCount', { count: visibleItems.length, defaultValue: `${visibleItems.length} 本书` })}</small>
+                <button
+                  type="button"
+                  className={`shelf-batch-toggle-btn ${batchMode ? 'active' : ''}`}
+                  onClick={() => {
+                    if (batchMode) {
+                      setBatchMode(false)
+                      setSelectedKeys(new Set())
+                    } else {
+                      setBatchMode(true)
+                    }
+                  }}
+                >
+                  <Icon name={batchMode ? 'check' : 'list'} />
+                  <span>{batchMode ? t('common.done', '完成') : t('shelf.batchManage', '批量管理')}</span>
+                </button>
+              </>
+            )}
+          </div>
+        }
+      />
+
+      {items.length > 0 && (
+        <div className="shelf-group-tabs-row">
+          <nav className="shelf-tabs shelf-group-tabs" aria-label={t('shelf.manageGroups', '书架分组')}>
+            <button
+              type="button"
+              className={selectedGroup === 'all' ? 'active' : ''}
+              onClick={() => handleSelectGroup('all')}
+            >
+              {t('common.all', '全部')}<small>{groupCounts.all}</small>
+            </button>
+            <button
+              type="button"
+              className={selectedGroup === '__ungrouped__' ? 'active' : ''}
+              onClick={() => handleSelectGroup('__ungrouped__')}
+            >
+              {t('search.scopeUngrouped', '未分组')}<small>{groupCounts.ungrouped}</small>
+            </button>
+            {groups.filter(g => !g.isPrivate).map(g => (
+              <button
+                key={g.id}
+                type="button"
+                className={selectedGroup === g.name ? 'active' : ''}
+                onClick={() => handleSelectGroup(g.name)}
+              >
+                {g.name}<small>{g.bookCount}</small>
+              </button>
+            ))}
+          </nav>
           <button
             type="button"
-            className="shelf-search-btn"
-            onClick={() => setShowGlobalSearch(true)}
-            title={t('search.title', '搜索')}
+            className="shelf-manage-group-btn"
+            onClick={() => setManagingGroups(true)}
+            title={t('shelf.manageGroups', '管理与创建分组')}
           >
-            <Icon name="search" />
-            <span>{t('search.title', '搜索')}</span>
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            accept=".txt,.epub,.text,application/epub+zip,text/plain"
-            style={{ display: 'none' }}
-            onChange={e => {
-              if (e.target.files && e.target.files.length > 0) {
-                void handleImportFiles(e.target.files)
-                e.target.value = ''
-              }
-            }}
-          />
-          <button
-            type="button"
-            className="shelf-import-btn"
-            disabled={uploading}
-            onClick={() => fileInputRef.current?.click()}
-            title={t('shelf.importBook', '导入本地图书')}
-          >
-            <Icon name="upload" />
-            <span>{uploading ? t('common.loading', '导入中...') : t('shelf.importBook', '导入本地')}</span>
-          </button>
-          <small className="shelf-book-count">{t('shelf.bookCount', { count: visibleItems.length, defaultValue: `${visibleItems.length} 本书` })}</small>
-          <button
-            type="button"
-            className={`shelf-batch-toggle-btn ${batchMode ? 'active' : ''}`}
-            onClick={() => {
-              if (batchMode) {
-                setBatchMode(false)
-                setSelectedKeys(new Set())
-              } else {
-                setBatchMode(true)
-              }
-            }}
-          >
-            <Icon name={batchMode ? 'check' : 'list'} />
-            {batchMode ? t('common.ok', '完成') : t('shelf.batchManage', '批量管理')}
+            <Icon name="settings" />
+            <span>{t('shelf.manageGroups', '管理分组')}</span>
           </button>
         </div>
-      </header>
-
-      {/* Primary Group Tabs */}
-      <nav className="shelf-tabs shelf-group-tabs" aria-label={t('shelf.manageGroups', '书架分组')}>
-        <button
-          type="button"
-          className={selectedGroup === 'all' ? 'active' : ''}
-          onClick={() => handleSelectGroup('all')}
-        >
-          {t('common.all', '全部')}<small>{groupCounts.all}</small>
-        </button>
-        <button
-          type="button"
-          className={selectedGroup === '__ungrouped__' ? 'active' : ''}
-          onClick={() => handleSelectGroup('__ungrouped__')}
-        >
-          {t('search.scopeUngrouped', '未分组')}<small>{groupCounts.ungrouped}</small>
-        </button>
-        {groups.filter(g => !g.isPrivate).map(g => (
-          <button
-            key={g.id}
-            type="button"
-            className={selectedGroup === g.name ? 'active' : ''}
-            onClick={() => handleSelectGroup(g.name)}
-          >
-            {g.name}<small>{g.bookCount}</small>
-          </button>
-        ))}
-        <button
-          type="button"
-          className="shelf-manage-group-btn"
-          onClick={() => setManagingGroups(true)}
-          title={t('shelf.manageGroups', '管理与创建分组')}
-        >
-          <Icon name="settings" />
-          <span>{t('shelf.manageGroups', '管理分组')}</span>
-        </button>
-      </nav>
+      )}
 
       {/* Secondary Status Filter Pills & View Mode Toggle */}
-      <div className="shelf-subfilter-bar">
+      <div className={`shelf-subfilter-bar${items.length === 0 ? ' is-empty-hidden' : ''}`} aria-hidden={items.length === 0 || undefined}>
         <div className="shelf-status-pills">
           {([['all', t('common.all', '全部')], ['reading', t('shelf.recentRead', '正在阅读')], ['completed', t('shelf.statusCompleted', '已读完')]] as const).map(([key, label]) => (
             <button
               key={key}
               type="button"
               className={`shelf-pill-btn ${statusFilter === key ? 'active' : ''}`}
+              disabled={items.length === 0}
               onClick={() => handleSelectStatusFilter(key)}
             >
-              {label} ({statusCounts[key]})
+              <span>{label}</span>
+              <small>{statusCounts[key]}</small>
             </button>
           ))}
         </div>
@@ -691,12 +703,14 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                         >
                           {item.name}
                         </h3>
-                        {badge && <span className={`shelf-card-badge ${badgeClass}`}>{badge}</span>}
+                        {badge && <span className={`shelf-card-badge shelf-list-badge ${badgeClass}`}>{badge}</span>}
                       </div>
 
                       <div className="shelf-list-sub">
                         <span>{item.author || t('common.unknownAuthor', '未知作者')}</span>
-                        <span className="shelf-list-source" title={item.sourceId}>{item.sourceId}</span>
+                        {formatSourceLabel(item.sourceId) && (
+                          <span className="shelf-list-source" title={item.sourceId}>{formatSourceLabel(item.sourceId)}</span>
+                        )}
                         {groupNames.length > 0 && (
                           <span className="shelf-card-group-tag" title={groupNames.join('、')}>
                             {groupNames.join('·')}
@@ -990,7 +1004,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                 setSelectedKeys(new Set())
               }}
             >
-              {t('common.ok', '完成')}
+              {t('common.done', '完成')}
             </button>
           </div>
         </aside>
@@ -1000,6 +1014,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
       {managingGroups && (
         <GroupManageModal
           groups={groups}
+          theme={theme}
           onClose={() => setManagingGroups(false)}
           onGroupsChanged={load}
         />
@@ -1009,6 +1024,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
       {batchMoving && (
         <BatchMoveGroupModal
           groups={groups}
+          theme={theme}
           selectedCount={selectedKeys.size}
           onClose={() => setBatchMoving(false)}
           onSelectGroup={handleBatchMoveGroup}

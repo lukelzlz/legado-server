@@ -1,4 +1,5 @@
 import React, { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { api, type BookGroup, type BookshelfItem, type SearchResult, type SearchStreamEvent, streamSearch } from '../../api'
 import type { ReaderTheme } from '../../readerSettings'
@@ -8,16 +9,19 @@ import { toast } from '../../Toast'
 import { sanitizeImageUrl } from '../../sourceImport'
 import { imageCandidates } from '../../imageUrls'
 import { BookCover } from '../../BookCover'
+import { useEscapeKey } from '../../ui/useEscapeKey'
 import { readCustomVariable } from './shelfHelpers'
 
 export function BookInfoEditModal({
   item,
   groups,
+  theme,
   onSaved,
   onClose,
 }: {
   item: BookshelfItem
   groups: BookGroup[]
+  theme?: ReaderTheme
   onSaved: (updated: BookshelfItem) => void
   onClose: () => void
 }) {
@@ -31,14 +35,14 @@ export function BookInfoEditModal({
   const [uploadedCoverKey, setUploadedCoverKey] = useState<string | null>(null)
   const [uploadingCover, setUploadingCover] = useState(false)
   const [alternateSources, setAlternateSources] = useState<SearchResult[]>(item.alternateSources || [])
-  // 封面链接与简介使用 autoGrow，禁止出现内部滚动条。
-  const coverTextareaRef = useRef<HTMLTextAreaElement | null>(null)
+  // 简介使用 autoGrow，禁止出现内部滚动条；封面链接改用单行 input[type="url"]。
   const introTextareaRef = useRef<HTMLTextAreaElement | null>(null)
   // 书籍变量里的 `custom` 值（听书音色/朗读者）。初值来自书架条目携带的 `variable` JSON。
   const [customVariable, setCustomVariable] = useState(() => readCustomVariable(item.variable))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  useEscapeKey(!saving, onClose)
 
   // In-modal online search completion states
   const [searchOpen, setSearchOpen] = useState(false)
@@ -67,7 +71,7 @@ export function BookInfoEditModal({
   }, [])
 
   useEffect(() => {
-    const fields = [coverTextareaRef.current, introTextareaRef.current]
+    const fields = [introTextareaRef.current]
       .filter((el): el is HTMLTextAreaElement => el !== null)
     const grow = (el: HTMLTextAreaElement) => {
       el.style.height = 'auto'
@@ -99,7 +103,7 @@ export function BookInfoEditModal({
       observer.observe(el)
     })
     return () => observer.disconnect()
-  }, [coverUrl, intro])
+  }, [intro])
 
   const handleStartSearch = useCallback((overrideKeyword?: string) => {
     const kw = (overrideKeyword ?? searchKeyword).trim()
@@ -295,8 +299,8 @@ export function BookInfoEditModal({
     }
   }
 
-  return (
-    <div className="modal-backdrop top-layer-modal-backdrop" onClick={onClose}>
+  const content = (
+    <div className={`modal-backdrop top-layer-modal-backdrop${theme ? ` theme-${theme}` : ''}`} onClick={saving ? undefined : onClose}>
       <div
         className="book-info-edit-modal"
         onClick={e => e.stopPropagation()}
@@ -306,30 +310,20 @@ export function BookInfoEditModal({
       >
         <form onSubmit={handleSave} className="book-info-edit-form">
           <header className="edit-topbar">
+            <h2 className="edit-title">{t('shelf.editBookInfo', '书籍信息编辑')}</h2>
             <button
               type="button"
-              className="edit-topbar-button"
-              onClick={onClose}
-              aria-label={t('common.back', '返回')}
-              title={t('common.back', '返回')}
-            >
-              <Icon name="arrowLeft" />
-            </button>
-            <div className="edit-topbar-grow" />
-            <button
-              type="submit"
-              className={`edit-topbar-button ${saving ? 'is-loading' : ''}`}
+              className="subtle-button close-btn"
               disabled={saving}
-              aria-label={t('common.save', '保存')}
-              title={t('common.save', '保存')}
+              onClick={onClose}
+              aria-label={t('common.close', '关闭')}
+              title={t('common.close', '关闭')}
             >
-              {saving && <ButtonSpinner size={14} />}
-              {!saving && <Icon name="check" />}
+              <Icon name="close" />
             </button>
           </header>
 
           <div className="book-info-edit-body edit-body">
-            <h2 className="edit-title">{t('shelf.editBookInfo', '书籍信息编辑')}</h2>
 
             <div className="edit-cover-row">
               <div className="edit-cover-preview-box">
@@ -556,10 +550,9 @@ export function BookInfoEditModal({
 
               <label className="edit-form-label">
                 <span>{t('shelf.coverUrl', '封面链接')}</span>
-                <textarea
-                  ref={coverTextareaRef}
-                  className="edit-textarea"
-                  rows={3}
+                <input
+                  type="url"
+                  className="edit-url-input"
                   value={coverUrl ?? ''}
                   onChange={e => {
                     setUploadedCoverKey(null)
@@ -574,7 +567,7 @@ export function BookInfoEditModal({
                 <textarea
                   ref={introTextareaRef}
                   className="edit-textarea edit-intro-textarea"
-                  rows={7}
+                  rows={6}
                   value={intro}
                   onChange={e => setIntro(e.target.value)}
                 />
@@ -583,8 +576,20 @@ export function BookInfoEditModal({
 
             {error && <p className="form-error">{error}</p>}
           </div>
+
+          <footer className="edit-footer">
+            <button type="button" className="subtle-button" disabled={saving} onClick={onClose}>
+              {t('common.cancel', '取消')}
+            </button>
+            <button type="submit" className={`primary-button ${saving ? 'is-loading' : ''}`} disabled={saving}>
+              {saving && <ButtonSpinner size={14} />}
+              <span>{saving ? t('common.saving', '保存中…') : t('common.save', '保存')}</span>
+            </button>
+          </footer>
         </form>
       </div>
     </div>
   )
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content
 }

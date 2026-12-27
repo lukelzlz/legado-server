@@ -218,7 +218,7 @@
     "selectAll": "全選",
     "deselectAll": "取消全選",
     "emptyTitle": "書架空空如也",
-    "emptyDesc": "前往「書庫」搜尋想看的小說，或從 WebDAV 匯入本機圖書",
+    "emptyDesc": "在「書庫」搜尋新增線上書籍，或點擊下方按鈕匯入本機檔案",
     "goSearch": "前往書庫搜尋",
     "importBook": "匯入本機圖書",
     "allBooks": "全部書籍",
@@ -364,8 +364,8 @@
     "clearGroupBelonging": "清除當前分組歸屬",
     "booksInGroup": "{{count}} 本書",
     "caching": "快取中",
-    "cachingWithCount": "快取中 · {{count}} 章",
-    "chaptersCached": "{{count}}章已快取",
+    "cachingWithCount": "快取中 {{count}} 章",
+    "chaptersCached": "{{count}} 章已快取",
     "cacheFailed": "快取中斷",
     "localTag": "本機",
     "comicTag": "漫畫",
@@ -480,7 +480,8 @@
     "readingPercent": "已讀 {{percent}}%",
     "sourceLabel": "書源",
     "quickActions": "快捷操作",
-    "moreActions": "更多操作"
+    "moreActions": "更多操作",
+    "subtitle": "繼續上次未讀完的故事，或直接匯入本機 TXT / EPUB 電子書"
   },
   "audiobook": {
     "back": "返回",

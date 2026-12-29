@@ -1,0 +1,71 @@
+/* 视频播放页：对齐阅读 Sigma（legado-E）的「播放器 + 详情 + 卷/线路 + 剧集」布局 */
+/* .reader-header 是 position:fixed 悬浮顶栏，这里必须留出等高占位，否则播放器上沿会被标题挡住 */
+.video-workspace { display: flex; flex-direction: column; min-height: 100dvh; box-sizing: border-box; padding-top: calc(56px + var(--safe-top)); background: var(--canvas); color: var(--ink); }
+.video-scroll { flex: 1; display: flex; flex-direction: column; gap: 12px; width: min(100%, 1100px); margin: 0 auto; padding: 12px 16px 24px; min-width: 0; }
+
+/* 非全屏保持视频真实比例：宽度随视口高度与 16:9 上限自适应，不再用 max-height 把宽高比压扁 */
+.video-stage { --video-ratio: 1.7778; position: relative; width: min(100%, calc(62dvh * 16 / 9), 1100px); aspect-ratio: var(--video-ratio); margin: 0 auto; background: #000; border-radius: 10px; overflow: hidden; display: flex; align-items: center; justify-content: center; touch-action: manipulation; box-shadow: 0 8px 28px rgba(0, 0, 0, .2); }
+/* 竖屏短剧（如麻豆 480×856）：容器改为竖屏比例，画面完整铺满播放器，不再缩成中间一小条 */
+.video-stage.is-portrait { width: auto; max-width: 100%; height: min(70dvh, 660px); aspect-ratio: var(--video-ratio); }
+@media (min-width: 641px) { .video-stage.is-portrait { height: min(78dvh, 660px); } }
+.video-stage.is-fullscreen,
+.video-stage.is-fullscreen.is-portrait,
+.video-stage:fullscreen,
+.video-stage:-webkit-full-screen { position: fixed; top: 0; left: 0; z-index: 60; width: 100vw !important; height: 100dvh !important; max-height: none !important; max-width: none !important; aspect-ratio: auto !important; border-radius: 0; }
+.video-stage.is-locked video { pointer-events: none; }
+.video-element { width: 100%; height: 100%; object-fit: contain; background: #000; }
+.video-placeholder { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: #eee; }
+.video-placeholder .reader-error { color: #ff9c9c; }
+.video-placeholder .manga-error-actions { display: flex; gap: 8px; }
+.video-error-box { padding: 16px; text-align: center; }
+
+.video-danmaku-layer { position: absolute; inset: 0 0 12% 0; overflow: hidden; pointer-events: none; }
+.video-danmaku-item { position: absolute; left: 100%; white-space: nowrap; font-size: 16px; font-weight: 600; text-shadow: 1px 1px 2px #000, -1px -1px 2px #000, 0 0 4px #000; animation: video-danmaku-scroll 8s linear forwards; }
+@keyframes video-danmaku-scroll { from { transform: translateX(0); } to { transform: translateX(calc(-100vw - 100%)); } }
+.video-tip { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 5px 12px; border-radius: 999px; background: rgba(0, 0, 0, .72); color: #fff; font-size: 13px; pointer-events: none; }
+.video-fullscreen-toolbar { position: absolute; top: 10px; right: 10px; display: flex; gap: 6px; z-index: 3; }
+.video-tool-btn { min-width: 36px; height: 34px; padding: 0 8px; border: 0; border-radius: 6px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.video-tool-btn:hover { background: rgba(0, 0, 0, .8); }
+.video-unlock-btn { position: absolute; top: 12px; left: 12px; z-index: 3; width: 38px; height: 38px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.video-bottom-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, .22); pointer-events: none; }
+.video-bottom-progress span { display: block; height: 100%; background: var(--accent, #d73030); }
+
+.video-info-card { display: flex; gap: 14px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.video-cover { width: 92px; height: 132px; object-fit: cover; border-radius: 6px; flex: 0 0 auto; background: color-mix(in srgb, var(--muted) 18%, transparent); }
+.video-info-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.video-info-title { font-size: 18px; font-weight: 700; line-height: 1.3; }
+.video-info-author { font-size: 13px; color: var(--muted); }
+.video-info-intro { font-size: 13px; line-height: 1.6; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
+.video-info-intro.expanded { display: block; -webkit-line-clamp: unset; }
+.video-intro-toggle { align-self: flex-start; border: 0; background: none; color: var(--accent, #d73030); font-size: 12px; cursor: pointer; padding: 2px 0; }
+
+.video-episode-section { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.video-volume-row, .video-episode-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.video-episode-scroller { flex: 1; display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: thin; }
+.video-volume-row { overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.video-chip { flex: 0 0 auto; max-width: 190px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--canvas) 60%, var(--surface)); color: var(--ink); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.video-chip:hover { border-color: var(--accent, #d73030); }
+.video-chip.active { background: var(--accent, #d73030); border-color: var(--accent, #d73030); color: #fff; font-weight: 650; }
+.video-chip-volume { font-size: 12px; background: color-mix(in srgb, var(--accent, #d73030) 12%, var(--surface)); }
+.video-toc-trigger { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); color: var(--ink); font-size: 12px; cursor: pointer; }
+.video-control-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.video-control-row .subtle-button { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.video-chapter-title { flex: 1; min-width: 0; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--muted); }
+
+.video-more-menu { position: absolute; right: 0; top: calc(100% + 4px); min-width: 150px; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: 0 6px 20px rgba(0, 0, 0, .18); z-index: 10; display: flex; flex-direction: column; }
+.video-more-menu button { text-align: left; border: 0; background: none; color: var(--ink); padding: 8px 10px; font-size: 13px; border-radius: 6px; cursor: pointer; }
+.video-more-menu button:hover:not(:disabled) { background: color-mix(in srgb, var(--accent, #d73030) 12%, transparent); }
+.video-more-menu button:disabled { opacity: .45; cursor: default; }
+.video-settings-dialog { width: min(92vw, 380px); background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 0 14px 14px; box-shadow: 0 12px 32px rgba(0, 0, 0, .25); }
+.video-setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 2px; border-top: 1px solid var(--line); font-size: 14px; }
+.video-setting-row select { padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); color: var(--ink); }
+
+@media (max-width: 640px) {
+  .video-scroll { padding: 8px 8px 18px; gap: 8px; }
+  .video-stage { border-radius: 6px; }
+  .video-info-card { gap: 10px; padding: 10px; }
+  .video-cover { width: 72px; height: 104px; }
+  .video-info-title { font-size: 16px; }
+  .video-episode-section { padding: 10px; }
+  .video-chip { padding: 5px 10px; font-size: 12px; }
+}

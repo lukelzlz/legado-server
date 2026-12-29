@@ -58,7 +58,7 @@ export function parseHashRoute(hash?: string): AppRoute {
       if (pathPart === '#detail' || pathPart.startsWith('#detail/')) {
         return 'detail'
       }
-      return 'library'
+      return 'shelf'
   }
 }
 

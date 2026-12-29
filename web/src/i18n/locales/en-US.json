@@ -482,7 +482,9 @@
     "sourceLabel": "Source",
     "quickActions": "Quick actions",
     "moreActions": "More actions",
-    "subtitle": "Resume your reading or import local TXT / EPUB books directly"
+    "subtitle": "Resume your reading or import local TXT / EPUB books directly",
+    "updateFound": "Updates found: {{names}}",
+    "updateBadgeTitle": "{{count}} new chapters, tap to read"
   },
   "audiobook": {
     "back": "Back",
@@ -1760,5 +1762,39 @@
     "browserOfflineCache": "Device offline cache",
     "browserOfflineCacheDesc": "Manage chapters, comics, and audio cached locally in this browser (IndexedDB).",
     "openOfflineCache": "Manage device cache"
+  },
+  "video": {
+    "videoTag": "Video",
+    "noChapters": "This book has no playable chapters",
+    "noStream": "No playable video URL found; check the source content rule",
+    "resolveFailed": "Failed to resolve video URL",
+    "playFailed": "Video playback failed",
+    "loading": "Resolving video URL",
+    "untitled": "Untitled chapter",
+    "searchChapters": "Search chapters",
+    "settings": "Playback settings",
+    "more": "More",
+    "copyUrl": "Copy play URL",
+    "urlCopied": "Play URL copied",
+    "openExternal": "Open in another player",
+    "autoPlay": "Auto play",
+    "startFull": "Start fullscreen (requires auto play)",
+    "fullBottomProgressBar": "Fullscreen bottom progress bar",
+    "longPressSpeed": "Long-press speed",
+    "speed": "Speed",
+    "danmaku": "Danmaku",
+    "fullscreen": "Fullscreen",
+    "exitFullscreen": "Exit fullscreen",
+    "lockScreen": "Lock screen",
+    "unlockScreen": "Unlock",
+    "prevEpisode": "Previous",
+    "nextEpisode": "Next",
+    "expandIntro": "Expand intro",
+    "collapseIntro": "Collapse intro",
+    "dashUnsupported": "This stream is DASH/MPD, unsupported by this browser; try another line or browser",
+    "hlsUnsupported": "HLS playback is unsupported by this browser; try Safari or another line",
+    "pip": "Picture in picture",
+    "pipUnsupported": "Picture in picture is unsupported by this browser",
+    "fullscreenUnsupported": "Fullscreen is unsupported by this browser; use the player's own fullscreen button"
   }
 }

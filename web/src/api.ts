@@ -36,7 +36,7 @@ export type LocalSearchResponse = { items: LocalSearchHit[]; total: number; trun
 export type ExploreSourceItem = { id: string; name: string; group?: string | null; enabled: boolean }
 export type ExploreCategory = { title: string; url?: string | null; subCategories: ExploreCategory[] }
 export type BookDetails = { sourceId: string; name: string; author?: string; intro?: string; coverUrl?: string; tocUrl: string; kind?: string; wordCount?: string; tags?: string[]; bookKind?: string; alternateSources?: SearchResult[]; variables?: Record<string, string> }
-export type Chapter = { index: number; title: string; url: string; tag?: string | null; wordCount?: string | null }
+export type Chapter = { index: number; title: string; url: string; tag?: string | null; wordCount?: string | null; isVolume?: boolean }
 export type ReadingProgress = {
   sourceId: string
   bookUrl: string
@@ -221,7 +221,7 @@ export type BulkShelfCacheRunning = {
 }
 export type BulkShelfCacheStatus = { running: BulkShelfCacheRunning[] }
 export type ProgressMergeResponse = { source: 'file' | 'database'; progress?: ReadingProgress; fileFound: boolean; alignedIndex?: number }
-export type BookshelfItem = { sourceId: string; bookUrl: string; name: string; author?: string; tocUrl: string; coverKey?: string; coverUrl?: string; chapterIndex?: number; chapterTitle?: string; scrollPosition?: number; positionMs?: number | null; chapterPos?: number | null; lastReadAt: number; cachedChapters: number; totalChapters: number; cacheState: 'idle' | 'caching' | 'ready' | 'failed'; cacheError?: string; completed: boolean; intro?: string; sourceTags?: string[]; alternateSources?: SearchResult[]; groupName?: string; bookKind?: string; variable?: string; allowUpdate?: boolean; deleteAlert?: boolean }
+export type BookshelfItem = { sourceId: string; bookUrl: string; name: string; author?: string; tocUrl: string; coverKey?: string; coverUrl?: string; chapterIndex?: number; chapterTitle?: string; scrollPosition?: number; positionMs?: number | null; chapterPos?: number | null; lastReadAt: number; cachedChapters: number; totalChapters: number; cacheState: 'idle' | 'caching' | 'ready' | 'failed'; cacheError?: string; completed: boolean; intro?: string; sourceTags?: string[]; alternateSources?: SearchResult[]; groupName?: string; bookKind?: string; variable?: string; allowUpdate?: boolean; deleteAlert?: boolean; newChapters?: number; lastChapterTotal?: number; lastUpdateCheckAt?: number; updateSourceId?: string; updateBookUrl?: string }
 export type BookshelfWrite = { sourceId: string; bookUrl: string; name: string; author?: string; tocUrl: string; coverUrl?: string; alternateSources?: SearchResult[]; groupName?: string; bookKind?: string; intro?: string; sourceKind?: string }
 
 /** 漫画清单项（P1）：**只有服务端 key**，上游地址留在服务端（防前端绕过缓存直连）。 */
@@ -818,6 +818,11 @@ export const api = {
     request<AudioChapterManifest>('/api/books/audio', { method: 'POST', body: JSON.stringify({ sourceId, chapterUrl, bookUrl, chapterIndex }), signal }),
   /** 服务端音频直出地址（同源、Range + ETag + immutable ⇒ 可 seek、可离线）。 */
   audioUrl: (key: string) => `/api/audio/${key}`,
+  /** 视频类书源：解析章节播放地址并转为经本服务鉴权代理的地址（m3u8/mp4 通用）。 */
+  resolveVideo: (sourceId: string, chapterUrl: string, bookUrl?: string) =>
+    request<{ url: string; streamUrl: string; type: string; error?: string | null; danmakuUrl?: string | null }>('/api/video/resolve', {
+      method: 'POST', body: JSON.stringify({ sourceId, chapterUrl, bookUrl }),
+    }),
   /**
    * 把前端 `loadedmetadata` 得到的时长回传给服务端。
    *
@@ -1197,6 +1202,10 @@ export const api = {
     request<void>(`/api/bookshelf/cache?sourceId=${encodeURIComponent(sourceId)}&bookUrl=${encodeURIComponent(bookUrl)}&clearData=true`, { method: 'DELETE' }),
   cancelBookCache: (sourceId: string, bookUrl: string) => request<void>(`/api/bookshelf/cache?sourceId=${encodeURIComponent(sourceId)}&bookUrl=${encodeURIComponent(bookUrl)}`, { method: 'DELETE' }),
   setBookshelfCompleted: (sourceId: string, bookUrl: string, completed: boolean) => request<BookshelfItem>('/api/bookshelf/status', { method: 'PUT', body: JSON.stringify({ sourceId, bookUrl, completed }) }),
+  /** 打开书架时触发后台即时查新（只读「未完结 + 已读到最后一章」的书）。 */
+  checkShelfUpdates: (force = false) => request<{ started: boolean; candidates?: number; reason?: string }>('/api/bookshelf/check-updates', { method: 'POST', body: JSON.stringify({ force }) }),
+  shelfUpdateStatus: () => request<{ running: boolean; candidates: number; checked: number; updated: number; lastRunAt: number; updates: { sourceId: string; bookUrl: string; name: string; newChapters: number; totalChapters: number; foundSourceId: string; foundBookUrl: string }[] }>('/api/bookshelf/check-updates/status'),
+  clearShelfNewChapters: (sourceId: string, bookUrl: string) => request<{ ok: boolean }>('/api/bookshelf/clear-new-chapters', { method: 'POST', body: JSON.stringify({ sourceId, bookUrl }) }),
   recleanBookCache: (sourceId: string, bookUrl: string) =>
     request<BookRecleanResponse>('/api/bookshelf/reclean', { method: 'POST', body: JSON.stringify({ sourceId, bookUrl }) }),
   batchRecleanBookCache: (books: { sourceId: string; bookUrl: string }[]) =>

@@ -27,7 +27,7 @@ import kotlinx.serialization.json.jsonPrimitive
  * ① 导入时显式写；② 启动/导入结束的幂等回填；③ 「加入书架」路由对本地书的显式保护。
  */
 enum class BookKind {
-    NOVEL, COMIC, AUDIO, LOCAL;
+    NOVEL, COMIC, AUDIO, VIDEO, LOCAL;
 
     /** 落库用的字符串（`book_shelf.book_kind`）。 */
     val wire: String get() = name.lowercase()
@@ -35,7 +35,7 @@ enum class BookKind {
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
 
-        /** 从书源 payload (source.json) 的 `bookSourceType` 识别。Legado 语义：0=文本 1=音频 2=图像/漫画。 */
+        /** 从书源 payload (source.json) 的 `bookSourceType` 识别。Legado 语义：0=文本 1=音频 2=图像/漫画 3=下载站 4=视频。 */
         fun fromSourcePayload(payload: String?): BookKind {
             if (payload.isNullOrBlank()) return NOVEL
             return runCatching {
@@ -44,6 +44,7 @@ enum class BookKind {
                 when (type.trim()) {
                     "2" -> COMIC
                     "1" -> AUDIO
+                    "4" -> VIDEO
                     else -> NOVEL
                 }
             }.getOrDefault(NOVEL)
@@ -53,13 +54,15 @@ enum class BookKind {
         fun fromTab(tab: String?): BookKind = when (tab) {
             "漫画" -> COMIC
             "听书" -> AUDIO
+            "视频" -> VIDEO
             else -> NOVEL
         }
 
-        /** 从落库的字符串还原（`comic` / `audio` / `local` / 其它一律 `novel`）。 */
+        /** 从落库的字符串还原（`comic` / `audio` / `video` / `local` / 其它一律 `novel`）。 */
         fun from(value: String?): BookKind = when (value?.trim()?.lowercase()) {
             "comic" -> COMIC
             "audio" -> AUDIO
+            "video" -> VIDEO
             "local" -> LOCAL
             else -> NOVEL
         }
@@ -82,7 +85,7 @@ enum class BookKind {
          * @param sourcePayload 书源 payload（可空；聚合源常常没有 `bookSourceType`）
          */
         fun resolveOrNull(explicit: String?, bookUrl: String?, sourcePayload: String?): String? {
-            val normalized = explicit?.trim()?.lowercase()?.takeIf { it == "comic" || it == "audio" || it == "novel" }
+            val normalized = explicit?.trim()?.lowercase()?.takeIf { it in setOf("comic", "audio", "video", "novel") }
             if (normalized != null) return normalized
             if (bookUrl.isNullOrBlank()) return null
             // 注意顺序：先看书自己的 tab，再看源声明（聚合源不声明，只能靠前者）

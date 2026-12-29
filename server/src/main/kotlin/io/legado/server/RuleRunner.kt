@@ -512,6 +512,9 @@ class RuleRunner internal constructor(
             val updateTimeRule = rule.string("updateTime")
             val isVolumeRule = rule.string("isVolume")
             val wordCountRule = rule.string("wordCount")
+            // 视频源（bookSourceType=4，对齐阅读 Sigma）：卷 = 线路 / 季，
+            // 卷条目本身要返回给前端做横向线路切换；小说/漫画仍把卷名合进章节 tag。
+            val isVideoSource = source.string("bookSourceType")?.trim() == "4"
             chapterNodes.forEachIndexed { position, node ->
                 val title = node.value(rule.string("chapterName"), jsSandbox, body, tocUrl)?.takeIf { it.isNotBlank() }
                     ?: "第 ${position + 1} 章"
@@ -520,7 +523,10 @@ class RuleRunner internal constructor(
                     raw == "true" || raw == "1" || raw == "是" || raw == "yes"
                 } ?: false
                 if (isVolume) {
-                    // 分卷条目本身不是可阅读章节：记下它，作为后续章节 tag 的前缀。
+                    if (isVideoSource) {
+                        val volumeUrl = node.value(rule.string("chapterUrl"), jsSandbox, body, tocUrl)?.absolute(tocUrl).orEmpty()
+                        chapterList.add(Chapter(index = chapterList.size, title = title, url = volumeUrl, isVolume = true))
+                    }
                     currentVolume = title
                     return@forEachIndexed
                 }
@@ -533,7 +539,7 @@ class RuleRunner internal constructor(
                 }
                 // 书源没配 updateTime / isVolume 时不生成 tag ⇒ 前端不显示第二行。
                 // 某些书的源数据会给无分卷书一个占位卷名「第一卷：默认」：过滤掉，只保留真正的更新时间。
-                val rawTag = listOfNotNull(currentVolume, updateTime).joinToString(" | ").takeIf { it.isNotEmpty() }
+                val rawTag = listOfNotNull(if (isVideoSource) null else currentVolume, updateTime).joinToString(" | ").takeIf { it.isNotEmpty() }
                 val tag = rawTag?.let(::normalizeChapterTag)
                 chapterList.add(
                     Chapter(
@@ -751,14 +757,24 @@ class RuleRunner internal constructor(
      *
      * @return 有序分段规格；**不含上游 URL 的下发**，URL 只留在服务端（见 `AudioCache` 的 key 语义）。
      */
-    fun audioTracks(sourceJson: String, chapterUrl: String, bookName: String? = null, book: BookContext? = null): List<AudioTrackSpec> {
+    fun audioTracks(sourceJson: String, chapterUrl: String, bookName: String? = null, book: BookContext? = null): List<AudioTrackSpec> =
+        audioTracksWithRaw(sourceJson, chapterUrl, bookName, book).second
+
+    /** 同 [audioTracks]，并一并返回正文规则原始输出（视频源据此识别 DASH MPD 文本）。 */
+    fun audioTracksWithRaw(
+        sourceJson: String,
+        chapterUrl: String,
+        bookName: String? = null,
+        book: BookContext? = null,
+    ): Pair<String, List<AudioTrackSpec>> {
         val source = sourceJson.objectValue()
         val sourceUrl = source.string("bookSourceUrl")
 
         // JS 书源（mainJs）：走 JsSourceRunner 取回文本，再从中提取音频地址
         if (source.string("mainJs")?.isNotBlank() == true) {
             val result = JsSourceRunner(this, source).content(chapterUrl, book)
-            return normalizeTracks(splitAudioTracks(result.content), chapterUrl)
+            val raw = result.content.trim()
+            return raw to normalizeTracks(splitAudioTracks(raw), chapterUrl)
         }
 
         return jsSandbox.withSourceContext(
@@ -780,7 +796,7 @@ class RuleRunner internal constructor(
                 root = NodeValue.document(body)
             }
             val raw = root.value(rule.string("content"), jsSandbox, body, chapterUrl)?.trim() ?: ""
-            normalizeTracks(splitAudioTracks(raw), chapterUrl)
+            raw to normalizeTracks(splitAudioTracks(raw), chapterUrl)
         }
     }
 

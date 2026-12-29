@@ -137,6 +137,8 @@ class ShelfRefreshScheduler(
             }
             if (!chapters.isNullOrEmpty()) {
                 tocUpdated.incrementAndGet()
+                // 与「打开书架即时检查」共用同一章数基线，避免重复计章/漏报。
+                runCatching { database.recordChapterCheck(item.sourceId, item.bookUrl, chapters.size) }
             } else {
                 failed.incrementAndGet()
                 log("[shelf-refresh] [$seq/$total] 目录为空，保留旧缓存：${item.name}")

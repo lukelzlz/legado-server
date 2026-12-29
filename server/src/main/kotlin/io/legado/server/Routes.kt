@@ -122,6 +122,10 @@ fun Route.apiRoutes(
      * 为 null ⇒ 路由返回 503（老测试不必关心它）；正式服务在 `Application` 中注入。
      */
     imageProxyCache: ImageProxyCache? = null,
+    /** 打开书架时的即时查新服务；为 null 时对应路由返回 503。 */
+    shelfUpdateChecker: ShelfUpdateChecker? = null,
+    /** 视频类书源的地址解析 + m3u8/mp4 流代理；为 null 时对应路由返回 503。 */
+    videoStream: VideoStreamService? = null,
 ) {
     val webView = WebViewProxy(database)
 
@@ -1938,6 +1942,71 @@ fun Route.apiRoutes(
             call.respond(HttpStatusCode.NoContent)
         }
 
+        /** 视频类书源：把章节规则解析出的播放地址转成经本服务代理的地址。 */
+        post("/video/resolve") {
+            if (auth.requireSession(call, true) == null) return@post
+            val service = videoStream ?: return@post call.respond(
+                HttpStatusCode.ServiceUnavailable, ApiError("video_disabled", "视频服务未启用"),
+            )
+            val request = call.receive<VideoStreamService.ResolveRequest>()
+            call.respond(service.resolve(request))
+        }
+
+        /**
+         * 视频流代理：`<video>` / hls.js 直接指向本地址，由服务端带书源请求头与防盗链 Referer 回源。
+         * 只校验登录 Cookie（浏览器媒体元素无法附加 CSRF 头），不接收写操作。
+         */
+        get("/video/stream") {
+            if (auth.requireSession(call) == null) return@get
+            val service = videoStream ?: return@get call.respond(
+                HttpStatusCode.ServiceUnavailable, ApiError("video_disabled", "视频服务未启用"),
+            )
+            val q = call.request.queryParameters
+            val sourceId = q["sourceId"].orEmpty()
+            val url = q["url"].orEmpty()
+            if (sourceId.isBlank() || url.isBlank()) {
+                call.respond(HttpStatusCode.BadRequest, ApiError("invalid_video", "缺少书源或视频地址"))
+                return@get
+            }
+            service.proxy(
+                call = call,
+                sourceId = sourceId,
+                upstreamUrl = url,
+                headersJson = q["hdr"],
+                refererHint = q["ref"],
+            )
+        }
+
+        /** 阅读 Sigma 做法：正文规则直接输出 DASH MPD 文本时，由本路由重写 BaseURL 后下发。 */
+        get("/video/manifest") {
+            if (auth.requireSession(call) == null) return@get
+            val service = videoStream ?: return@get call.respond(
+                HttpStatusCode.ServiceUnavailable, ApiError("video_disabled", "视频服务未启用"),
+            )
+            val q = call.request.queryParameters
+            service.manifest(call, VideoStreamService.ResolveRequest(
+                sourceId = q["sourceId"].orEmpty(),
+                chapterUrl = q["chapterUrl"].orEmpty(),
+                bookUrl = q["bookUrl"],
+            ))
+        }
+
+        /** 弹幕文本代理（XML / Bili JSON），解决跨域与防盗链。 */
+        get("/video/danmaku") {
+            if (auth.requireSession(call) == null) return@get
+            val service = videoStream ?: return@get call.respond(
+                HttpStatusCode.ServiceUnavailable, ApiError("video_disabled", "视频服务未启用"),
+            )
+            val q = call.request.queryParameters
+            val sourceId = q["sourceId"].orEmpty()
+            val url = q["url"].orEmpty()
+            if (sourceId.isBlank() || url.isBlank()) {
+                call.respond(HttpStatusCode.BadRequest, ApiError("invalid_video", "缺少书源或弹幕地址"))
+                return@get
+            }
+            service.danmaku(call, sourceId, url)
+        }
+
         /**
          * 批量缓存（G5）。
          *
@@ -2324,6 +2393,8 @@ fun Route.apiRoutes(
                     database.ensureLocalBookStatusReady(item.sourceId, item.bookUrl)
                     call.respond(HttpStatusCode.Accepted, mapOf("status" to "ready"))
                 }
+                // 视频走实时流代理，不落盘缓存（分片动辄数十 MiB）
+                BookKind.VIDEO -> call.respond(HttpStatusCode.Accepted, mapOf("status" to "nothing_to_prefetch"))
             }
         }
         post("/bookshelf/debug-cache") {
@@ -2360,6 +2431,8 @@ fun Route.apiRoutes(
                 // 本地书（issue #66）：正文同样落在 `book_content_cache`（导入即写满），
                 // 所以"已缓存章节"的绿点口径与文本一致 —— 不新增数据源、不让前端退化。
                 BookKind.LOCAL -> database.cachedChapterUrls(sourceId, bookUrl).toList()
+                // 视频类书源实时代理，没有离线章节缓存
+                BookKind.VIDEO -> emptyList()
             }
             val total = database.getTocCache(sourceId, bookUrl)?.size ?: 0
             call.respond(CachedChaptersResponse(sourceId, bookUrl, cachedUrls, cachedUrls.size, total))
@@ -2381,6 +2454,7 @@ fun Route.apiRoutes(
                 // 本地书没有可取消的网络任务；真正的正文保护在 data 层
                 // （`Database.clearBookCacheContent` 对本地书恒返回 0，防 UI 绕过）。
                 BookKind.LOCAL -> Unit
+                BookKind.VIDEO -> Unit
             }
             if (clearData) {
                 database.clearBookCacheContent(sourceId, bookUrl)
@@ -2660,6 +2734,36 @@ fun Route.apiRoutes(
                     call.respond(HttpStatusCode.InternalServerError, ApiError("sync_failed", error.message ?: "同步失败"))
                 },
             )
+        }
+        // 打开书架时触发即时查新（后台执行，立即返回）；仅检查「未完结 + 已读到最后一章」的书
+        post("/bookshelf/check-updates") {
+            if (auth.requireSession(call, true) == null) return@post
+            val checker = shelfUpdateChecker
+            if (checker == null) {
+                call.respond(HttpStatusCode.ServiceUnavailable, ApiError("checker_disabled", "即时查新未启用"))
+                return@post
+            }
+            val request = runCatching { call.receive<BookshelfUpdateCheckRequest>() }.getOrDefault(BookshelfUpdateCheckRequest())
+            call.respond(checker.trigger(force = request.force))
+        }
+        get("/bookshelf/check-updates/status") {
+            if (auth.requireSession(call) == null) return@get
+            val checker = shelfUpdateChecker
+            if (checker == null) {
+                call.respond(HttpStatusCode.ServiceUnavailable, ApiError("checker_disabled", "即时查新未启用"))
+                return@get
+            }
+            call.respond(checker.status())
+        }
+        post("/bookshelf/clear-new-chapters") {
+            if (auth.requireSession(call, true) == null) return@post
+            val request = call.receive<BookshelfClearNewRequest>()
+            if (request.sourceId.isBlank() || request.bookUrl.isBlank()) {
+                call.respond(HttpStatusCode.BadRequest, ApiError("invalid_bookshelf", "缺少书籍标识"))
+                return@post
+            }
+            database.clearNewChapters(request.sourceId, request.bookUrl)
+            call.respond(mapOf("ok" to true))
         }
         put("/bookshelf/status") {
             if (auth.requireSession(call, true) == null) return@put
@@ -4034,6 +4138,7 @@ internal fun bookshelfWithMediaCache(
             // 本地书（issue #66）：缓存进度就是导入时落库的正文行数（`book_cache_status` 已是 ready），
             // 列表原样透出即可 —— 这是 `when` 的表达式分支，漏写会直接编译不过。
             BookKind.LOCAL -> item
+            BookKind.VIDEO -> item
         }
     }
 }

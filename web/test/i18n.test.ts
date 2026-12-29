@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import i18n, { changeAppLanguage, getCurrentLocale, resources } from '../src/i18n'
+import i18n, { changeAppLanguage, getCurrentLocale, getInitialLocale, resources } from '../src/i18n'
 import {
   DEFAULT_LOCALE,
   normalizeLocale,
@@ -36,6 +36,57 @@ test('i18n - normalizeLocale matches standard and partial tags', () => {
   assert.equal(normalizeLocale('ja'), 'zh-CN')
 
   assert.equal(normalizeLocale('fr-FR'), 'zh-CN')
+})
+
+test('i18n - getInitialLocale normalizes legacy ja-JP / zh-TW in localStorage and writes zh-CN back', () => {
+  const store = new Map<string, string>()
+  let writeCount = 0
+  const mockStorage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      writeCount++
+      store.set(key, value)
+    },
+    removeItem: (key: string) => {
+      store.delete(key)
+    },
+  }
+  const hadWindow = 'window' in globalThis
+  const hadStorage = 'localStorage' in globalThis
+  const prevWindow = (globalThis as any).window
+  const prevStorage = (globalThis as any).localStorage
+
+  try {
+    ;(globalThis as any).window = {}
+    ;(globalThis as any).localStorage = mockStorage
+
+    for (const legacy of ['ja-JP', 'zh-TW']) {
+      store.set(STORAGE_LOCALE_KEY, legacy)
+      writeCount = 0
+      assert.equal(getInitialLocale(), 'zh-CN')
+      assert.equal(store.get(STORAGE_LOCALE_KEY), 'zh-CN', `legacy ${legacy} should be rewritten to zh-CN`)
+      assert.equal(writeCount, 1, `legacy ${legacy} should trigger exactly one cleanup write`)
+    }
+
+    // Valid canonical locale stays untouched without redundant writes
+    store.set(STORAGE_LOCALE_KEY, 'en-US')
+    writeCount = 0
+    assert.equal(getInitialLocale(), 'en-US')
+    assert.equal(store.get(STORAGE_LOCALE_KEY), 'en-US')
+    assert.equal(writeCount, 0)
+
+    // Unset storage does not write back
+    store.clear()
+    writeCount = 0
+    assert.equal(getInitialLocale(), 'zh-CN')
+    assert.equal(store.has(STORAGE_LOCALE_KEY), false)
+    assert.equal(writeCount, 0)
+  } finally {
+    if (hadWindow) (globalThis as any).window = prevWindow
+    else delete (globalThis as any).window
+    if (hadStorage) (globalThis as any).localStorage = prevStorage
+    else delete (globalThis as any).localStorage
+  }
 })
 
 test('i18n - runtime translation and language switching', async () => {

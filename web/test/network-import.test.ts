@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { changeAppLanguage } from '../src/i18n'
 
 /**
- * 「网络导入」弹窗：结构契约 + 四语渲染。
+ * 「网络导入」弹窗：结构契约 + 多语言渲染。
  *
  * 这里刻意只做**静态渲染**断言：弹窗的拉取/落库行为由服务端用例
  * （`NetworkSourceImportTest` / `NetworkImportRouteTest`）覆盖，

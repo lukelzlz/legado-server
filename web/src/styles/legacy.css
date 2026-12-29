@@ -907,7 +907,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .shelf-batch-info .batch-select-all.is-all { color: var(--muted); }
 .shelf-batch-outsider { color: var(--danger); font-size: 12px; font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
 /* 窄屏：单行放不下「已选 N 本 / 全选当前 N 本 / 其中 M 本不在当前筛选内」三块 + 7 个操作按钮
- * （实测自然宽：zh-CN 296+533、en-US 410+736、ja-JP 348+623），必须允许换行并压一档内距，
+ * （实测自然宽：zh-CN 296+533、en-US 410+736），必须允许换行并压一档内距，
  * 否则 `overflow: visible` 会把「移出书架」直接推出视口 —— 用户在窄屏根本点不到它。 */
 @media (max-width: 600px) {
   .shelf-batch-bar { padding: 8px 10px; }

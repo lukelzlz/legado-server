@@ -610,7 +610,7 @@ test('shelf-clear-cache - 本地书的「服务器缓存」副说明走条件文
     }
     if (locale === 'en-US') assert.ok(!/[\u4e00-\u9fff]/.test(value), 'en-US 不得含中文')
   }
-  // 「取消」的承诺（不做任何清理、返回书籍管理）与这条无关，仍是四语保留的既有文案
+  // 「取消」的承诺（不做任何清理、返回书籍管理）与这条无关，仍是各语言保留的既有文案
   for (const locale of LOCALES) {
     const shelf = translationOf(locale).shelf as Record<string, string>
     assert.ok(typeof shelf.clearCacheCancelDesc === 'string' && shelf.clearCacheCancelDesc.length > 0, `${locale} 取消副说明必须保留`)

@@ -24,7 +24,11 @@ export function getInitialLocale(): SupportedLocale {
   try {
     const saved = localStorage.getItem(STORAGE_LOCALE_KEY)
     if (saved) {
-      return normalizeLocale(saved)
+      const normalized = normalizeLocale(saved)
+      if (normalized !== saved) {
+        localStorage.setItem(STORAGE_LOCALE_KEY, normalized)
+      }
+      return normalized
     }
   } catch {
     // Ignore storage access error

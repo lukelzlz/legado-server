@@ -242,7 +242,16 @@ fun Route.apiRoutes(
     route("/api") {
         route("/settings") {
             get("/locale") {
-                val locale = ServerMessages.normalizeLocale(database.getSetting("locale"))
+                val raw = database.getSetting("locale")
+                val locale = if (raw == null) {
+                    null
+                } else {
+                    val normalized = ServerMessages.normalizeLocale(raw) ?: ServerMessages.DEFAULT_LOCALE
+                    if (normalized != raw) {
+                        database.setSetting("locale", normalized)
+                    }
+                    normalized
+                }
                 call.respond(LocaleSettingResponse(locale = locale))
             }
             put("/locale") {

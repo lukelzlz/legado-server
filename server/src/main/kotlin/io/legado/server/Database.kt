@@ -160,6 +160,7 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
         migrateCacheFilePaths(db)
         migrateBookTocCache(db)
         healLocalBookCacheStatus(db)
+        healLegacyLocaleSetting(db)
         // 「目录搜索」的存量回填（新增能力，老库的 book_toc_cache 里已经有几千本的目录）：
         // 限量 50 本/次、幂等、失败静默 —— 启动路径绝不能因为一本书的坏 JSON 起不来。
         runCatching { backfillChapterIndex(db, CHAPTER_INDEX_BACKFILL_LIMIT) }
@@ -665,6 +666,20 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
     fun getProgress(sourceId: String, bookUrl: String): ReadingProgress? = connect { db -> db.prepareStatement("select source_id,book_url,chapter_url,chapter_index,scroll_position,updated_at,position_ms,chapter_pos from reading_progress where source_id=? and book_url=?").use {
         it.setString(1, sourceId); it.setString(2, bookUrl); it.executeQuery().use { rs -> if (rs.next()) ReadingProgress(rs.getString(1), rs.getString(2), rs.getString(3), rs.getInt(4), rs.getDouble(5), rs.getLong(6), positionMs = rs.readPositionMs(7), chapterPos = rs.readNullableInt(8)) else null }
     } }
+
+    private fun healLegacyLocaleSetting(db: Connection) {
+        val raw = db.prepareStatement("select value from app_setting where key='locale'").use { stmt ->
+            stmt.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else null }
+        } ?: return
+        val normalized = ServerMessages.normalizeLocale(raw) ?: ServerMessages.DEFAULT_LOCALE
+        if (normalized != raw) {
+            db.prepareStatement("update app_setting set value=?, updated_at=? where key='locale'").use { stmt ->
+                stmt.setString(1, normalized)
+                stmt.setLong(2, System.currentTimeMillis())
+                stmt.executeUpdate()
+            }
+        }
+    }
 
     /** 读取服务端设置（前端设置存 localStorage，但**服务端自己用的**配置必须可持久化）。 */
     fun getSetting(key: String): String? = connect { db ->

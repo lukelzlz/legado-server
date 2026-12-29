@@ -20,7 +20,7 @@ import { MangaReaderScreen, mangaCacheProgressMarkup } from '../src/MangaReaderS
  *    （`/api/books/images/prefetch/cancel`），**绝不能**是 `clearImageCache`（那条会删缓存）；
  * ④ 「下载到本设备」「管理本设备离线缓存」「加书架」三格都在，并复用小说的 class 与文案键；
  * ⑤ 设置抽屉里那一节**搬走了**（不是复制）；绿点图例仍在（"哪些章可离线读"的唯一解释）；
- * ⑥ 用到的文案键在四种语言里都存在且非空。
+ * ⑥ 用到的文案键在支持语言里都存在且非空。
  */
 
 const here = path.dirname(fileURLToPath(import.meta.url))

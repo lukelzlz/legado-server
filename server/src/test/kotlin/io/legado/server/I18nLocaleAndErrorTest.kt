@@ -173,9 +173,44 @@ class I18nLocaleAndErrorTest {
             val zhGet = client.get("/api/settings/locale")
             assertEquals("zh-CN", zhGet.body<LocaleSettingResponse>().locale)
 
+            // 10. Legacy DB values (ja-JP / zh-TW) are normalized to zh-CN and written back on GET
+            Database(dbPath).use { dbHandle ->
+                for (legacy in listOf("ja-JP", "zh-TW")) {
+                    dbHandle.setSetting("locale", legacy)
+                    val healedResp = client.get("/api/settings/locale")
+                    assertEquals(HttpStatusCode.OK, healedResp.status)
+                    assertEquals("zh-CN", healedResp.body<LocaleSettingResponse>().locale)
+                    assertEquals("zh-CN", dbHandle.getSetting("locale"))
+                }
+            }
+
         } finally {
             runCatching { Files.deleteIfExists(Path.of(dbPath)) }
             runCatching { tempDir.toFile().deleteRecursively() }
+        }
+    }
+
+    @Test
+    fun `test database initialize heals legacy ja-JP and zh-TW locale settings to zh-CN`() {
+        val dbPath = Files.createTempFile("legado-i18n-heal", ".sqlite").toString()
+        try {
+            Database(dbPath).use { db ->
+                db.initialize("admin-secret-password-123")
+                assertNull(db.getSetting("locale"))
+
+                for (legacy in listOf("ja-JP", "zh-TW")) {
+                    db.setSetting("locale", legacy)
+                    db.initialize("admin-secret-password-123")
+                    assertEquals("zh-CN", db.getSetting("locale"))
+                }
+
+                // Valid locale remains untouched across restarts
+                db.setSetting("locale", "en-US")
+                db.initialize("admin-secret-password-123")
+                assertEquals("en-US", db.getSetting("locale"))
+            }
+        } finally {
+            runCatching { Files.deleteIfExists(Path.of(dbPath)) }
         }
     }
 }

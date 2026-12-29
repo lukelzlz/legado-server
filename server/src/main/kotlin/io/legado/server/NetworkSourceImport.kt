@@ -303,7 +303,7 @@ class NetworkSourceImport(
                     return@repeat
                 }
                 if (response.statusCode() !in 200..299) {
-                    // 该 error code 刻意**不**放进四语字典：HTTP 状态码是用户可据以行动的信息
+                    // 该 error code 刻意**不**放进多语言字典：HTTP 状态码是用户可据以行动的信息
                     // （404 = 链接失效），与既有 `subscription_update_failed` 的处理方式一致。
                     throw NetworkImportException("import_upstream_failed", "上游返回 HTTP ${response.statusCode()}")
                 }

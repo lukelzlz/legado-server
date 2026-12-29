@@ -29,18 +29,27 @@ class I18nLocaleAndErrorTest {
         assertEquals("zh-CN", ServerMessages.matchLocale(null))
         assertEquals("zh-CN", ServerMessages.matchLocale(""))
         assertEquals("zh-CN", ServerMessages.matchLocale("zh-CN,zh;q=0.9"))
-        assertEquals("zh-TW", ServerMessages.matchLocale("zh-TW,zh;q=0.9"))
-        assertEquals("zh-TW", ServerMessages.matchLocale("zh-HK"))
-        assertEquals("zh-TW", ServerMessages.matchLocale("zh-Hant-TW"))
+        assertEquals("zh-CN", ServerMessages.matchLocale("zh-TW,zh;q=0.9"))
+        assertEquals("zh-CN", ServerMessages.matchLocale("zh-HK"))
+        assertEquals("zh-CN", ServerMessages.matchLocale("zh-Hant-TW"))
         assertEquals("en-US", ServerMessages.matchLocale("en-US,en;q=0.9"))
         assertEquals("en-US", ServerMessages.matchLocale("en"))
-        assertEquals("ja-JP", ServerMessages.matchLocale("ja-JP,ja;q=0.9"))
-        assertEquals("ja-JP", ServerMessages.matchLocale("ja"))
+        assertEquals("zh-CN", ServerMessages.matchLocale("ja-JP,ja;q=0.9"))
+        assertEquals("zh-CN", ServerMessages.matchLocale("ja"))
+        assertEquals("en-US", ServerMessages.matchLocale("ja-JP,en-US;q=0.8"))
         assertEquals("zh-CN", ServerMessages.matchLocale("fr-FR,fr;q=0.8"))
 
+        assertEquals("zh-CN", ServerMessages.normalizeLocale("zh-CN"))
+        assertEquals("zh-CN", ServerMessages.normalizeLocale("zh"))
+        assertEquals("en-US", ServerMessages.normalizeLocale("en-US"))
+        assertEquals("en-US", ServerMessages.normalizeLocale("en"))
+        assertNull(ServerMessages.normalizeLocale("zh-TW"))
+        assertNull(ServerMessages.normalizeLocale("ja-JP"))
+        assertNull(ServerMessages.normalizeLocale("ja"))
+
         assertEquals("Authentication required", ServerMessages.resolve("unauthenticated", "请先登录", "en-US"))
-        assertEquals("ログインが必要です", ServerMessages.resolve("unauthenticated", "请先登录", "ja-JP"))
-        assertEquals("請先登入", ServerMessages.resolve("unauthenticated", "请先登录", "zh-TW"))
+        assertEquals("请先登录", ServerMessages.resolve("unauthenticated", "请先登录", "ja-JP"))
+        assertEquals("请先登录", ServerMessages.resolve("unauthenticated", "请先登录", "zh-TW"))
         assertEquals("请先登录", ServerMessages.resolve("unauthenticated", "请先登录", "zh-CN"))
 
         // Fallback for unknown code
@@ -84,7 +93,7 @@ class I18nLocaleAndErrorTest {
             assertEquals(HttpStatusCode.Unauthorized, respJa.status)
             val errJa = respJa.body<ApiError>()
             assertEquals("unauthenticated", errJa.code)
-            assertEquals("ログインが必要です", errJa.message)
+            assertEquals("请先登录", errJa.message)
 
             val respTw = client.get("/api/sources") {
                 header(HttpHeaders.AcceptLanguage, "zh-TW")
@@ -92,7 +101,7 @@ class I18nLocaleAndErrorTest {
             assertEquals(HttpStatusCode.Unauthorized, respTw.status)
             val errTw = respTw.body<ApiError>()
             assertEquals("unauthenticated", errTw.code)
-            assertEquals("請先登入", errTw.message)
+            assertEquals("请先登录", errTw.message)
 
             // 2. Initial locale query without session
             val initLocaleResp = client.get("/api/settings/locale")
@@ -141,17 +150,28 @@ class I18nLocaleAndErrorTest {
             assertEquals(HttpStatusCode.OK, updatedGet.status)
             assertEquals("en-US", updatedGet.body<LocaleSettingResponse>().locale)
 
-            // 8. Update to ja-JP
-            val jaPut = client.put("/api/settings/locale") {
+            // 8. Unsupported locales (ja-JP / zh-TW) should be rejected
+            for (unsupported in listOf("ja", "ja-JP", "zh-TW")) {
+                val rejectedPut = client.put("/api/settings/locale") {
+                    header(AuthService.CSRF_HEADER, csrf)
+                    contentType(ContentType.Application.Json)
+                    setBody(LocaleSettingRequest(unsupported))
+                }
+                assertEquals(HttpStatusCode.BadRequest, rejectedPut.status)
+                assertEquals("invalid_locale", rejectedPut.body<ApiError>().code)
+            }
+
+            // 9. Update back to zh-CN via alias
+            val zhPut = client.put("/api/settings/locale") {
                 header(AuthService.CSRF_HEADER, csrf)
                 contentType(ContentType.Application.Json)
-                setBody(LocaleSettingRequest("ja"))
+                setBody(LocaleSettingRequest("zh"))
             }
-            assertEquals(HttpStatusCode.OK, jaPut.status)
-            assertEquals("ja-JP", jaPut.body<LocaleSettingResponse>().locale)
+            assertEquals(HttpStatusCode.OK, zhPut.status)
+            assertEquals("zh-CN", zhPut.body<LocaleSettingResponse>().locale)
 
-            val jaGet = client.get("/api/settings/locale")
-            assertEquals("ja-JP", jaGet.body<LocaleSettingResponse>().locale)
+            val zhGet = client.get("/api/settings/locale")
+            assertEquals("zh-CN", zhGet.body<LocaleSettingResponse>().locale)
 
         } finally {
             runCatching { Files.deleteIfExists(Path.of(dbPath)) }

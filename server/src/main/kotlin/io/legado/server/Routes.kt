@@ -242,7 +242,7 @@ fun Route.apiRoutes(
     route("/api") {
         route("/settings") {
             get("/locale") {
-                val locale = database.getSetting("locale")
+                val locale = ServerMessages.normalizeLocale(database.getSetting("locale"))
                 call.respond(LocaleSettingResponse(locale = locale))
             }
             put("/locale") {
@@ -279,7 +279,7 @@ fun Route.apiRoutes(
                     return@put
                 }
                 val saved = runCatching { applyAutoCacheSettingsUpdate(database, request) }.getOrElse { error ->
-                    // 错误码刻意不在四语字典里：字典里的通用码会盖掉真正可据以行动的原因
+                    // 错误码刻意不在多语言字典里：字典里的通用码会盖掉真正可据以行动的原因
                     // （用户要看到的是「间隔需在 1~1440 分钟之间」而不是「设置无效」）。
                     call.respondApiError(
                         HttpStatusCode.BadRequest,

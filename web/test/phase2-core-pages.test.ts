@@ -225,14 +225,14 @@ test('bookmarks.css & SearchScopePickerModal - zero hardcoded colors and icon-on
   assert.ok(readSrc('BookmarksPage.tsx').includes('<Dialog'))
 })
 
-test('i18n - Phase 2 keys exist across all 4 locales', () => {
+test('i18n - Phase 2 keys exist across all supported locales', () => {
   const required: Record<string, string[]> = {
     shelf: ['viewMode', 'viewGrid', 'viewList', 'readingPercent', 'sourceLabel', 'quickActions', 'moreActions'],
     library: ['clearScope'],
     explore: ['selectSourceHint'],
     bookmarks: ['quoteLabel', 'noteLabel'],
   }
-  for (const locale of ['zh-CN', 'zh-TW', 'en-US', 'ja-JP']) {
+  for (const locale of ['zh-CN', 'en-US']) {
     const data = JSON.parse(readSrc(`i18n/locales/${locale}.json`)) as Record<string, Record<string, string>>
     for (const [section, keys] of Object.entries(required)) {
       for (const key of keys) {

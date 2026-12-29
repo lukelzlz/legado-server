@@ -6,18 +6,16 @@ import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const SRC_DIR = path.resolve(here, '../src')
-const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'] as const
+const LOCALES = ['zh-CN', 'en-US'] as const
 
 // ---------------------------------------------------------------------------
 // The locale files under test are *imported*, not re-read from disk, so this
 // suite validates exactly the resources the running app bundles.
 // ---------------------------------------------------------------------------
 import zhCN from '../src/i18n/locales/zh-CN.json'
-import zhTW from '../src/i18n/locales/zh-TW.json'
 import enUS from '../src/i18n/locales/en-US.json'
-import jaJP from '../src/i18n/locales/ja-JP.json'
 
-const RESOURCES: Record<string, unknown> = { 'zh-CN': zhCN, 'zh-TW': zhTW, 'en-US': enUS, 'ja-JP': jaJP }
+const RESOURCES: Record<string, unknown> = { 'zh-CN': zhCN, 'en-US': enUS }
 
 /** Flatten {"shelf":{"novelTag":"小说"}} into {"shelf.novelTag":"小说"}. */
 function flatten(obj: unknown, prefix = '', out: Record<string, string> = {}): Record<string, string> {
@@ -170,7 +168,7 @@ for (const loc of LOCALES) FLAT[loc] = flatten(RESOURCES[loc])
 
 const USED_KEYS = collectLiteralKeys()
 
-test('i18n parity - every literal t() key in web/src exists in all 4 locales', () => {
+test('i18n parity - every literal t() key in web/src exists in all supported locales', () => {
   const missing: string[] = []
 
   for (const [key, sites] of USED_KEYS) {
@@ -188,7 +186,7 @@ test('i18n parity - every literal t() key in web/src exists in all 4 locales', (
   )
 })
 
-test('i18n parity - every referenced key resolves to a non-empty string in all 4 locales', () => {
+test('i18n parity - every referenced key resolves to a non-empty string in all supported locales', () => {
   const empty: string[] = []
 
   for (const [key, sites] of USED_KEYS) {
@@ -216,8 +214,8 @@ test('i18n parity - the scan actually sees a meaningful number of keys', () => {
 })
 
 test('i18n parity - no locale may contain a key another locale is missing', () => {
-  // The reverse direction: a key present only in e.g. en-US means the other three
-  // languages fall back to zh-CN (or show the raw key), which users see as Chinese.
+  // The reverse direction: a key present only in one locale means the other
+  // locale falls back to zh-CN (or shows the raw key), which users see as Chinese.
   const allKeys = new Set<string>()
   for (const loc of LOCALES) for (const k of Object.keys(FLAT[loc])) allKeys.add(k)
 

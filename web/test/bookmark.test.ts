@@ -22,7 +22,7 @@ const bookmarkModal = src('BookmarkListModal.tsx')
 const apiTs = src('api.ts')
 import { readAllStyles } from './readAllStyles'
 const stylesCss = readAllStyles()
-const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'] as const
+const LOCALES = ['zh-CN', 'en-US'] as const
 
 // ---------------------------------------------------------------------------
 // 1. 位置换算：书签存字符偏移（对齐备份 bookmark.json 的 chapterPos），

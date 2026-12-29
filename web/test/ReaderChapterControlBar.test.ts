@@ -56,7 +56,7 @@ test('ReaderChapterControlBar - chapter slider math and clamping logic', () => {
 })
 
 test('ReaderChapterControlBar - all locales support chapter navigation keys', () => {
-  const locales = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP']
+  const locales = ['zh-CN', 'en-US']
   for (const locale of locales) {
     const filePath = path.resolve(__dirname, `../src/i18n/locales/${locale}.json`)
     const data = JSON.parse(fs.readFileSync(filePath, 'utf-8'))

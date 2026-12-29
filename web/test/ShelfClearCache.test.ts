@@ -43,7 +43,7 @@ const __dirname = path.dirname(__filename)
 /** 统一成 LF：本仓库在 Windows 下 CRLF 检出，索引/行尾断言必须与行尾风格无关。 */
 const readSource = (name: string) => fs.readFileSync(path.resolve(__dirname, `../src/${name}`), 'utf8').replace(/\r\n/g, '\n')
 
-/** 本 PR 涉及的全部 i18n key（四语都必须有、都必须非空）。 */
+/** 本 PR 涉及的全部 i18n key（所有支持语言都必须有、都必须非空）。 */
 const CLEAR_CACHE_KEYS = [
   // 书籍管理弹窗那一行
   'clearCache',
@@ -92,7 +92,7 @@ const MODAL_KEYS = [
   'clearCacheCancelDesc',
 ] as const
 
-const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'] as const
+const LOCALES = ['zh-CN', 'en-US'] as const
 
 function translationOf(locale: (typeof LOCALES)[number]): Record<string, any> {
   return (resources[locale].translation as Record<string, any>)
@@ -594,12 +594,10 @@ test('shelf-clear-cache - 本地书的「服务器缓存」副说明走条件文
     'BookDetailPage.tsx 必须从 localBook 模块复用 isLocalBook',
   )
 
-  // 四语齐全、非空、互不雷同，且都必须点明"正文不会被删"
+  // 所有支持语言齐全、非空、互不雷同，且都必须点明"正文不会被删"
   const mustSayKept: Record<(typeof LOCALES)[number], RegExp> = {
     'zh-CN': /不删除|不会删除/,
-    'zh-TW': /不刪除|不會刪除/,
     'en-US': /is kept|not removed|kept/i,
-    'ja-JP': /失われません|削除しません|残り/,
   }
   for (const locale of LOCALES) {
     const shelf = translationOf(locale).shelf as Record<string, string>
@@ -644,33 +642,15 @@ test('shelf-clear-cache - 三个既有 api 封装复用了正确的三个端点'
 })
 
 // ---------------------------------------------------------------------------
-// 7. i18n 四语
+// 7. i18n 双语
 // ---------------------------------------------------------------------------
 
-test('shelf-clear-cache - 四语言 key 全部存在且非空，且 en/ja/zh-TW 未被中文污染', () => {
+test('shelf-clear-cache - 支持语言 key 全部存在且非空，且 en-US 未被中文污染', () => {
   const cjk = /[\u4e00-\u9fff]/
   const expectedClearCache: Record<(typeof LOCALES)[number], string> = {
     'zh-CN': '清除缓存',
-    'zh-TW': '清除快取',
     'en-US': 'Clear Cache',
-    'ja-JP': 'キャッシュ削除',
   }
-  /** 这几个 key 在 zh-TW 必须真的写成繁体习惯词（其余可能与简体重合，如「取消」） */
-  const mustBeTraditional = [
-    'clearCacheTitle',
-    'clearCacheDesc',
-    'clearCacheHint',
-    'clearCachePartImages',
-    'clearCachePartAudio',
-    'clearCachePartContent',
-    'clearCachePartLocal',
-    'clearCacheServer',
-    'clearCacheServerDesc',
-    'clearCacheBrowser',
-    'clearCacheBrowserDesc',
-    'clearCacheBoth',
-    'clearCacheBothDesc',
-  ] as const
 
   for (const locale of LOCALES) {
     const shelf = translationOf(locale).shelf as Record<string, unknown>
@@ -687,20 +667,10 @@ test('shelf-clear-cache - 四语言 key 全部存在且非空，且 en/ja/zh-TW 
         assert.ok(!cjk.test(shelf[key] as string), `en-US.shelf.${key} 不得含中文`)
       }
     }
-    if (locale === 'ja-JP') {
-      for (const key of CLEAR_CACHE_KEYS) {
-        assert.notEqual(shelf[key], translationOf('zh-CN').shelf[key], `ja-JP.shelf.${key} 不得直接复制中文`)
-      }
-    }
-    if (locale === 'zh-TW') {
-      for (const key of mustBeTraditional) {
-        assert.notEqual(shelf[key], translationOf('zh-CN').shelf[key], `zh-TW.shelf.${key} 必须是繁体习惯用词`)
-      }
-    }
   }
 })
 
-test('shelf-clear-cache - 四个失败项文案四语齐全、非空、互不相同，且本机那项点明「本机/离线」', () => {
+test('shelf-clear-cache - 四个失败项文案各语言齐全、非空、互不相同，且本机那项点明「本机/离线」', () => {
   for (const locale of LOCALES) {
     const shelf = translationOf(locale).shelf as Record<string, string>
     const labels = CLEAR_CACHE_PART_KEYS.map(key => shelf[key])
@@ -709,11 +679,11 @@ test('shelf-clear-cache - 四个失败项文案四语齐全、非空、互不相
       assert.ok(typeof label === 'string' && label.trim().length > 0, `${locale}.shelf.${CLEAR_CACHE_PART_KEYS[i]} 不得为空`)
     }
     assert.equal(new Set(labels).size, 4, `${locale} 四个失败项文案必须互不相同`)
-    assert.ok(/本机|本機|local|ローカル/i.test(shelf.clearCachePartLocal), `${locale} clearCachePartLocal 必须点明「本机/离线」：${shelf.clearCachePartLocal}`)
+    assert.ok(/本机|local/i.test(shelf.clearCachePartLocal), `${locale} clearCachePartLocal 必须点明「本机/离线」：${shelf.clearCachePartLocal}`)
   }
 })
 
-test('shelf-clear-cache - 范围弹窗引用的每个 key 四语都有，且内联默认值与 zh-CN 逐字一致', () => {
+test('shelf-clear-cache - 范围弹窗引用的每个 key 各语言都有，且内联默认值与 zh-CN 逐字一致', () => {
   const modal = clearCacheModalSource()
   const zhCN = translationOf('zh-CN').shelf
 
@@ -731,9 +701,7 @@ test('shelf-clear-cache - 范围弹窗引用的每个 key 四语都有，且内�
   // 三个选项的副说明各自要能看出后果差异
   const clues: Record<(typeof LOCALES)[number], { server: string; browser: string; both: string }> = {
     'zh-CN': { server: '服务端', browser: '本机', both: '一起' },
-    'zh-TW': { server: '伺服器', browser: '本機', both: '一起' },
     'en-US': { server: 'server', browser: 'device', both: 'both' },
-    'ja-JP': { server: 'サーバー', browser: '端末', both: '両方' },
   }
   for (const locale of LOCALES) {
     const shelf = translationOf(locale).shelf as Record<string, string>
@@ -743,7 +711,7 @@ test('shelf-clear-cache - 范围弹窗引用的每个 key 四语都有，且内�
   }
 })
 
-test('shelf-clear-cache - confirm() 的旧文案已改造为弹窗副说明：clearCacheConfirm 四语都不存在、源码无悬空引用', () => {
+test('shelf-clear-cache - confirm() 的旧文案已改造为弹窗副说明：clearCacheConfirm 在各语言都不存在、源码无悬空引用', () => {
   for (const locale of LOCALES) {
     assert.ok(!('clearCacheConfirm' in translationOf(locale).shelf), `${locale} 不得残留 clearCacheConfirm`)
     assert.ok('clearCacheHint' in translationOf(locale).shelf, `${locale} 必须有 clearCacheHint（副说明）`)

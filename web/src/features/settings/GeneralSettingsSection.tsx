@@ -118,7 +118,7 @@ export function GeneralSettingsSection({
           </div>
         </article>
 
-        {/* 4-Locale Switcher */}
+        {/* Locale Switcher */}
         <article className="settings-card">
           <div className="settings-card__head">
             <h3 className="settings-card__title">

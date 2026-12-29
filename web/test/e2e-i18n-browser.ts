@@ -101,28 +101,11 @@ try {
   check('英文导航包含 Subscriptions 与 Files', navTabs.includes('Subscriptions') && navTabs.includes('Files'), navTabs.join(' | '))
   await page.screenshot({ path: path.join(SHOT_DIR, 'e2e-i18n-en-US.png') })
 
-  // ---- 步骤 3: 切换到繁體中文 (zh-TW) ----
-  console.log('\n--- 步骤 3: 切换到 繁體中文 (zh-TW) ---')
-  await clickLanguage('繁體中文')
-  navTabs = await getNavTabs()
-  check('繁体中文导航包含書庫與書架', navTabs.includes('書庫') && navTabs.includes('書架'), navTabs.join(' | '))
-  check('繁体中文导航包含訂閱與檔案', navTabs.includes('訂閱') && navTabs.includes('檔案'), navTabs.join(' | '))
-  await page.screenshot({ path: path.join(SHOT_DIR, 'e2e-i18n-zh-TW.png') })
-
-  // ---- 步骤 4: 切换到 日本語 (ja-JP) ----
-  console.log('\n--- 步骤 4: 切换到 日本語 (ja-JP) ---')
-  await clickLanguage('日本語')
-  navTabs = await getNavTabs()
-  check('日语导航包含ライブラリ与本棚', navTabs.includes('ライブラリ') && navTabs.includes('本棚'), navTabs.join(' | '))
-  check('日语导航包含ブックソース与置換ルール', navTabs.includes('ブックソース') && navTabs.includes('置換ルール'), navTabs.join(' | '))
-  check('日语导航包含購読与ファイル', navTabs.includes('購読') && navTabs.includes('ファイル'), navTabs.join(' | '))
-  await page.screenshot({ path: path.join(SHOT_DIR, 'e2e-i18n-ja-JP.png') })
-
-  // ---- 步骤 5: 验证持久化与服务端漫游 ----
-  console.log('\n--- 步骤 5: 验证页面刷新与服务端设置同步 ---')
+  // ---- 步骤 3: 验证持久化与服务端漫游 ----
+  console.log('\n--- 步骤 3: 验证页面刷新与服务端设置同步 ---')
   // 检查 localStorage
   const localStoredLocale = await page.evaluate(() => localStorage.getItem('legado-locale-v1'))
-  check('localStorage 持久化为 ja-JP', localStoredLocale === 'ja-JP', `actual: ${localStoredLocale}`)
+  check('localStorage 持久化为 en-US', localStoredLocale === 'en-US', `actual: ${localStoredLocale}`)
 
   // 检查服务端 app_setting
   const serverLocale = await page.evaluate(async () => {
@@ -131,16 +114,16 @@ try {
     const json = await res.json()
     return json.locale
   })
-  check('服务端接口 GET /api/settings/locale 返回 ja-JP', serverLocale === 'ja-JP', `actual: ${serverLocale}`)
+  check('服务端接口 GET /api/settings/locale 返回 en-US', serverLocale === 'en-US', `actual: ${serverLocale}`)
 
   // 刷新页面，验证无感保持
   await page.reload({ waitUntil: 'networkidle2' })
   await page.waitForSelector('.app-page-header nav', { timeout: 10_000 })
   navTabs = await getNavTabs()
-  check('页面刷新后保持日语本棚与ライブラリ', navTabs.includes('本棚') && navTabs.includes('ライブラリ'), navTabs.join(' | '))
+  check('页面刷新后保持英文 Bookshelf 与 Library', navTabs.includes('Bookshelf') && navTabs.includes('Library'), navTabs.join(' | '))
 
-  // ---- 步骤 6: 恢复为简体中文 ----
-  console.log('\n--- 步骤 6: 恢复为简体中文 (zh-CN) ---')
+  // ---- 步骤 4: 恢复为简体中文 ----
+  console.log('\n--- 步骤 4: 恢复为简体中文 (zh-CN) ---')
   await clickLanguage('简体中文')
   navTabs = await getNavTabs()
   check('恢复为简体中文导航', navTabs.includes('书库') && navTabs.includes('书架'), navTabs.join(' | '))

@@ -10,9 +10,9 @@ import {
 import { api } from '../src/api'
 
 test('i18n - supported locales metadata', () => {
-  assert.equal(SUPPORTED_LOCALES.length, 4)
+  assert.equal(SUPPORTED_LOCALES.length, 2)
   const codes = SUPPORTED_LOCALES.map(l => l.code)
-  assert.deepEqual(codes, ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'])
+  assert.deepEqual(codes, ['zh-CN', 'en-US'])
   assert.equal(DEFAULT_LOCALE, 'zh-CN')
 })
 
@@ -23,17 +23,17 @@ test('i18n - normalizeLocale matches standard and partial tags', () => {
   assert.equal(normalizeLocale('zh'), 'zh-CN')
   assert.equal(normalizeLocale('zh-hans'), 'zh-CN')
 
-  assert.equal(normalizeLocale('zh-TW'), 'zh-TW')
-  assert.equal(normalizeLocale('zh-HK'), 'zh-TW')
-  assert.equal(normalizeLocale('zh-hant'), 'zh-TW')
-  assert.equal(normalizeLocale('zh-MO'), 'zh-TW')
+  assert.equal(normalizeLocale('zh-TW'), 'zh-CN')
+  assert.equal(normalizeLocale('zh-HK'), 'zh-CN')
+  assert.equal(normalizeLocale('zh-hant'), 'zh-CN')
+  assert.equal(normalizeLocale('zh-MO'), 'zh-CN')
 
   assert.equal(normalizeLocale('en-US'), 'en-US')
   assert.equal(normalizeLocale('en'), 'en-US')
   assert.equal(normalizeLocale('en-GB'), 'en-US')
 
-  assert.equal(normalizeLocale('ja-JP'), 'ja-JP')
-  assert.equal(normalizeLocale('ja'), 'ja-JP')
+  assert.equal(normalizeLocale('ja-JP'), 'zh-CN')
+  assert.equal(normalizeLocale('ja'), 'zh-CN')
 
   assert.equal(normalizeLocale('fr-FR'), 'zh-CN')
 })
@@ -55,23 +55,7 @@ test('i18n - runtime translation and language switching', async () => {
   assert.equal(i18n.t('common.ok'), 'OK')
   assert.equal(i18n.t('common.selected'), 'Selected')
 
-  // 3. Switch to Traditional Chinese
-  await changeAppLanguage('zh-TW')
-  assert.equal(getCurrentLocale(), 'zh-TW')
-  assert.equal(i18n.t('header.shelf'), '書架')
-  assert.equal(i18n.t('header.library'), '書庫')
-  assert.equal(i18n.t('common.ok'), '確定')
-  assert.equal(i18n.t('common.selected'), '已選')
-
-  // 4. Switch to Japanese
-  await changeAppLanguage('ja-JP')
-  assert.equal(getCurrentLocale(), 'ja-JP')
-  assert.equal(i18n.t('header.shelf'), '本棚')
-  assert.equal(i18n.t('header.library'), 'ライブラリ')
-  assert.equal(i18n.t('common.ok'), 'OK')
-  assert.equal(i18n.t('common.selected'), '選択中')
-
-  // 5. Fallback to zh-CN
+  // 3. Fallback back to zh-CN
   await changeAppLanguage('zh-CN')
   assert.equal(getCurrentLocale(), 'zh-CN')
   assert.equal(i18n.t('header.shelf'), '书架')
@@ -96,23 +80,21 @@ test('i18n - api client automatically sends Accept-Language header', async () =>
     assert.ok(recordedHeaders)
     assert.equal((recordedHeaders as Headers).get('Accept-Language'), 'en-US')
 
-    // Switch to Japanese and test again
-    await changeAppLanguage('ja-JP')
-    await api.setLocale('ja-JP')
-    assert.equal((recordedHeaders as Headers).get('Accept-Language'), 'ja-JP')
+    // Switch to zh-CN and test again
+    await changeAppLanguage('zh-CN')
+    await api.setLocale('zh-CN')
+    assert.equal((recordedHeaders as Headers).get('Accept-Language'), 'zh-CN')
   } finally {
     globalThis.fetch = originalFetch
     await changeAppLanguage('zh-CN')
   }
 })
 
-test('i18n - all 4 locales have 100% key parity and non-empty strings', async () => {
-  const locales = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'] as const
+test('i18n - all supported locales have 100% key parity and non-empty strings', async () => {
+  const locales = ['zh-CN', 'en-US'] as const
   const data: Record<string, Record<string, unknown>> = {
     'zh-CN': resources['zh-CN'].translation as Record<string, unknown>,
-    'zh-TW': resources['zh-TW'].translation as Record<string, unknown>,
     'en-US': resources['en-US'].translation as Record<string, unknown>,
-    'ja-JP': resources['ja-JP'].translation as Record<string, unknown>,
   }
 
   function getLeafKeys(obj: Record<string, unknown>, prefix = ''): Record<string, string> {
@@ -193,40 +175,6 @@ test('i18n - AppHeader and Login render dynamically across languages without Chi
     assert.ok(enLogin.includes('Login'), 'en-US login should contain Login')
     assert.ok(enLogin.includes('Password'), 'en-US login should contain Password')
     assert.ok(!enLogin.includes('管理员密码'), 'en-US login should not contain Chinese 管理员密码')
-
-    // 3. Switch to ja-JP
-    await changeAppLanguage('ja-JP')
-    const jaHeader = renderToStaticMarkup(
-      React.createElement(AppHeader, {
-        page: 'shelf',
-        settings: defaultReaderSettings,
-        onSettingsChange: () => {},
-        onNavigate: () => {},
-        onLogout: () => {},
-      })
-    )
-    assert.ok(jaHeader.includes('本棚'), 'ja-JP header should contain 本棚')
-    assert.ok(jaHeader.includes('ライブラリ'), 'ja-JP header should contain ライブラリ')
-    assert.ok(jaHeader.includes('ブックソース'), 'ja-JP header should contain ブックソース')
-    assert.ok(jaHeader.includes('購読'), 'ja-JP header should contain 購読')
-    assert.ok(jaHeader.includes('置換ルール'), 'ja-JP header should contain 置換ルール')
-
-    // 4. Switch to zh-TW
-    await changeAppLanguage('zh-TW')
-    const twHeader = renderToStaticMarkup(
-      React.createElement(AppHeader, {
-        page: 'shelf',
-        settings: defaultReaderSettings,
-        onSettingsChange: () => {},
-        onNavigate: () => {},
-        onLogout: () => {},
-      })
-    )
-    assert.ok(twHeader.includes('書架'), 'zh-TW header should contain 書架')
-    assert.ok(twHeader.includes('書庫'), 'zh-TW header should contain 書庫')
-    assert.ok(twHeader.includes('書源'), 'zh-TW header should contain 書源')
-    assert.ok(twHeader.includes('訂閱'), 'zh-TW header should contain 訂閱')
-    assert.ok(twHeader.includes('規則'), 'zh-TW header should contain 規則')
 
   } finally {
     await changeAppLanguage('zh-CN')

@@ -24,7 +24,7 @@ const reader = src('ReaderScreen.tsx')
 const apiTs = src('api.ts')
 import { readAllStyles } from './readAllStyles'
 const styles = readAllStyles()
-const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'] as const
+const LOCALES = ['zh-CN', 'en-US'] as const
 const locales = Object.fromEntries(
   LOCALES.map(locale => [locale, JSON.parse(src(`i18n/locales/${locale}.json`)) as Record<string, any>]),
 )

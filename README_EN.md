@@ -150,7 +150,7 @@ cd web && npm install && npm run dev
 |---|---|
 | **🚀 Headless Architecture** | Pure Kotlin JVM + Ktor asynchronous non-blocking stack; sub-second cold starts; sandboxed **Rhino JS + Jsoup + JsonPath** rule engine with full Legado JSON & `@js:` compatibility; SQLite WAL mode. |
 | **📖 Immersive Reader** | Proprietary `VirtualChapterList` virtualization (5,000+ chapters load instantly with 60 FPS scrolling); single-source immediate open eliminating cascade spikes; dual scroll/paginated layout; dark/parchment themes. |
-| **🌐 Fullstack i18n** | Native support for **Simplified Chinese (`zh-CN`), Traditional Chinese (`zh-TW`), English (`en-US`), and Japanese (`ja-JP`)**; 2×2 header switcher; RFC 4647 `Accept-Language` API error localization; cloud roaming preferences. |
+| **🌐 Fullstack i18n** | Native support for **Simplified Chinese (`zh-CN`) and English (`en-US`)**; header language switcher; RFC 4647 `Accept-Language` API error localization; cloud roaming preferences. |
 | **🔄 Mobile Progress Sync** | Native compatibility with the Legado Android WebDAV `legado/bookProgress/` format; automatically compares and adopts larger chapter indices; reciprocal writeback for **bidirectional phone ↔ web continuity**. |
 | **🗂️ Groups & Scoped Search** | Dedicated Source Group Manager (stats overview, renaming, unbinding delete, bulk assignment); dedicated search scope tabs (All / Group / Ungrouped) to accelerate searches and minimize bandwidth. |
 | **📚 Local E-Books & Typography** | Drag and drop `.txt` and `.epub` files onto your shelf; auto charset detection (UTF-8/GBK) and intelligent regex chapter splitting; dynamic vector SVG typography cover generation. |
@@ -186,7 +186,7 @@ flowchart TD
     end
 
     subgraph WebClient ["Web Client (React 19 + TypeScript + Vite)"]
-        Nav["AppHeader Navigation (2x2 Locale Grid / Theme Switching)"]
+        Nav["AppHeader Navigation (Locale Switcher / Theme Switching)"]
         Reader["ReaderScreen Immersive Reader (Virtual Scrolling)"]
         Shelf["Bookshelf & Local E-Book Uploader (TXT / EPUB)"]
         ScopeBar["SearchScopeBar Scope Tabs (Targeted Scopes)"]

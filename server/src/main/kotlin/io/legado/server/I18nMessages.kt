@@ -8,7 +8,7 @@ import io.ktor.server.response.*
 object ServerMessages {
     const val DEFAULT_LOCALE = "zh-CN"
 
-    val SUPPORTED_LOCALES = setOf("zh-CN", "zh-TW", "en-US", "ja-JP")
+    val SUPPORTED_LOCALES = setOf("zh-CN", "en-US")
 
     private val bundles: Map<String, Map<String, String>> = mapOf(
         "zh-CN" to mapOf(
@@ -59,54 +59,6 @@ object ServerMessages {
             "read_failed" to "读取文件失败",
             "too_large" to "文件超过大小限制",
         ),
-        "zh-TW" to mapOf(
-            "unauthenticated" to "請先登入",
-            "csrf_invalid" to "請求驗證失敗",
-            "invalid_credentials" to "密碼錯誤",
-            "rate_limited" to "嘗試過於頻繁，請稍後再試",
-            "invalid_text" to "朗讀文字不能為空",
-            "tts_session_not_found" to "朗讀會話不存在",
-            "tts_failed" to "語音合成失敗",
-            "invalid_tts_action" to "不支援的朗讀操作",
-            "source_execution_failed" to "書源執行失敗",
-            "invalid_backup" to "備份檔案無效",
-            "invalid_path" to "路徑無效",
-            "not_found" to "找不到請求的資源",
-            "invalid_group" to "分組名稱不能為空",
-            "group_not_found" to "分組不存在",
-            "invalid_browser_result" to "設定結果格式無效",
-            "browser_session_expired" to "內建瀏覽器工作階段已失效，請重新開啟設定中心",
-            "invalid_settings_result" to "設定結果無法識別",
-            "import_url_required" to "請填寫書源網址",
-            "import_url_scheme" to "僅支援 HTTP(S) 網址",
-            "import_target_blocked" to "拒絕存取內網或本機位址",
-            "import_payload_too_large" to "書源檔案超出大小上限",
-            "import_content_invalid" to "該網址回傳的內容不是有效的書源 JSON",
-            "import_empty" to "未從該網址解析出任何書源",
-            "import_ticket_expired" to "預覽已過期，請重新拉取",
-            "import_selection_empty" to "沒有選中任何可匯入的書源",
-            "invalid_locale" to "不支援的語言代碼",
-            "unsupported_format" to "不支援的檔案格式",
-            "file_too_large" to "檔案超出大小限制",
-            "empty_selection" to "請先選擇需要操作的書源",
-            "invalid_action" to "無效的批量操作",
-            "batch_failed" to "批量操作失敗",
-            "invalid_keyword" to "請輸入搜尋關鍵字",
-            "invalid_subscription" to "訂閱網址或識別碼無效",
-            "invalid_id" to "缺少有效的 ID 識別碼",
-            "invalid_rule" to "規則匹配模式不能為空",
-            "invalid_content" to "缺少書源或章節網址",
-            "invalid_bookshelf" to "書架資料或書籍識別碼無效",
-            "invalid_book" to "缺少檔案路徑",
-            "invalid_progress" to "閱讀進度資料無效",
-            "invalid_request" to "無效的請求參數",
-            "missing_parameter" to "缺少必要參數",
-            "tts_session_busy" to "朗讀隊列已滿",
-            "group_exists" to "分組已存在或建立失敗",
-            "group_error" to "重新命名分組失敗",
-            "read_failed" to "讀取檔案失敗",
-            "too_large" to "檔案超過大小限制",
-        ),
         "en-US" to mapOf(
             "unauthenticated" to "Authentication required",
             "csrf_invalid" to "CSRF token validation failed",
@@ -155,54 +107,6 @@ object ServerMessages {
             "read_failed" to "Failed to read file",
             "too_large" to "File exceeds size limit",
         ),
-        "ja-JP" to mapOf(
-            "unauthenticated" to "ログインが必要です",
-            "csrf_invalid" to "リクエストの検証に失敗しました",
-            "invalid_credentials" to "パスワードが正しくありません",
-            "rate_limited" to "試行回数が多すぎます。しばらくしてから再試行してください",
-            "invalid_text" to "読み上げテキストを入力してください",
-            "tts_session_not_found" to "読み上げセッションが見つかりません",
-            "tts_failed" to "音声合成に失敗しました",
-            "invalid_tts_action" to "サポートされていない音声操作です",
-            "source_execution_failed" to "ブックソースの実行に失敗しました",
-            "invalid_backup" to "バックアップファイルが無効です",
-            "invalid_path" to "パスが無効です",
-            "not_found" to "リソースが見つかりません",
-            "invalid_group" to "グループ名を入力してください",
-            "group_not_found" to "グループが見つかりません",
-            "invalid_browser_result" to "設定結果の形式が無効です",
-            "browser_session_expired" to "内蔵ブラウザのセッションが無効です。設定センターを開き直してください",
-            "invalid_settings_result" to "設定結果を認識できません",
-            "import_url_required" to "書源のURLを入力してください",
-            "import_url_scheme" to "HTTP(S) のURLのみ対応しています",
-            "import_target_blocked" to "ローカルまたはプライベートネットワークへのアクセスは拒否されました",
-            "import_payload_too_large" to "書源ファイルがサイズ上限を超えています",
-            "import_content_invalid" to "このURLが返した内容は有効な書源JSONではありません",
-            "import_empty" to "このURLから書源を解析できませんでした",
-            "import_ticket_expired" to "プレビューの有効期限が切れました。再取得してください",
-            "import_selection_empty" to "インポート可能な書源が選択されていません",
-            "invalid_locale" to "サポートされていない言語コードです",
-            "unsupported_format" to "サポートされていないファイル形式です",
-            "file_too_large" to "ファイルサイズが上限を超えています",
-            "empty_selection" to "操作するブックソースを選択してください",
-            "invalid_action" to "無効な一括操作です",
-            "batch_failed" to "一括操作に失敗しました",
-            "invalid_keyword" to "検索キーワードを入力してください",
-            "invalid_subscription" to "購読URLまたはIDが無効です",
-            "invalid_id" to "有効なIDが指定されていません",
-            "invalid_rule" to "置換ルールパターンを入力してください",
-            "invalid_content" to "ブックソースまたは章URLが不足しています",
-            "invalid_bookshelf" to "本棚データまたは書籍識別子が無効です",
-            "invalid_book" to "ファイルパスが指定されていません",
-            "invalid_progress" to "読書進捗データが無効です",
-            "invalid_request" to "無効なリクエストパラメータです",
-            "missing_parameter" to "必要なパラメータが不足しています",
-            "tts_session_busy" to "読み上げキューが満杯です",
-            "group_exists" to "グループが既に存在するか作成に失敗しました",
-            "group_error" to "グループ名の変更に失敗しました",
-            "read_failed" to "ファイルの読み込みに失敗しました",
-            "too_large" to "ファイルサイズが制限を超えています",
-        ),
     )
 
     fun matchLocale(header: String?): String {
@@ -210,9 +114,7 @@ object ServerMessages {
         val tokens = header.split(',').map { it.substringBefore(';').trim().lowercase() }
         for (tag in tokens) {
             when {
-                tag.startsWith("zh-tw") || tag.startsWith("zh-hk") || tag.startsWith("zh-hant") || tag.startsWith("zh-mo") -> return "zh-TW"
                 tag.startsWith("zh") -> return "zh-CN"
-                tag.startsWith("ja") -> return "ja-JP"
                 tag.startsWith("en") -> return "en-US"
             }
         }
@@ -224,9 +126,7 @@ object ServerMessages {
         val lower = locale.trim().lowercase()
         return when {
             lower == "zh-cn" || lower == "zh" || lower == "zh-hans" -> "zh-CN"
-            lower == "zh-tw" || lower == "zh-hk" || lower == "zh-hant" || lower == "zh-mo" -> "zh-TW"
             lower == "en-us" || lower == "en" || lower == "en-gb" -> "en-US"
-            lower == "ja-jp" || lower == "ja" -> "ja-JP"
             else -> null
         }
     }

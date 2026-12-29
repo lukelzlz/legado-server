@@ -25,7 +25,7 @@ const header = src('AppHeader.tsx')
 const mainTsx = [src('app/router.ts'), src('app/App.tsx'), src('features/sources/SourcesPage.tsx')].join('\n')
 const apiTs = src('api.ts')
 const stylesCss = readAllStyles()
-const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'] as const
+const LOCALES = ['zh-CN', 'en-US'] as const
 
 const mark = (patch: Partial<BookmarkRecord>): BookmarkRecord => ({
   id: 1,

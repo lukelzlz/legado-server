@@ -105,12 +105,10 @@ test('书架角标 - 任一种输入都恰好只有一个类型角标（四类�
   }
 })
 
-test('书架角标 - 四种语言的本地 / 漫画 / 听书 / 小说徽标文案都正确', async () => {
+test('书架角标 - 支持语言的本地 / 漫画 / 听书 / 小说徽标文案都正确', async () => {
   const expected: Array<[Parameters<typeof changeAppLanguage>[0], { local: string; comic: string; audio: string; novel: string }]> = [
     ['zh-CN', { local: '本地', comic: '漫画', audio: '听书', novel: '小说' }],
-    ['zh-TW', { local: '本機', comic: '漫畫', audio: '聽書', novel: '小說' }],
     ['en-US', { local: 'Local', comic: 'Comic', audio: 'Audio', novel: 'Novel' }],
-    ['ja-JP', { local: 'ローカル', comic: '漫画', audio: '朗読', novel: '小説' }],
   ]
 
   try {
@@ -126,7 +124,7 @@ test('书架角标 - 四种语言的本地 / 漫画 / 听书 / 小说徽标文�
   }
 })
 
-test('书架角标 - localTag / comicTag / audioTag / novelTag 四语言都存在且非空（不许再靠中文默认值兜底）', () => {
+test('书架角标 - localTag / comicTag / audioTag / novelTag 在各支持语言中都存在且非空（不许再靠中文默认值兜底）', () => {
   const keys = ['shelf.localTag', 'shelf.comicTag', 'shelf.audioTag', 'shelf.novelTag'] as const
 
   for (const locale of SUPPORTED_LOCALES) {
@@ -142,12 +140,10 @@ test('书架角标 - localTag / comicTag / audioTag / novelTag 四语言都存�
   }
 })
 
-test('书架角标 - localTag 的 zh-TW 必须是「本機」、en 不得含中文（四语不是复制粘贴）', () => {
-  const shelfOf = (code: string) => (resources[code].translation as Record<string, any>).shelf as Record<string, string>
+test('书架角标 - localTag 的 en-US 不得含中文（不是复制粘贴）', () => {
+  const shelfOf = (code: keyof typeof resources) => (resources[code].translation as Record<string, any>).shelf as Record<string, string>
   assert.equal(shelfOf('zh-CN').localTag, '本地')
-  assert.equal(shelfOf('zh-TW').localTag, '本機')
   assert.equal(shelfOf('en-US').localTag, 'Local')
-  assert.equal(shelfOf('ja-JP').localTag, 'ローカル')
   assert.ok(!/[\u4e00-\u9fff]/.test(shelfOf('en-US').localTag), 'en-US.localTag 不得含中文')
 })
 

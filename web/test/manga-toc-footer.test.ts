@@ -303,8 +303,8 @@ test('漫画目录底栏 - 绿点图例（已离线 N 章 · 绿点）仍在页�
   assert.ok(tocBlock.includes("t('manga.offlineRunning'"), '必须保留 offlineRunning（运行态提示）')
 })
 
-test('漫画目录底栏 - 新增按钮复用的文案键在四种语言里齐全、非空', () => {
-  const locales = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'] as const
+test('漫画目录底栏 - 新增按钮复用的文案键在支持语言里齐全、非空', () => {
+  const locales = ['zh-CN', 'en-US'] as const
   const required = {
     manga: ['offlineCurrent', 'offlineCurrentTitle', 'offlineAllTitle', 'offlineHint', 'offlineRunning'],
     reader: [
@@ -330,11 +330,11 @@ test('漫画目录底栏 - 新增按钮复用的文案键在四种语言里齐�
         )
       }
     }
-    // 底栏文案键在四语言里的集合必须一致（i18n 全量对齐测试会强制，这里提前锁住）
+    // 底栏文案键在各语言里的集合必须一致（i18n 全量对齐测试会强制，这里提前锁住）
     return Object.keys(data.manga).sort().join(',')
   })
   for (const shape of shapes.slice(1)) {
-    assert.equal(shape, shapes[0], '四种语言的 manga 键集合必须完全一致')
+    assert.equal(shape, shapes[0], '各语言的 manga 键集合必须完全一致')
   }
 
   // 插值占位符必须留着，否则"已离线 N 章"会退化成没有数字的一句话

@@ -181,8 +181,8 @@ test('audiobook - 毫秒进度：audioUrl 契约 + position_ms 语义不混用',
   assert.ok(routes.includes('positionMs = saved.positionMs'), '毫秒进度必须镜像到手机端进度文件（durChapterPos）')
 })
 
-test('audiobook - 4 种语言的 audiobook 键必须齐全且完全一致', () => {
-  const locales = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'] as const
+test('audiobook - 支持语言的 audiobook 键必须齐全且完全一致', () => {
+  const locales = ['zh-CN', 'en-US'] as const
   const keySets = locales.map(locale => {
     const data = JSON.parse(read(`../src/i18n/locales/${locale}.json`)) as { audiobook?: Record<string, string> }
     assert.ok(data.audiobook, `${locale} 必须包含 audiobook 命名空间`)
@@ -194,7 +194,7 @@ test('audiobook - 4 种语言的 audiobook 键必须齐全且完全一致', () =
     return Object.keys(data.audiobook!).sort().join(',')
   })
   for (const set of keySets.slice(1)) {
-    assert.equal(set, keySets[0], '4 种语言的 audiobook 键必须完全一致（i18n 全量对齐测试会强制）')
+    assert.equal(set, keySets[0], '各语言的 audiobook 键必须完全一致（i18n 全量对齐测试会强制）')
   }
 })
 
@@ -394,8 +394,8 @@ test('audiobook - 服务端全本预取 / 管理本设备离线缓存 / 加书�
   assert.ok(actions.indexOf("t('reader.switchSource'") < actions.indexOf("t('reader.addToShelf'"), '顺序必须照小说：换源在前、加书架在后')
 })
 
-test('audiobook - 目录底栏新增按钮复用的文案键在四种语言里齐全、非空', () => {
-  const locales = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'] as const
+test('audiobook - 目录底栏新增按钮复用的文案键在支持语言里齐全、非空', () => {
+  const locales = ['zh-CN', 'en-US'] as const
   const required = {
     reader: [
       'cacheNext50', 'cacheNext50Title', 'cacheNext100', 'cacheNext100Title', 'cacheAll',

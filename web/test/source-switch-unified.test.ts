@@ -581,8 +581,8 @@ test('目录 UI - 小说独有的动作没有被"对齐"掉，漫画/有声也�
 /*                                   i18n                                     */
 /* ========================================================================== */
 
-test('i18n - 换源相关键四语言齐备且非空（含本 PR 唯一新增键）', () => {
-  const locales = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'] as const
+test('i18n - 换源相关键在各支持语言中齐备且非空（含本 PR 唯一新增键）', () => {
+  const locales = ['zh-CN', 'en-US'] as const
   const keys = ['reader.switchSource', 'reader.switchSourceNearestPosition', 'reader.tocDrawer', 'reader.searchChapter', 'reader.closeToc', 'source.switch', 'source.switching']
 
   for (const locale of locales) {

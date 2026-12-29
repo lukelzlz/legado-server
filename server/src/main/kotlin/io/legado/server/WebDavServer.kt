@@ -251,7 +251,7 @@ private suspend fun ApplicationCall.serveBackupExportSettingsUpdate(auth: AuthSe
     val request = runCatching { receive<BackupExportSettingsUpdate>() }.getOrNull()
         ?: return respond(HttpStatusCode.BadRequest, ApiError("invalid_backup", "缺少导出设置"))
     val saved = runCatching { applyBackupExportSettingsUpdate(database, request) }.getOrElse { error ->
-        // 刻意用**不在四语字典里**的 code：字典里已有的 `invalid_backup` 会盖掉具体原因
+        // 刻意用**不在多语言字典里**的 code：字典里已有的 `invalid_backup` 会盖掉具体原因
         // （用户只会看到「备份文件无效」），而这里真正可据以行动的是「时间要 HH:mm」这类细节。
         return respondApiError(HttpStatusCode.BadRequest, "invalid_export_setting", error.message ?: "导出设置无效")
     }

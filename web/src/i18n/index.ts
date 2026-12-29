@@ -1,9 +1,7 @@
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import zhCN from './locales/zh-CN.json'
-import zhTW from './locales/zh-TW.json'
 import enUS from './locales/en-US.json'
-import jaJP from './locales/ja-JP.json'
 import {
   DEFAULT_LOCALE,
   detectBrowserLocale,
@@ -16,9 +14,7 @@ export * from './types'
 
 export const resources = {
   'zh-CN': { translation: zhCN },
-  'zh-TW': { translation: zhTW },
   'en-US': { translation: enUS },
-  'ja-JP': { translation: jaJP },
 } as const
 
 export function getInitialLocale(): SupportedLocale {
@@ -49,7 +45,7 @@ i18n
     resources,
     lng: initialLocale,
     fallbackLng: DEFAULT_LOCALE,
-    supportedLngs: ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'],
+    supportedLngs: ['zh-CN', 'en-US'],
     interpolation: {
       escapeValue: false,
     },

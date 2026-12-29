@@ -116,13 +116,13 @@ test('backup import notes - 导入结果那条 toast 的展示时长单独延长
   assert.equal(/,\s*(?:[1-9]\d{2,}|5000)\)/.test(rest), false, '其它 toast 不得被顺手改时长')
 })
 
-test('backup import notes - 真实弹窗文案必须把「已受理」插进去（四语言占位符不能漏）', async () => {
+test('backup import notes - 真实弹窗文案必须把「已受理」插进去（各语言占位符不能漏）', async () => {
   // 前面几条只证明 `backupImportNotes()` 返回的 queuedNote **本身**有内容，
   // 但真正弹给用户的是 `webdav.backupImportSuccessSummary` 这条翻译模板：
-  // 只要四语言模板里少写 `{{queuedNote}}`，i18next 会**静默丢弃**这个变量，
+  // 只要各语言模板里少写 `{{queuedNote}}`，i18next 会**静默丢弃**这个变量，
   // 界面上根本看不到「封面正在后台补抓」（本分支曾经就是这样，实测渲染结果里 215 凭空消失）。
   // 所以这里必须按页面的真实调用形态渲染一遍，而不是只断言 notes 对象。
-  for (const locale of ['zh-CN', 'zh-TW', 'en-US', 'ja-JP']) {
+  for (const locale of ['zh-CN', 'en-US']) {
     await i18n.changeLanguage(locale)
     const notes = backupImportNotes(summaryOf({ coversQueued: 215 }), t)
     assert.ok(notes.queuedNote.length > 0, `${locale}: queuedNote 不该为空`)
@@ -151,8 +151,8 @@ test('backup import notes - 真实弹窗文案必须把「已受理」插进去�
   await i18n.changeLanguage('zh-CN')
 })
 
-test('backup import notes - 四语言都有真实文案（不是回退成 key 或空串）', async () => {
-  for (const locale of ['zh-CN', 'zh-TW', 'en-US', 'ja-JP']) {
+test('backup import notes - 支持语言都有真实文案（不是回退成 key 或空串）', async () => {
+  for (const locale of ['zh-CN', 'en-US']) {
     await i18n.changeLanguage(locale)
     const notes = backupImportNotes(summaryOf({ skippedLocal: 5, coversFetched: 1, coversFailed: 2, coversQueued: 215 }), t)
     assert.ok(notes.skipNote.length > 0, `${locale}: 缺少 backupSkipLocalNote 文案`)

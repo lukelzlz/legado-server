@@ -39,8 +39,9 @@ test('router - covers all 10 routes and #replace-rules compatibility alias', () 
   }
   assert.equal(parseHashRoute('#replace-rules'), 'rules', '#replace-rules must alias to rules')
   assert.equal(parseHashRoute('#replace-rules?tab=groups'), 'rules')
-  assert.equal(parseHashRoute(''), 'library')
-  assert.equal(parseHashRoute('#unknown-route'), 'library')
+  // 打开根地址默认停在书架
+  assert.equal(parseHashRoute(''), 'shelf')
+  assert.equal(parseHashRoute('#unknown-route'), 'shelf')
   assert.equal(parseHashRoute('#detail?sourceId=src1&bookUrl=https%3A%2F%2Fexample.com%2Fb1'), 'detail')
 
   const parsed = parseDetailTargetFromHash('#detail?sourceId=src1&bookUrl=https%3A%2F%2Fexample.com%2Fb1')

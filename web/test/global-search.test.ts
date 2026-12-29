@@ -116,7 +116,8 @@ test('书架页搜索命中后：书架结果直接开书，目录/正文结果�
   // 书不在架 ⇒ 明确提示，绝不猜一个 item 去开书
   assert.match(body, /items\.find\(entry => entry\.sourceId === hit\.sourceId && entry\.bookUrl === hit\.bookUrl\)/)
   assert.match(body, /t\('search\.bookNotInShelf', '这本书不在书架里，无法打开'\)/)
-  assert.match(body, /if \(hit\.kind === 'shelf'\) \{\s*\n\s*onOpen\(item\)/)
+  // ShelfPage 用 openBook 包装 onOpen，点开阅读时顺带清除更新角标
+  assert.match(body, /if \(hit\.kind === 'shelf'\) \{\s*\n\s*openBook\(item\)/)
   // 跳章复用 openShelfItem(item, bookmark) 那条通道（内部 matchBestChapter）
   assert.match(body, /chapterName: hit\.chapterTitle \?\? undefined/)
 })

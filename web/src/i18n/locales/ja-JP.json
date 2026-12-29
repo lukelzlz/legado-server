@@ -482,7 +482,9 @@
     "sourceLabel": "ソース",
     "quickActions": "クイック操作",
     "moreActions": "その他の操作",
-    "subtitle": "前回の続きを読むか、ローカルの TXT / EPUB 書籍を直接インポートできます"
+    "subtitle": "前回の続きを読むか、ローカルの TXT / EPUB 書籍を直接インポートできます",
+    "updateFound": "更新があります：{{names}}",
+    "updateBadgeTitle": "{{count}} 話の更新があります。タップして読む"
   },
   "audiobook": {
     "back": "戻る",
@@ -1760,5 +1762,39 @@
     "browserOfflineCache": "端末オフラインキャッシュ",
     "browserOfflineCacheDesc": "このブラウザ（IndexedDB）に保存された本文・漫画・音声キャッシュを管理します。",
     "openOfflineCache": "端末キャッシュを管理"
+  },
+  "video": {
+    "videoTag": "動画",
+    "noChapters": "再生可能なエピソードがありません",
+    "noStream": "再生できる動画URLが見つかりません。書源の本文ルールを確認してください",
+    "resolveFailed": "動画URLの解決に失敗しました",
+    "playFailed": "動画の読み込みに失敗しました",
+    "loading": "動画URLを解決中",
+    "untitled": "無題のエピソード",
+    "searchChapters": "エピソードを検索",
+    "settings": "再生設定",
+    "more": "その他",
+    "copyUrl": "再生URLをコピー",
+    "urlCopied": "再生URLをコピーしました",
+    "openExternal": "別のプレイヤーで開く",
+    "autoPlay": "自動再生",
+    "startFull": "直接全画面（自動再生が必要）",
+    "fullBottomProgressBar": "全画面下部の進度バー",
+    "longPressSpeed": "長押しで倍速",
+    "speed": "再生速度",
+    "danmaku": "弾幕",
+    "fullscreen": "全画面",
+    "exitFullscreen": "全画面を終了",
+    "lockScreen": "画面をロック",
+    "unlockScreen": "ロック解除",
+    "prevEpisode": "前の話",
+    "nextEpisode": "次の話",
+    "expandIntro": "簡介を展開",
+    "collapseIntro": "簡介を折りたたむ",
+    "dashUnsupported": "この回線は DASH/MPD 形式のため、現在のブラウザでは再生できません。別の回線またはブラウザをお試しください",
+    "hlsUnsupported": "現在のブラウザは HLS 再生に対応していません。Safari または別の回線をお試しください",
+    "pip": "ピクチャーインピクチャー",
+    "pipUnsupported": "このブラウザはピクチャーインピクチャーに対応していません",
+    "fullscreenUnsupported": "このブラウザはページ全画面に対応していません。プレイヤー内の全画面ボタンをご利用ください"
   }
 }

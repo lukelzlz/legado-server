@@ -482,7 +482,9 @@
     "sourceLabel": "書源",
     "quickActions": "快捷操作",
     "moreActions": "更多操作",
-    "subtitle": "繼續上次未讀完的故事，或直接匯入本機 TXT / EPUB 電子書"
+    "subtitle": "繼續上次未讀完的故事，或直接匯入本機 TXT / EPUB 電子書",
+    "updateFound": "發現更新：{{names}}",
+    "updateBadgeTitle": "發現 {{count}} 章更新，點擊立即閱讀"
   },
   "audiobook": {
     "back": "返回",
@@ -1760,5 +1762,39 @@
     "browserOfflineCache": "瀏覽器本機離線快取",
     "browserOfflineCacheDesc": "管理目前裝置 IndexedDB 中已下載的正文、漫畫與音訊快取。",
     "openOfflineCache": "管理本機快取"
+  },
+  "video": {
+    "videoTag": "影片",
+    "noChapters": "本書沒有可播放的章節",
+    "noStream": "找不到可播放的影片網址，請檢查該書源的正文規則",
+    "resolveFailed": "影片網址解析失敗",
+    "playFailed": "影片載入失敗",
+    "loading": "正在解析影片網址",
+    "untitled": "未命名章節",
+    "searchChapters": "搜尋章節",
+    "settings": "播放設定",
+    "more": "更多",
+    "copyUrl": "複製播放網址",
+    "urlCopied": "已複製播放網址",
+    "openExternal": "用其他播放器開啟",
+    "autoPlay": "自動播放",
+    "startFull": "直接全螢幕（需開啟自動播放）",
+    "fullBottomProgressBar": "全螢幕底部進度條",
+    "longPressSpeed": "長按倍速",
+    "speed": "倍速",
+    "danmaku": "彈幕",
+    "fullscreen": "全螢幕",
+    "exitFullscreen": "退出全螢幕",
+    "lockScreen": "鎖定畫面",
+    "unlockScreen": "解鎖",
+    "prevEpisode": "上一集",
+    "nextEpisode": "下一集",
+    "expandIntro": "展開簡介",
+    "collapseIntro": "收起簡介",
+    "dashUnsupported": "此線路為 DASH/MPD 格式，目前瀏覽器不支援，請更換線路或瀏覽器",
+    "hlsUnsupported": "目前瀏覽器不支援 HLS 播放，請改用 Safari 或其他線路",
+    "pip": "懸浮小窗播放",
+    "pipUnsupported": "目前瀏覽器不支援子母畫面",
+    "fullscreenUnsupported": "目前瀏覽器不支援頁面全螢幕，請使用播放器內建的全螢幕按鈕"
   }
 }

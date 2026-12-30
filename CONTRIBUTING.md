@@ -67,8 +67,7 @@
    - `bookSourceUrl` 允许任意非空唯一字符串（兼容聚合/自定义书源），不可硬性限制必须以 `http(s)://` 开头；
    - 表单内的辅助按钮必须显式声明 `type="button"`，防止误触发默认提交；
    - 反向代理第三方页面的 `iframe` 严禁开启 `allow-same-origin`。
-3. **多语言文案同步**：Web 端新增或修改可见文案时，请同步更新 `web/src/i18n/locales/` 下的全部 4 套语言包（`zh-CN`、`zh-TW`、`en-US`、`ja-JP`）。
-4. **构建源合规**：`gradle/wrapper/gradle-wrapper.properties` 必须保持官方 Gradle 下载源，禁止替换为国内私有镜像（会导致 GitHub Actions 海外 Runner 超时）。
+3. **构建源合规**：`gradle/wrapper/gradle-wrapper.properties` 必须保持官方 Gradle 下载源，禁止替换为国内私有镜像（会导致 GitHub Actions 海外 Runner 超时）。
 
 更多高频踩坑与模块细节，请查阅 [AGENTS.md](AGENTS.md)。
 

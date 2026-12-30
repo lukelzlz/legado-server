@@ -6,10 +6,6 @@
 
 **开源阅读（Legado）Headless 服务端与现代化 Web 客户端**
 
-<p align="center">
-  <b>简体中文</b> | <a href="./README_EN.md">English</a>
-</p>
-
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.1.20-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org/)
 [![Ktor](https://img.shields.io/badge/Ktor-3.4.3-F88900?logo=ktor&logoColor=white)](https://ktor.io/)
 [![React](https://img.shields.io/badge/React-19.1.0-61DAFB?logo=react&logoColor=black)](https://react.dev/)
@@ -303,7 +299,13 @@ npm --prefix web run check && npx tsx web/test/run-all.ts
 
 ---
 
-## 🤝 鸣谢与致敬
+## 🤝 参与贡献
+
+欢迎通过 Issue 反馈问题或提交 Pull Request 参与共建！开工前请阅读 [贡献指南 (CONTRIBUTING.md)](CONTRIBUTING.md)，了解本项目的文档驱动工作流、架构红线、本地自测命令与 PR 标题规范。
+
+---
+
+## 🙏 鸣谢与致敬
 
 - **[Legado (开源阅读 Android 版)](https://github.com/LegadoTeam/legado)**：卓越的书源生态设计与开源奉献。
 - **[Ktor](https://ktor.io/)**：灵活高性能的 Kotlin 异步非阻塞 Web 框架。

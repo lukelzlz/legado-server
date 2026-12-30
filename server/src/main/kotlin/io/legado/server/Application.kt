@@ -240,6 +240,15 @@ fun Application.legadoApplication(
             log = { message -> log.info(message) },
         )
         shelfRefreshScheduler.start()
+        // 视频类书源：章节地址解析 + m3u8/mp4 流代理（带书源请求头与防盗链 Referer）
+        val videoStream = VideoStreamService(database, runner, log = { message -> log.info(message) })
+        // 打开书架时只对「未完结 + 已读到最后一章」的书立即查新章（与每日 00:00 刷新共用基线）。
+        val shelfUpdateChecker = ShelfUpdateChecker(
+            database = database,
+            runner = runner,
+            scope = this@legadoApplication,
+            log = { message -> log.info(message) },
+        )
         // 文件页「调试」批量缓存：逐本执行 + 可取消；停机时把在跑的任务取消掉。
         val bulkShelfCache = BulkShelfCacheService(
             database = database,
@@ -280,6 +289,8 @@ fun Application.legadoApplication(
             autoCacheScheduler,
             bulkShelfCache,
             imageProxyCache = imageProxyCache,
+            shelfUpdateChecker = shelfUpdateChecker,
+            videoStream = videoStream,
         )
         webDavRoutes(auth, webDavStorage, database, coverCache, runner)
         staticWeb()

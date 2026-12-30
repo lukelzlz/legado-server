@@ -482,7 +482,10 @@
     "sourceLabel": "书源",
     "quickActions": "快捷操作",
     "moreActions": "更多操作",
-    "subtitle": "继续上次未读完的故事，或直接导入本地 TXT / EPUB 电子书"
+    "subtitle": "继续上次未读完的故事，或直接导入本地 TXT / EPUB 电子书",
+    "updateFound": "发现更新：{{names}}",
+    "updateBadgeTitle": "发现 {{count}} 章更新，点击立即阅读",
+    "updateFromAltSource": "新章来自其他书源，可在阅读器内换源查看"
   },
   "audiobook": {
     "back": "返回",
@@ -1760,5 +1763,39 @@
     "browserOfflineCache": "浏览器本机离线缓存",
     "browserOfflineCacheDesc": "管理当前设备 IndexedDB 中已下载的正文、漫画与音频缓存。",
     "openOfflineCache": "管理本机缓存"
+  },
+  "video": {
+    "videoTag": "视频",
+    "noChapters": "本书没有可播放的章节",
+    "noStream": "未找到可播放的视频地址，请检查该书源的正文规则",
+    "resolveFailed": "视频地址解析失败",
+    "playFailed": "视频加载失败",
+    "loading": "正在解析视频地址",
+    "untitled": "未命名章节",
+    "searchChapters": "搜索章节",
+    "settings": "播放设置",
+    "more": "更多",
+    "copyUrl": "复制播放地址",
+    "urlCopied": "已复制播放地址",
+    "openExternal": "用其他播放器打开",
+    "autoPlay": "自动播放",
+    "startFull": "直接全屏（需开启自动播放）",
+    "fullBottomProgressBar": "全屏底部进度条",
+    "longPressSpeed": "长按倍速",
+    "speed": "倍速",
+    "danmaku": "弹幕",
+    "fullscreen": "全屏",
+    "exitFullscreen": "退出全屏",
+    "lockScreen": "锁屏",
+    "unlockScreen": "解锁",
+    "prevEpisode": "上一集",
+    "nextEpisode": "下一集",
+    "expandIntro": "展开简介",
+    "collapseIntro": "收起简介",
+    "dashUnsupported": "该线路为 DASH/MPD 格式，当前浏览器暂不支持，请换一个线路或浏览器",
+    "hlsUnsupported": "当前浏览器不支持 HLS 播放，请换用 Safari 或其他线路",
+    "pip": "悬浮小窗播放",
+    "pipUnsupported": "当前浏览器不支持画中画",
+    "fullscreenUnsupported": "当前浏览器不支持页面全屏，请用播放器自带的全屏按钮"
   }
 }

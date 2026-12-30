@@ -1764,12 +1764,12 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
  coalesce(
    (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_url=p.chapter_url limit 1),
    (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_index=p.chapter_index limit 1)
- ) as chapter_title,s.source_tags from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url order by s.last_read_at desc""").use { query -> query.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.toShelf()) } } } }
+ ) as chapter_title,s.source_tags,s.new_chapters,s.last_chapter_total,s.last_update_check_at,s.update_source_id,s.update_book_url from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url order by s.last_read_at desc""").use { query -> query.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.toShelf()) } } } }
     fun getShelfBookByUrl(bookUrl: String): BookshelfItem? = connect { db -> db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert,p.chapter_pos,
  coalesce(
    (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_url=p.chapter_url limit 1),
    (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_index=p.chapter_index limit 1)
- ) as chapter_title,s.source_tags from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url where s.book_url=?""").use { it.setString(1, bookUrl); it.executeQuery().use { rs -> if (rs.next()) rs.toShelf() else null } } }
+ ) as chapter_title,s.source_tags,s.new_chapters,s.last_chapter_total,s.last_update_check_at,s.update_source_id,s.update_book_url from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url where s.book_url=?""").use { it.setString(1, bookUrl); it.executeQuery().use { rs -> if (rs.next()) rs.toShelf() else null } } }
     fun setBookshelfFlags(sourceId: String, bookUrl: String, allowUpdate: Boolean?, deleteAlert: Boolean?): BookshelfItem? = write { db ->
         val sets = mutableListOf<String>()
         val values = mutableListOf<Any>()
@@ -1867,6 +1867,56 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
         val value = kind?.trim()?.takeIf { it.isNotEmpty() }
         db.prepareStatement("update book_shelf set source_kind=? where source_id=? and book_url=?").use { stmt ->
             stmt.setString(1, value); stmt.setString(2, sourceId); stmt.setString(3, bookUrl)
+            stmt.executeUpdate() > 0
+        }
+    }
+
+    /**
+     * 记录一次目录章数检查，返回当前累计未读新章数。
+     *
+     * - 首次检查（旧基线为 0）只建立基线，不把存量章节误报成「更新」；
+     * - 之后每次 [totalChapters] 超过基线，把差值累加到 `new_chapters`；
+     * - 基线只升不降（网站偶发目录变短时不回退，避免目录恢复后重复提醒）；
+     * - 每日 00:00 刷新与打开书架即时检查共用本方法，因此不会重复计章。
+     */
+    fun recordChapterCheck(
+        sourceId: String,
+        bookUrl: String,
+        totalChapters: Int,
+        foundSourceId: String? = null,
+        foundBookUrl: String? = null,
+    ): Int = write { db ->
+        val prev = db.prepareStatement("select new_chapters,last_chapter_total from book_shelf where source_id=? and book_url=?").use { stmt ->
+            stmt.setString(1, sourceId)
+            stmt.setString(2, bookUrl)
+            stmt.executeQuery().use { rs -> if (rs.next()) rs.getInt(1) to rs.getInt(2) else null }
+        } ?: return@write 0
+        val prevTotal = prev.second.coerceAtLeast(0)
+        val effectiveTotal = maxOf(prevTotal, totalChapters.coerceAtLeast(0))
+        val delta = if (prevTotal > 0) (effectiveTotal - prevTotal) else 0
+        val nextNew = (prev.first.coerceAtLeast(0) + delta).coerceAtLeast(0)
+        db.prepareStatement(
+            """update book_shelf set new_chapters=?,last_chapter_total=?,last_update_check_at=?,
+               update_source_id=coalesce(?,update_source_id),update_book_url=coalesce(?,update_book_url)
+               where source_id=? and book_url=?""",
+        ).use { stmt ->
+            stmt.setInt(1, nextNew)
+            stmt.setInt(2, effectiveTotal)
+            stmt.setLong(3, System.currentTimeMillis())
+            stmt.setString(4, foundSourceId)
+            stmt.setString(5, foundBookUrl)
+            stmt.setString(6, sourceId)
+            stmt.setString(7, bookUrl)
+            stmt.executeUpdate()
+        }
+        nextNew
+    }
+
+    /** 读者点开更新提醒 / 进入阅读后清除未读新章角标（保留章数基线）。 */
+    fun clearNewChapters(sourceId: String, bookUrl: String): Boolean = write { db ->
+        db.prepareStatement("update book_shelf set new_chapters=0,update_source_id=null,update_book_url=null where source_id=? and book_url=?").use { stmt ->
+            stmt.setString(1, sourceId)
+            stmt.setString(2, bookUrl)
             stmt.executeUpdate() > 0
         }
     }
@@ -4749,6 +4799,11 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             variable = runCatching { getString(19) }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() },
             allowUpdate = runCatching { getInt(22) != 0 }.getOrDefault(true),
             deleteAlert = runCatching { getInt(23) != 0 }.getOrDefault(true),
+            newChapters = runCatching { getInt(27) }.getOrDefault(0).coerceAtLeast(0),
+            lastChapterTotal = runCatching { getInt(28) }.getOrDefault(0).coerceAtLeast(0),
+            lastUpdateCheckAt = runCatching { getLong(29) }.getOrDefault(0L),
+            updateSourceId = runCatching { getString(30) }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() },
+            updateBookUrl = runCatching { getString(31) }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() },
             chapterTitle = runCatching { getString(25) }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() },
             sourceTags = runCatching { getString(26) }.getOrNull()?.takeIf { it.isNotBlank() }
                 ?.let { raw -> runCatching { Json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList()) }
@@ -5108,7 +5163,7 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
  coalesce(
    (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_url=p.chapter_url limit 1),
    (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_index=p.chapter_index limit 1)
- ) as chapter_title,s.source_tags from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url where s.source_id=? and s.book_url=?""").use { it.setString(1, sourceId); it.setString(2, bookUrl); it.executeQuery().use { rs -> if (rs.next()) rs.toShelf() else null } }
+ ) as chapter_title,s.source_tags,s.new_chapters,s.last_chapter_total,s.last_update_check_at,s.update_source_id,s.update_book_url from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url where s.source_id=? and s.book_url=?""").use { it.setString(1, sourceId); it.setString(2, bookUrl); it.executeQuery().use { rs -> if (rs.next()) rs.toShelf() else null } }
 
     /**
      * 判断 `coverUrl` 是否为本服务自己的封面接口地址（自引用）。
@@ -5172,6 +5227,12 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
         if ("allow_update" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column allow_update integer not null default 1") }
         if ("delete_alert" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column delete_alert integer not null default 1") }
         if ("remote_path" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column remote_path text") }
+        // 更新提醒：未读新章数、目录章数基线、上次检查时间、发现新章的命中源
+        if ("new_chapters" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column new_chapters integer not null default 0") }
+        if ("last_chapter_total" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column last_chapter_total integer not null default 0") }
+        if ("last_update_check_at" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column last_update_check_at integer not null default 0") }
+        if ("update_source_id" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column update_source_id text") }
+        if ("update_book_url" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column update_book_url text") }
         backfillBookKind(db)
     }
 

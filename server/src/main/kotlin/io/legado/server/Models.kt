@@ -441,6 +441,8 @@ data class SourceLoginStateRecord(
     val tag: String? = null,
     /** 书源 ruleToc.wordCount 的字数展示（如：1.1万字）。源没配规则时为 null。 */
     val wordCount: String? = null,
+    /** 视频源的「卷 / 线路 / 季」条目（ruleToc.isVolume）：本身不是可播放剧集，用于前端分线路选集。 */
+    val isVolume: Boolean = false,
 )
 @Serializable data class ContentRequest(
     val sourceId: String,
@@ -763,6 +765,9 @@ data class AutoCacheMediaRequest(
     val alternateSources: List<SearchResult>? = null,
 )
 @Serializable data class BookshelfStatusRequest(val sourceId: String, val bookUrl: String, val completed: Boolean)
+@Serializable data class BookshelfUpdateCheckRequest(val force: Boolean = false)
+@Serializable data class BookshelfClearNewRequest(val sourceId: String, val bookUrl: String)
+@Serializable data class BookshelfClearNewResponse(val ok: Boolean = true)
 @Serializable data class BookshelfFlagsUpdateRequest(
     val sourceId: String,
     val bookUrl: String,
@@ -906,6 +911,16 @@ data class CachedBookRequest(
     val allowUpdate: Boolean = true,
     /** 是否开启删除提醒（对应手机端按书保存的提醒开关）。 */
     val deleteAlert: Boolean = true,
+    /** 未读新章数提醒（每日 00:00 刷新与打开书架即时检查共用同一基线）。 */
+    val newChapters: Int = 0,
+    /** 上次检查时记录的目录总章数（基线，首次检查只记基线不报更新）。 */
+    val lastChapterTotal: Int = 0,
+    /** 上次更新检查时间戳（毫秒），用于打开书架时的短时节流。 */
+    val lastUpdateCheckAt: Long = 0,
+    /** 发现新章时实际命中的书源 ID（可能是备用源/全源搜索命中的源）。 */
+    val updateSourceId: String? = null,
+    /** 发现新章时实际命中的书 URL（与 [updateSourceId] 成对）。 */
+    val updateBookUrl: String? = null,
 )
 
 @Serializable

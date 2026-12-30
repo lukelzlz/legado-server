@@ -19,5 +19,6 @@ export function ShelfKindTag({ bookKind, local }: { bookKind?: string; local?: b
   if (local || bookKind === 'local') return <span className="shelf-card-tag-local">{t('shelf.localTag', '本地')}</span>
   if (bookKind === 'comic') return <span className="shelf-card-tag-comic">{t('shelf.comicTag', '漫画')}</span>
   if (bookKind === 'audio') return <span className="shelf-card-tag-audio">{t('shelf.audioTag', '听书')}</span>
+  if (bookKind === 'video') return <span className="shelf-card-tag-video">{t('video.videoTag', '视频')}</span>
   return <span className="shelf-card-tag-novel">{t('shelf.novelTag', '小说')}</span>
 }

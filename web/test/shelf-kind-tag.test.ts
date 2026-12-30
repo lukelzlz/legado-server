@@ -17,7 +17,7 @@ import type { BookshelfItem } from '../src/api'
 //
 // 组件渲染期**不读 `location`**：这里是 `renderToStaticMarkup` 的无头渲染。
 
-const TAG_CLASSES = ['shelf-card-tag-local', 'shelf-card-tag-comic', 'shelf-card-tag-audio', 'shelf-card-tag-novel'] as const
+const TAG_CLASSES = ['shelf-card-tag-local', 'shelf-card-tag-comic', 'shelf-card-tag-audio', 'shelf-card-tag-novel', 'shelf-card-tag-video'] as const
 
 type TagProps = { bookKind?: string; local?: boolean }
 
@@ -89,7 +89,7 @@ test('书架角标 - 漫画 / 听书绝不渲染小说或本地角标（右上�
   }
 })
 
-test('书架角标 - 任一种输入都恰好只有一个类型角标（四类互斥）', () => {
+test('书架角标 - 任一种输入都恰好只有一个类型角标（五类互斥）', () => {
   const inputs: TagProps[] = [
     { bookKind: 'novel' },
     { bookKind: 'comic' },

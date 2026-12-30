@@ -115,6 +115,57 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
   useEffect(() => {
     void load()
   }, [load])
+  // 打开书架时的即时查新：保持每日 00:00 自动刷新不变，再对「未完结 + 已读到最后一章」的书
+  // 立即触发后台查询（主源 → 备用源 → 轮转其余启用书源），完成后刷新书架显示数字更新角标。
+  useEffect(() => {
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let lastUpdatedCount = 0
+    const poll = async () => {
+      if (cancelled) return
+      try {
+        const status = await api.shelfUpdateStatus()
+        if (cancelled) return
+        const hasNewUpdate = status.updated > lastUpdatedCount
+        if (hasNewUpdate || !status.running) {
+          lastUpdatedCount = status.updated
+          void load()
+        }
+        if (status.running) {
+          timer = setTimeout(() => { void poll() }, 2500)
+          return
+        }
+        if (status.updated > 0) {
+          const names = status.updates.slice(0, 3).map(u => `《${u.name}》+${u.newChapters} 章`).join('、')
+          toast.success(t('shelf.updateFound', '发现更新：{{names}}', { names }))
+        }
+      } catch {
+        // 轮询失败不打断书架使用
+      }
+    }
+    void api.checkShelfUpdates().then(res => {
+      if (!cancelled && res.started) timer = setTimeout(() => { void poll() }, 2000)
+    }).catch(() => {})
+    return () => { cancelled = true; if (timer) clearTimeout(timer) }
+  }, [load, t])
+
+  // 打开书阅读即视为已知晓更新，清掉角标（保留服务端章数基线）
+  const openBook = useCallback((item: BookshelfItem, jump?: BookmarkJumpTarget) => {
+    if ((item.newChapters ?? 0) > 0) {
+      if (item.updateSourceId && item.updateSourceId !== item.sourceId) {
+        toast.info(t('shelf.updateFromAltSource', '新章来自其他书源，可在阅读器内换源查看'))
+      }
+      void api.clearShelfNewChapters(item.sourceId, item.bookUrl).then(() => {
+        setItems(prev => prev.map(i =>
+          i.sourceId === item.sourceId && i.bookUrl === item.bookUrl
+            ? { ...i, newChapters: 0, updateSourceId: undefined, updateBookUrl: undefined }
+            : i,
+        ))
+      }).catch(() => {})
+    }
+    onOpen(item, jump)
+  }, [onOpen, t])
+
 
   const handleImportFiles = async (files: FileList | File[]) => {
     const list = Array.from(files).filter(f => {
@@ -474,10 +525,10 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
       return
     }
     if (hit.kind === 'shelf') {
-      onOpen(item)
+      openBook(item)
       return
     }
-    onOpen(item, {
+    openBook(item, {
       chapterIndex: typeof hit.chapterIndex === 'number' ? hit.chapterIndex : 0,
       chapterPos: 0,
       chapterName: hit.chapterTitle ?? undefined,
@@ -680,7 +731,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                     )}
                     <div
                       className="shelf-list-cover"
-                      onClick={batchMode ? (e) => { e.stopPropagation(); toggleSelectKey(itemKey) } : () => onOpen(item)}
+                      onClick={batchMode ? (e) => { e.stopPropagation(); toggleSelectKey(itemKey) } : () => openBook(item)}
                       role="button"
                       tabIndex={0}
                       aria-label={batchMode ? t('shelf.selectBook', '选择 {{name}}', { name: item.name }) : t('shelf.continueReadingBook', '继续阅读 {{name}}', { name: item.name })}
@@ -692,13 +743,21 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                         fallbackClassName="cover-fallback"
                       />
                       <ShelfKindTag bookKind={item.bookKind} local={isLocalBook(item)} />
+                  {(item.newChapters ?? 0) > 0 && (
+                    <span
+                      className="shelf-update-badge"
+                      title={t('shelf.updateBadgeTitle', '发现 {{count}} 章更新，点击立即阅读', { count: item.newChapters })}
+                    >
+                      {item.newChapters}
+                    </span>
+                  )}
                     </div>
 
                     <div className="shelf-list-body">
                       <div className="shelf-list-head">
                         <h3
                           className="shelf-list-title"
-                          onClick={batchMode ? (e) => { e.stopPropagation(); toggleSelectKey(itemKey) } : () => onOpen(item)}
+                          onClick={batchMode ? (e) => { e.stopPropagation(); toggleSelectKey(itemKey) } : () => openBook(item)}
                           title={item.name}
                         >
                           {item.name}
@@ -736,7 +795,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
 
                     {!batchMode && (
                       <div className="shelf-list-actions">
-                        <button type="button" className="shelf-btn-read" onClick={() => onOpen(item)}>
+                        <button type="button" className="shelf-btn-read" onClick={() => openBook(item)}>
                           {item.completed ? t('shelf.reRead', '重新阅读') : t('shelf.continueReading', '继续阅读')}
                         </button>
                         <button
@@ -783,7 +842,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                 {/* Upper Half: Large Cover directly opens reader */}
                 <div
                   className="shelf-card-cover"
-                  onClick={batchMode ? (e) => { e.stopPropagation(); toggleSelectKey(itemKey) } : () => onOpen(item)}
+                  onClick={batchMode ? (e) => { e.stopPropagation(); toggleSelectKey(itemKey) } : () => openBook(item)}
                   role="button"
                   tabIndex={0}
                   aria-label={batchMode ? t('shelf.selectBook', '选择 {{name}}', { name: item.name }) : t('shelf.continueReadingBook', '继续阅读 {{name}}', { name: item.name })}
@@ -802,6 +861,14 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                   {/* 四类角标（本地 / 漫画 / 听书 / 小说）互斥，唯一产出点是 ShelfKindTag。
                       `local` 按身份判（`loc_book` / `local://`），与服务端 `book_kind='local'` 双保险。 */}
                   <ShelfKindTag bookKind={item.bookKind} local={isLocalBook(item)} />
+                  {(item.newChapters ?? 0) > 0 && (
+                    <span
+                      className="shelf-update-badge"
+                      title={t('shelf.updateBadgeTitle', '发现 {{count}} 章更新，点击立即阅读', { count: item.newChapters })}
+                    >
+                      {item.newChapters}
+                    </span>
+                  )}
                   {badge && <span className={`shelf-card-badge ${badgeClass}`}>{badge}</span>}
                   {isCaching && (
                     <div className="shelf-card-progress-track">
@@ -814,7 +881,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                 <div className="shelf-card-info">
                   <h3
                     className="shelf-card-name"
-                    onClick={batchMode ? (e) => { e.stopPropagation(); toggleSelectKey(itemKey) } : () => onOpen(item)}
+                    onClick={batchMode ? (e) => { e.stopPropagation(); toggleSelectKey(itemKey) } : () => openBook(item)}
                     title={item.name}
                   >
                     {item.name}
@@ -835,7 +902,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                 {/* Bottom Action Section: Clear Read Button & Manage Button */}
                 {!batchMode && (
                   <div className="shelf-card-footer">
-                    <button type="button" className="shelf-btn-read" onClick={() => onOpen(item)}>
+                    <button type="button" className="shelf-btn-read" onClick={() => openBook(item)}>
                       {item.completed ? t('shelf.reRead', '重新阅读') : t('shelf.continueReading', '继续阅读')}
                     </button>
                     <button

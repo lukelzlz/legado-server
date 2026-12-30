@@ -311,6 +311,22 @@ export function BookManageModal({
   const groupNames = splitBookGroups(item.groupName)
   const sourceLabel = formatSourceLabel(item.sourceId)
   const resolvedIntro = cleanIntroText(item.intro || readCachedIntro(item.sourceId, item.bookUrl) || '')
+  const [vaultBusy, setVaultBusy] = useState(false)
+
+  const toggleVault = async () => {
+    setMenuOpen(false)
+    setVaultBusy(true)
+    try {
+      const target = !item.inVault
+      await api.setBooksVault([{ sourceId: item.sourceId, bookUrl: item.bookUrl }], target)
+      onUpdateInfo({ ...item, inVault: target })
+      toast.success(target ? t('shelf.movedToVault', '已移入隐私空间') : t('shelf.removedFromVault', '已移出隐私空间'))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('shelf.vaultActionFailed', '隐私空间操作失败'))
+    } finally {
+      setVaultBusy(false)
+    }
+  }
 
 
   // 编辑 / 简介弹窗不能提前 return 掉详情页：它们必须作为详情页的兄弟节点挂载，
@@ -582,6 +598,11 @@ export function BookManageModal({
                 <button type="button" className="book-detail-menu-item" onClick={() => void copyText(item.tocUrl)}><span>{t('shelf.menuCopyTocUrl', '拷贝目录 URL')}</span></button>
                 <button type="button" className="book-detail-menu-item" role="checkbox" aria-checked={allowUpdate} onClick={() => void toggleShelfFlag('allowUpdate', !allowUpdate)}><span>{t('shelf.menuAllowUpdate', '允许更新')}</span><span className={`book-detail-menu-check${allowUpdate ? ' on' : ''}`} /></button>
                 <button type="button" className="book-detail-menu-item" role="checkbox" aria-checked={deleteAlert} onClick={() => void toggleShelfFlag('deleteAlert', !deleteAlert)}><span>{t('shelf.menuDeleteAlert', '删除提醒')}</span><span className={`book-detail-menu-check${deleteAlert ? ' on' : ''}`} /></button>
+                {inShelf && (
+                  <button type="button" className="book-detail-menu-item" disabled={vaultBusy} onClick={() => void toggleVault()}>
+                    <span>{item.inVault ? t('shelf.removeFromVault', '移出隐私空间') : t('shelf.moveToVault', '移入隐私空间')}</span>
+                  </button>
+                )}
                 <button type="button" className="book-detail-menu-item" onClick={() => { setMenuOpen(false); setClearOpen(true) }}><span>{t('shelf.menuClearCache', '清理缓存')}</span></button>
                 <button type="button" className="book-detail-menu-item" onClick={() => { setMenuOpen(false); setLogOpen(true) }}><span>{t('shelf.menuLog', '日志')}</span></button>
               </nav>

@@ -39,6 +39,7 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.UUID
 import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -128,6 +129,7 @@ fun Route.apiRoutes(
     videoStream: VideoStreamService? = null,
 ) {
     val webView = WebViewProxy(database)
+    val unlockedVaultSessions = ConcurrentHashMap.newKeySet<String>()
 
     /** 书签页的封面链路（按书名+作者抓取 / 挂载上传的封面 / 回收孤儿封面）。 */
     val bookmarkCovers = BookmarkCoverService(database, coverCache, runner)
@@ -302,6 +304,100 @@ fun Route.apiRoutes(
                     return@post
                 }
                 call.respond(scheduler.runNow())
+            }
+        }
+        route("/vault") {
+            get("/status") {
+                val session = auth.requireSession(call) ?: return@get
+                val hasPassword = database.hasVaultPassword()
+                if (!hasPassword) unlockedVaultSessions.remove(session.id)
+                call.respond(
+                    VaultStatusResponse(
+                        hasPassword = hasPassword,
+                        unlocked = hasPassword && unlockedVaultSessions.contains(session.id),
+                        bookCount = database.countVaultBooks(),
+                    )
+                )
+            }
+            post("/password") {
+                val session = auth.requireSession(call, csrfRequired = true) ?: return@post
+                val request = runCatching { call.receive<VaultPasswordRequest>() }.getOrNull()
+                if (request == null || request.newPassword.length < 4) {
+                    call.respondApiError(HttpStatusCode.BadRequest, "invalid_vault_password", "隐私空间密码至少需要 4 位字符")
+                    return@post
+                }
+                if (database.hasVaultPassword()) {
+                    val current = request.currentPassword.orEmpty()
+                    if (!database.verifyVaultPassword(current)) {
+                        call.respondApiError(HttpStatusCode.Forbidden, "vault_password_incorrect", "当前隐私空间密码不正确")
+                        return@post
+                    }
+                }
+                database.setVaultPassword(request.newPassword)
+                unlockedVaultSessions.clear()
+                unlockedVaultSessions.add(session.id)
+                call.respond(
+                    VaultStatusResponse(
+                        hasPassword = true,
+                        unlocked = true,
+                        bookCount = database.countVaultBooks(),
+                    )
+                )
+            }
+            delete("/password") {
+                val session = auth.requireSession(call, csrfRequired = true) ?: return@delete
+                val request = runCatching { call.receive<VaultUnlockRequest>() }.getOrNull()
+                if (!database.hasVaultPassword()) {
+                    call.respond(VaultStatusResponse(hasPassword = false, unlocked = false, bookCount = 0))
+                    return@delete
+                }
+                if (request == null || !database.verifyVaultPassword(request.password)) {
+                    call.respondApiError(HttpStatusCode.Forbidden, "vault_password_incorrect", "隐私空间密码不正确")
+                    return@delete
+                }
+                database.clearVaultPassword()
+                unlockedVaultSessions.clear()
+                unlockedVaultSessions.remove(session.id)
+                call.respond(VaultStatusResponse(hasPassword = false, unlocked = false, bookCount = 0))
+            }
+            post("/unlock") {
+                val session = auth.requireSession(call, csrfRequired = true) ?: return@post
+                if (!database.hasVaultPassword()) {
+                    call.respondApiError(HttpStatusCode.BadRequest, "vault_password_not_set", "尚未设置隐私空间密码")
+                    return@post
+                }
+                val request = runCatching { call.receive<VaultUnlockRequest>() }.getOrNull()
+                if (request == null || !database.verifyVaultPassword(request.password)) {
+                    call.respondApiError(HttpStatusCode.Forbidden, "vault_password_incorrect", "隐私空间密码不正确")
+                    return@post
+                }
+                unlockedVaultSessions.add(session.id)
+                call.respond(
+                    VaultStatusResponse(
+                        hasPassword = true,
+                        unlocked = true,
+                        bookCount = database.countVaultBooks(),
+                    )
+                )
+            }
+            post("/lock") {
+                val session = auth.requireSession(call, csrfRequired = true) ?: return@post
+                unlockedVaultSessions.remove(session.id)
+                call.respond(
+                    VaultStatusResponse(
+                        hasPassword = database.hasVaultPassword(),
+                        unlocked = false,
+                        bookCount = database.countVaultBooks(),
+                    )
+                )
+            }
+            get("/books") {
+                val session = auth.requireSession(call) ?: return@get
+                if (!database.hasVaultPassword() || !unlockedVaultSessions.contains(session.id)) {
+                    call.respondApiError(HttpStatusCode.Forbidden, "vault_locked", "请先解锁隐私空间")
+                    return@get
+                }
+                call.respond(bookshelfWithMediaCache(database, mangaPrefetch, audioPrefetch, vaultOnly = true))
             }
         }
         route("/explore") {
@@ -2131,7 +2227,28 @@ fun Route.apiRoutes(
         }
         get("/bookshelf") {
             if (auth.requireSession(call) == null) return@get
-            call.respond(bookshelfWithMediaCache(database, mangaPrefetch, audioPrefetch))
+            call.respond(bookshelfWithMediaCache(database, mangaPrefetch, audioPrefetch, includeVault = false))
+        }
+        put("/bookshelf/vault") {
+            val session = auth.requireSession(call, true) ?: return@put
+            val request = runCatching { call.receive<BookVaultUpdateRequest>() }.getOrNull()
+            if (request == null || request.books.isEmpty()) {
+                call.respondApiError(HttpStatusCode.BadRequest, "invalid_vault_books", "请选择至少一本书籍")
+                return@put
+            }
+            if (!database.hasVaultPassword()) {
+                call.respondApiError(HttpStatusCode.BadRequest, "vault_password_not_set", "请先设置隐私空间密码")
+                return@put
+            }
+            if (!request.inVault && !unlockedVaultSessions.contains(session.id)) {
+                call.respondApiError(HttpStatusCode.Forbidden, "vault_locked", "请先解锁隐私空间后再移出书籍")
+                return@put
+            }
+            val affected = database.setBooksVault(
+                request.books.map { it.sourceId to it.bookUrl },
+                request.inVault,
+            )
+            call.respond(BookVaultUpdateResponse(affected = affected, inVault = request.inVault))
         }
         post("/bookshelf") {
             if (auth.requireSession(call, true) == null) return@post
@@ -3198,10 +3315,20 @@ fun Route.apiRoutes(
             val bookAuthor = call.request.queryParameters["bookAuthor"]
             call.respond(BookmarkListResponse(database.listBookmarks(bookName, bookAuthor)))
         }
-        /** 「书签」页左栏：所有有书签的书（不要求书在书架上）。 */
+        /** 「书签」页左栏：所有有书签的书（不要求书在书架上；未解锁隐私空间时隐藏隐私空间内的书）。 */
         get("/bookmarks/overview") {
-            if (auth.requireSession(call) == null) return@get
-            call.respond(BookmarkOverviewResponse(database.listBookmarkBooks()))
+            val session = auth.requireSession(call) ?: return@get
+            val unlocked = database.hasVaultPassword() && unlockedVaultSessions.contains(session.id)
+            val allBooks = database.listBookmarkBooks()
+            val visibleBooks = if (unlocked) {
+                allBooks
+            } else {
+                val hiddenIds = database.vaultBookIdentities()
+                if (hiddenIds.isEmpty()) allBooks else allBooks.filterNot {
+                    (it.bookName.trim().lowercase() to it.bookAuthor.orEmpty().trim().lowercase()) in hiddenIds
+                }
+            }
+            call.respond(BookmarkOverviewResponse(visibleBooks))
         }
         /**
          * 批量删除：`ids` 删单条、`books` 删整本（书签删光后该书自然从左栏消失）。
@@ -4094,8 +4221,10 @@ internal fun bookshelfWithMediaCache(
     database: Database,
     mangaPrefetch: MangaPrefetchService?,
     audioPrefetch: AudioPrefetchService?,
+    includeVault: Boolean = true,
+    vaultOnly: Boolean = false,
 ): List<BookshelfItem> {
-    val books = database.listBookshelf()
+    val books = if (vaultOnly) database.listVaultBooks() else database.listBookshelf(includeVault = includeVault)
     if (books.isEmpty()) return books
     val mangaReady = database.readyMangaChapterCountsByBook()
     val audioReady = database.readyAudioChapterCountsByBook()

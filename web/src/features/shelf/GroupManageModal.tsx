@@ -12,11 +12,15 @@ import { useEscapeKey } from '../../ui/useEscapeKey'
 export function GroupManageModal({
   groups,
   theme,
+  hideAllGroupTab,
+  onToggleHideAllGroupTab,
   onClose,
   onGroupsChanged,
 }: {
   groups: BookGroup[]
   theme?: ReaderTheme
+  hideAllGroupTab?: boolean
+  onToggleHideAllGroupTab?: (next: boolean) => void
   onClose: () => void
   onGroupsChanged: () => Promise<void>
 }) {
@@ -79,7 +83,9 @@ export function GroupManageModal({
       const next = !group.isPrivate
       await api.updateBookGroupPrivacy(group.name, next)
       await onGroupsChanged()
-      toast.success(next ? t('shelf.groupSetPrivate', '已将分组「{{name}}」设为隐藏', { name: group.name }) : t('shelf.groupSetPublic', '已将分组「{{name}}」恢复为公开', { name: group.name }))
+      toast.success(next
+        ? t('shelf.groupSetPrivateEntry', '已隐藏分组入口「{{name}}」（书籍仍保留在书架）', { name: group.name })
+        : t('shelf.groupSetPublicEntry', '已恢复显示分组入口「{{name}}」', { name: group.name }))
     } catch (err) {
       setError(err instanceof Error ? err.message : t('shelf.togglePrivacyFailed', '更新分组隐藏状态失败'))
     } finally {
@@ -152,7 +158,32 @@ export function GroupManageModal({
 
           {error && <p className="form-error">{error}</p>}
 
+          <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--muted)' }}>
+            {t('shelf.groupHideScopeHint', '隐藏分组仅隐藏书架顶部的分组入口，不会隐藏书籍本身；如需隐藏书籍，请使用「隐私空间」。')}
+          </p>
+
           <div className="group-list">
+            {onToggleHideAllGroupTab && (
+              <div className="group-item-row">
+                <div className="group-item-info">
+                  <span className="group-item-name">
+                    {hideAllGroupTab && <span className="group-private-badge" title={t('shelf.hiddenGroupBadge', '隐藏入口')}><Icon name="eyeOff" /></span>}
+                    {t('common.all', '全部')}
+                  </span>
+                  <span className="group-item-count">{t('shelf.builtinGroup', '内置分组')}</span>
+                </div>
+                <div className="group-item-actions">
+                  <button
+                    type="button"
+                    className={`subtle-button ${hideAllGroupTab ? 'active' : ''}`}
+                    onClick={() => onToggleHideAllGroupTab(!hideAllGroupTab)}
+                    title={hideAllGroupTab ? t('shelf.showGroupEntry', '显示分组入口') : t('shelf.hideGroupEntry', '隐藏分组入口')}
+                  >
+                    <Icon name={hideAllGroupTab ? 'eyeOff' : 'eye'} />
+                  </button>
+                </div>
+              </div>
+            )}
             {groups.length === 0 ? (
               <p className="group-list-empty">{t('shelf.groupEmptyTip', '暂无自定义分组，创建后可自由归类书籍')}</p>
             ) : (
@@ -182,7 +213,7 @@ export function GroupManageModal({
                     <>
                       <div className="group-item-info">
                         <span className="group-item-name">
-                          {group.isPrivate && <span className="group-private-badge" title={t('shelf.hiddenGroupBadge', '隐藏')}><Icon name="lock" /></span>}
+                          {group.isPrivate && <span className="group-private-badge" title={t('shelf.hiddenGroupBadge', '隐藏入口')}><Icon name="eyeOff" /></span>}
                           {group.name}
                         </span>
                         <span className="group-item-count">{t('shelf.booksInGroup', '{{count}} 本', { count: group.bookCount })}</span>
@@ -193,7 +224,7 @@ export function GroupManageModal({
                           className={`subtle-button ${group.isPrivate ? 'active' : ''}`}
                           disabled={busy}
                           onClick={() => void handleTogglePrivacy(group)}
-                          title={group.isPrivate ? t('shelf.makePublic', '恢复公开显示') : t('shelf.makePrivate', '设为隐藏分组')}
+                          title={group.isPrivate ? t('shelf.showGroupEntry', '显示分组入口') : t('shelf.hideGroupEntry', '隐藏分组入口（不隐藏书籍）')}
                         >
                           <Icon name={group.isPrivate ? 'eyeOff' : 'eye'} />
                         </button>

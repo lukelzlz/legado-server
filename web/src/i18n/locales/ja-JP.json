@@ -484,7 +484,8 @@
     "moreActions": "その他の操作",
     "subtitle": "前回の続きを読むか、ローカルの TXT / EPUB 書籍を直接インポートできます",
     "updateFound": "更新があります：{{names}}",
-    "updateBadgeTitle": "{{count}} 話の更新があります。タップして読む"
+    "updateBadgeTitle": "{{count}} 話の更新があります。タップして読む",
+    "updateFromAltSource": "新着話は別のソースで見つかりました。リーダー内でソースを切り替えてご覧ください"
   },
   "audiobook": {
     "back": "戻る",

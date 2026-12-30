@@ -2763,7 +2763,7 @@ fun Route.apiRoutes(
                 return@post
             }
             database.clearNewChapters(request.sourceId, request.bookUrl)
-            call.respond(mapOf("ok" to true))
+            call.respond(BookshelfClearNewResponse(ok = true))
         }
         put("/bookshelf/status") {
             if (auth.requireSession(call, true) == null) return@put

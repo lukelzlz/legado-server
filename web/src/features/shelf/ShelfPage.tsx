@@ -120,12 +120,17 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
   useEffect(() => {
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | undefined
+    let lastUpdatedCount = 0
     const poll = async () => {
       if (cancelled) return
       try {
         const status = await api.shelfUpdateStatus()
         if (cancelled) return
-        void load()
+        const hasNewUpdate = status.updated > lastUpdatedCount
+        if (hasNewUpdate || !status.running) {
+          lastUpdatedCount = status.updated
+          void load()
+        }
         if (status.running) {
           timer = setTimeout(() => { void poll() }, 2500)
           return
@@ -147,6 +152,9 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
   // 打开书阅读即视为已知晓更新，清掉角标（保留服务端章数基线）
   const openBook = useCallback((item: BookshelfItem, jump?: BookmarkJumpTarget) => {
     if ((item.newChapters ?? 0) > 0) {
+      if (item.updateSourceId && item.updateSourceId !== item.sourceId) {
+        toast.info(t('shelf.updateFromAltSource', '新章来自其他书源，可在阅读器内换源查看'))
+      }
       void api.clearShelfNewChapters(item.sourceId, item.bookUrl).then(() => {
         setItems(prev => prev.map(i =>
           i.sourceId === item.sourceId && i.bookUrl === item.bookUrl
@@ -156,7 +164,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
       }).catch(() => {})
     }
     onOpen(item, jump)
-  }, [onOpen])
+  }, [onOpen, t])
 
 
   const handleImportFiles = async (files: FileList | File[]) => {

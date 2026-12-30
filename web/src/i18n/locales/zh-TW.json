@@ -484,7 +484,8 @@
     "moreActions": "更多操作",
     "subtitle": "繼續上次未讀完的故事，或直接匯入本機 TXT / EPUB 電子書",
     "updateFound": "發現更新：{{names}}",
-    "updateBadgeTitle": "發現 {{count}} 章更新，點擊立即閱讀"
+    "updateBadgeTitle": "發現 {{count}} 章更新，點擊立即閱讀",
+    "updateFromAltSource": "新章來自其他書源，可在閱讀器內換源查看"
   },
   "audiobook": {
     "back": "返回",

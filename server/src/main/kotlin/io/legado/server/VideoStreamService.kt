@@ -38,6 +38,9 @@ class VideoStreamService(
     private val database: Database,
     private val runner: RuleRunner,
     private val log: (String) -> Unit = {},
+    private val validateTarget: (URI, String) -> Unit = { uri, label ->
+        NetworkSecurity.resolveAndValidateSafeHttpTarget(uri, label)
+    },
 ) {
     @Serializable
     data class ResolveResponse(
@@ -143,17 +146,35 @@ class VideoStreamService(
             call.respond(HttpStatusCode.NotFound, ApiError("not_found", "书源不存在"))
             return
         }
-        val headers = runner.mediaHeaders(source.json, sourceId)
-        val uri = lenientUri(upstreamUrl)
-        val request = buildRequest(uri, headers, headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value, null)
-        val resp = withContext(Dispatchers.IO) { client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)) }
-        if (resp.statusCode() !in 200..299) {
-            call.respond(HttpStatusCode.BadGateway, ApiError("danmaku_failed", "弹幕源返回 HTTP ${resp.statusCode()}"))
+        if (!upstreamUrl.startsWith("http://", true) && !upstreamUrl.startsWith("https://", true)) {
+            call.respond(HttpStatusCode.BadRequest, ApiError("invalid_danmaku", "弹幕地址无效"))
             return
         }
-        val contentType = resp.headers().firstValue("content-type").orElse("application/xml")
-        call.response.header(HttpHeaders.CacheControl, "no-cache")
-        call.respondText(resp.body(), runCatching { ContentType.parse(contentType) }.getOrDefault(ContentType.Text.Plain))
+        val uri = lenientUri(upstreamUrl)
+        runCatching { validateTarget(uri, "弹幕") }.onFailure { error ->
+            call.respond(HttpStatusCode.BadRequest, ApiError("invalid_danmaku", error.message ?: "拒绝访问弹幕地址"))
+            return
+        }
+        val headers = runner.mediaHeaders(source.json, sourceId)
+        val request = buildRequest(uri, headers, headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value, null)
+        val resp = withContext(Dispatchers.IO) { client.send(request, HttpResponse.BodyHandlers.ofInputStream()) }
+        resp.body().use { body ->
+            if (resp.statusCode() !in 200..299) {
+                call.respond(HttpStatusCode.BadGateway, ApiError("danmaku_failed", "弹幕源返回 HTTP ${resp.statusCode()}"))
+                return@use
+            }
+            val bytes = withContext(Dispatchers.IO) { readLimitedBytes(body, MAX_DANMAKU_BYTES) }
+            if (bytes == null) {
+                call.respond(HttpStatusCode.BadGateway, ApiError("danmaku_too_large", "弹幕文件过大"))
+                return@use
+            }
+            val contentType = resp.headers().firstValue("content-type").orElse("application/xml")
+            call.response.header(HttpHeaders.CacheControl, "no-cache")
+            call.respondText(
+                bytes.toString(StandardCharsets.UTF_8),
+                runCatching { ContentType.parse(contentType) }.getOrDefault(ContentType.Text.Plain),
+            )
+        }
     }
 
     private fun rewriteMpd(text: String, baseUrl: String, sourceId: String): String =
@@ -206,12 +227,16 @@ class VideoStreamService(
         val headers = mediaHeaders + extraHeaders
         val range = call.request.header(HttpHeaders.Range)
         var uri = lenientUri(upstreamUrl)
-        var referer = refererHint?.takeIf { it.startsWith("http") }
+        runCatching { validateTarget(uri, "视频") }.onFailure { error ->
+            call.respond(HttpStatusCode.BadRequest, ApiError("invalid_video", error.message ?: "拒绝访问视频地址"))
+            return
+        }
+        var referer = refererHint?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
             ?: headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value
         var lastStatus = 0
         var streamResponse: HttpResponse<java.io.InputStream>? = null
 
-        repeat(MAX_REDIRECTS) {
+        for (attempt in 0 until MAX_REDIRECTS) {
             val request = buildRequest(uri, headers, referer, range)
             val resp = withContext(Dispatchers.IO) { client.send(request, HttpResponse.BodyHandlers.ofInputStream()) }
             lastStatus = resp.statusCode()
@@ -224,12 +249,16 @@ class VideoStreamService(
                 }
                 // 分片/密钥的 Referer 通常要求指向其所在 m3u8 地址；重定向跨站时改用新地址
                 val resolved = lenientUri(uri.resolve(location).toString())
+                runCatching { validateTarget(resolved, "视频") }.onFailure { error ->
+                    call.respond(HttpStatusCode.BadRequest, ApiError("invalid_video", error.message ?: "拒绝访问重定向目标"))
+                    return
+                }
                 if (resolved.host != uri.host) referer = resolved.toString()
                 uri = resolved
-                return@repeat
+                continue
             }
             streamResponse = resp
-            return@repeat
+            break
         }
 
         val resp = streamResponse
@@ -237,47 +266,62 @@ class VideoStreamService(
             call.respond(HttpStatusCode.BadGateway, ApiError("video_fetch_failed", "视频重定向次数过多（HTTP $lastStatus）"))
             return
         }
-        resp.body().use { body ->
-            if (resp.statusCode() !in 200..299) {
-                call.respond(HttpStatusCode.BadGateway, ApiError("video_fetch_failed", "上游返回 HTTP ${resp.statusCode()}"))
-                return@use
+        val body = resp.body()
+        if (resp.statusCode() !in 200..299) {
+            body.close()
+            call.respond(HttpStatusCode.BadGateway, ApiError("video_fetch_failed", "上游返回 HTTP ${resp.statusCode()}"))
+            return
+        }
+        val contentType = resp.headers().firstValue("content-type").orElse("").substringBefore(';').trim()
+        val isPlaylist = contentType.contains("mpegurl", true) ||
+            uri.toString().substringBefore('?').endsWith(".m3u8", ignoreCase = true)
+
+        // 透传 Range/长度相关的响应头（播放器 seek 依赖 Content-Range / Accept-Ranges）
+        resp.headers().firstValue("content-range").orElse(null)?.let { call.response.header(HttpHeaders.ContentRange, it) }
+        resp.headers().firstValue("accept-ranges").orElse(null)?.let { call.response.header(HttpHeaders.AcceptRanges, it) }
+        resp.headers().firstValue("etag").orElse(null)?.let { call.response.header(HttpHeaders.ETag, it) }
+
+        if (isPlaylist) {
+            val rawBytes = body.use { stream ->
+                withContext(Dispatchers.IO) { readLimitedBytes(stream, MAX_PLAYLIST_BYTES) }
             }
-            val contentType = resp.headers().firstValue("content-type").orElse("").substringBefore(';').trim()
-            val isPlaylist = contentType.contains("mpegurl", true) ||
-                uri.toString().contains(".m3u8", ignoreCase = true)
-
-            // 透传 Range/长度相关的响应头（播放器 seek 依赖 Content-Range / Accept-Ranges）
-            resp.headers().firstValue("content-range").orElse(null)?.let { call.response.header(HttpHeaders.ContentRange, it) }
-            resp.headers().firstValue("accept-ranges").orElse(null)?.let { call.response.header(HttpHeaders.AcceptRanges, it) }
-            resp.headers().firstValue("etag").orElse(null)?.let { call.response.header(HttpHeaders.ETag, it) }
-
-            if (isPlaylist) {
-                val text = body.readBytes().toString(StandardCharsets.UTF_8)
-                val rewritten = rewritePlaylist(text, uri.toString(), sourceId, referer)
-                val bytes = rewritten.toByteArray(StandardCharsets.UTF_8)
-                call.response.header(HttpHeaders.CacheControl, "no-cache")
-                call.respondBytesWriter(
-                    ContentType.parse("application/vnd.apple.mpegurl; charset=utf-8"),
-                    HttpStatusCode.OK,
-                    bytes.size.toLong(),
-                ) { writeFully(ByteBuffer.wrap(bytes)) }
-            } else {
-                val resolvedType = runCatching { ContentType.parse(contentType.ifBlank { "application/octet-stream" }) }
-                    .getOrDefault(ContentType.Application.OctetStream)
-                val length = resp.headers().firstValueAsLong("content-length").orElse(-1L).takeIf { it >= 0 }
-                val status = HttpStatusCode.fromValue(resp.statusCode())
-                resp.headers().firstValue("cache-control").orElse(null)?.let { call.response.header(HttpHeaders.CacheControl, it) }
+            if (rawBytes == null) {
+                call.respond(HttpStatusCode.BadGateway, ApiError("video_playlist_too_large", "播放列表文件过大"))
+                return
+            }
+            val text = rawBytes.toString(StandardCharsets.UTF_8)
+            val rewritten = rewritePlaylist(text, uri.toString(), sourceId, headersJson)
+            val bytes = rewritten.toByteArray(StandardCharsets.UTF_8)
+            call.response.header(HttpHeaders.CacheControl, "no-cache")
+            call.respondBytesWriter(
+                ContentType.parse("application/vnd.apple.mpegurl; charset=utf-8"),
+                HttpStatusCode.OK,
+                bytes.size.toLong(),
+            ) { writeFully(ByteBuffer.wrap(bytes)) }
+        } else {
+            val resolvedType = runCatching { ContentType.parse(contentType.ifBlank { "application/octet-stream" }) }
+                .getOrDefault(ContentType.Application.OctetStream)
+            val length = resp.headers().firstValueAsLong("content-length").orElse(-1L).takeIf { it >= 0 }
+            val status = HttpStatusCode.fromValue(resp.statusCode())
+            resp.headers().firstValue("cache-control").orElse(null)?.let { call.response.header(HttpHeaders.CacheControl, it) }
+            call.response.header("X-Accel-Buffering", "no")
+            try {
                 call.respondBytesWriter(resolvedType, status, length) {
                     val channel = this
-                    withContext(Dispatchers.IO) {
-                        val buffer = ByteArray(COPY_BUFFER_BYTES)
-                        while (true) {
-                            val read = body.read(buffer)
-                            if (read <= 0) break
-                            channel.writeFully(ByteBuffer.wrap(buffer, 0, read))
+                    body.use { stream ->
+                        withContext(Dispatchers.IO) {
+                            val buffer = ByteArray(COPY_BUFFER_BYTES)
+                            while (true) {
+                                val read = stream.read(buffer)
+                                if (read <= 0) break
+                                channel.writeFully(ByteBuffer.wrap(buffer, 0, read))
+                            }
                         }
                     }
                 }
+            } catch (error: Throwable) {
+                runCatching { body.close() }
+                throw error
             }
         }
     }
@@ -289,9 +333,8 @@ class VideoStreamService(
         range: String?,
     ): HttpRequest {
         val builder = HttpRequest.newBuilder(uri).timeout(Duration.ofMinutes(5)).GET()
-        val restricted = setOf("host", "connection", "content-length", "transfer-encoding", "upgrade")
         headers.forEach { (name, value) ->
-            if (name.isBlank() || value.isBlank() || name.lowercase() in restricted) return@forEach
+            if (name.isBlank() || value.isBlank() || name.lowercase() in RESTRICTED_HEADERS) return@forEach
             runCatching { builder.header(name, value) }
         }
         if (!referer.isNullOrBlank() && headers.keys.none { it.equals("Referer", true) }) {
@@ -305,7 +348,7 @@ class VideoStreamService(
     }
 
     /** 把 m3u8 中的媒体 URI 与 KEY/MAP 等属性 URI 全部改写成经本服务代理的地址。 */
-    private fun rewritePlaylist(text: String, baseUrl: String, sourceId: String, referer: String?): String =
+    internal fun rewritePlaylist(text: String, baseUrl: String, sourceId: String, headersJson: String? = null): String =
         text.lines().joinToString("\n") { line ->
             val trimmed = line.trim()
             when {
@@ -313,17 +356,31 @@ class VideoStreamService(
                 trimmed.startsWith("#") && URI_ATTR_REGEX.containsMatchIn(trimmed) ->
                     URI_ATTR_REGEX.replace(trimmed) { match ->
                         val resolved = resolveMaybe(match.groupValues[1], baseUrl)
-                        "URI=\"${proxyUrl(sourceId, resolved, baseUrl, null)}\""
+                        "URI=\"${proxyUrl(sourceId, resolved, baseUrl, headersJson)}\""
                     }
                 trimmed.startsWith("#") -> line
                 else -> {
                     val resolved = resolveMaybe(trimmed, baseUrl)
                     if (resolved.startsWith("http://", true) || resolved.startsWith("https://", true)) {
-                        proxyUrl(sourceId, resolved, baseUrl, null)
+                        proxyUrl(sourceId, resolved, baseUrl, headersJson)
                     } else line
                 }
             }
         }
+
+    private fun readLimitedBytes(input: java.io.InputStream, maxBytes: Int): ByteArray? {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val read = input.read(buf)
+            if (read <= 0) break
+            total += read
+            if (total > maxBytes) return null
+            out.write(buf, 0, read)
+        }
+        return out.toByteArray()
+    }
 
     private fun proxyUrl(sourceId: String, url: String, ref: String?, headersJson: String?): String =
         buildString {
@@ -343,7 +400,11 @@ class VideoStreamService(
         if (headersJson.isNullOrBlank()) return emptyMap()
         return runCatching<Map<String, String>> {
             val obj = json.parseToJsonElement(headersJson) as? JsonObject ?: return@runCatching emptyMap()
-            obj.entries.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.content?.let { k to it } }.toMap()
+            obj.entries
+                .filter { (k, _) -> k.isNotBlank() && k.lowercase() !in RESTRICTED_HEADERS }
+                .take(MAX_EXTRA_HEADERS)
+                .mapNotNull { (k, v) -> (v as? JsonPrimitive)?.content?.let { k to it } }
+                .toMap()
         }.getOrDefault(emptyMap())
     }
 
@@ -365,6 +426,13 @@ class VideoStreamService(
 
     companion object {
         private const val MAX_REDIRECTS = 5
+        private const val MAX_PLAYLIST_BYTES = 2 * 1024 * 1024
+        private const val MAX_DANMAKU_BYTES = 5 * 1024 * 1024
+        private const val MAX_EXTRA_HEADERS = 16
+        private val RESTRICTED_HEADERS = setOf(
+            "host", "connection", "content-length", "transfer-encoding", "upgrade",
+            "x-forwarded-for", "x-real-ip", "forwarded",
+        )
         private val URI_ATTR_REGEX = Regex("URI=\"([^\"]+)\"")
         private val BASE_URL_REGEX = Regex("(?i)<BaseURL[^>]*>([^<]*)</BaseURL>")
         private val MPD_URI_REGEX = Regex("(?i)(?:xlink:href|sourceURL)=\"([^\"]+)\"")

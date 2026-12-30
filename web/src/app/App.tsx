@@ -1,11 +1,11 @@
-import React, { useEffect, useState } from 'react'
+import React, { lazy, Suspense, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, type BookDetails, type BookshelfItem, type Chapter, setCsrfToken, type SourceSummary } from '../api'
 import { Login } from '../Login'
 import { type OpenBook, ReaderScreen } from '../ReaderScreen'
 import { MangaReaderScreen } from '../MangaReaderScreen'
 import { AudiobookPlayerScreen } from '../AudiobookPlayerScreen'
-import { VideoPlayerScreen } from '../VideoPlayerScreen'
+const VideoPlayerScreen = lazy(() => import('../VideoPlayerScreen').then(m => ({ default: m.VideoPlayerScreen })))
 import { loadReaderSettings, type ReaderSettings, saveReaderSettings } from '../readerSettings'
 import { syncDocumentTheme } from '../AppHeader'
 import { cleanAuthor, cleanTitle } from '../searchFilters'
@@ -348,7 +348,9 @@ export function App() {
         <ConfirmProvider theme={settings.theme}>
           <div className={`app-shell theme-${settings.theme}`}>
             <ToastContainer />
-            <VideoPlayerScreen openBook={reader.book} startIndex={reader.index} onClose={closeReader} theme={settings.theme} />
+            <Suspense fallback={<div className="reader-loading-badge"><span className="reader-loading-spinner-ring" /></div>}>
+              <VideoPlayerScreen openBook={reader.book} startIndex={reader.index} onClose={closeReader} theme={settings.theme} />
+            </Suspense>
           </div>
         </ConfirmProvider>
       )

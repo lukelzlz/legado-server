@@ -767,6 +767,7 @@ data class AutoCacheMediaRequest(
 @Serializable data class BookshelfStatusRequest(val sourceId: String, val bookUrl: String, val completed: Boolean)
 @Serializable data class BookshelfUpdateCheckRequest(val force: Boolean = false)
 @Serializable data class BookshelfClearNewRequest(val sourceId: String, val bookUrl: String)
+@Serializable data class BookshelfClearNewResponse(val ok: Boolean = true)
 @Serializable data class BookshelfFlagsUpdateRequest(
     val sourceId: String,
     val bookUrl: String,

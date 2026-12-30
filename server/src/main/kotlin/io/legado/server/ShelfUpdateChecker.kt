@@ -3,13 +3,13 @@ package io.legado.server
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.max
 
@@ -63,7 +63,7 @@ class ShelfUpdateChecker(
         val reason: String? = null,
     )
 
-    @Volatile private var running = false
+    private val running = AtomicBoolean(false)
     @Volatile private var lastRunAt = 0L
     @Volatile private var candidateCount = 0
     private val checked = AtomicInteger(0)
@@ -73,7 +73,7 @@ class ShelfUpdateChecker(
     private val rotation = AtomicInteger(0)
 
     fun status(): Status = Status(
-        running = running,
+        running = running.get(),
         candidates = candidateCount,
         checked = checked.get(),
         updated = updated.get(),
@@ -86,32 +86,46 @@ class ShelfUpdateChecker(
      * 同一本书 60 秒内不重复查询（除非 [force] 为 true），避免频繁切换页面打爆书源。
      */
     fun trigger(force: Boolean = false): Trigger {
-        if (running) return Trigger(started = false, reason = "already_running")
+        if (!running.compareAndSet(false, true)) {
+            return Trigger(started = false, reason = "already_running")
+        }
         val now = System.currentTimeMillis()
-        val shelf = runCatching { database.listBookshelf() }.getOrDefault(emptyList())
-        val candidates = shelf.filter { item ->
-            val isLocal = item.sourceId == LocalBookParser.LOC_BOOK_SOURCE_ID || item.bookUrl.startsWith("local://")
-            !isLocal && item.allowUpdate && !item.completed && (force || now - item.lastUpdateCheckAt >= 60_000L) &&
-                atLastChapter(item)
-        }.take(MAX_BOOKS_PER_RUN)
-        if (candidates.isEmpty()) return Trigger(started = false, reason = "no_candidates")
-        running = true
+        val candidates = try {
+            val shelf = runCatching { database.listBookshelf() }.getOrDefault(emptyList())
+            shelf.filter { item ->
+                val isLocal = item.sourceId == LocalBookParser.LOC_BOOK_SOURCE_ID || item.bookUrl.startsWith("local://")
+                !isLocal && item.allowUpdate && !item.completed && (force || now - item.lastUpdateCheckAt >= 60_000L) &&
+                    atLastChapter(item)
+            }.take(MAX_BOOKS_PER_RUN)
+        } catch (error: Throwable) {
+            running.set(false)
+            throw error
+        }
+        if (candidates.isEmpty()) {
+            running.set(false)
+            return Trigger(started = false, reason = "no_candidates")
+        }
         candidateCount = candidates.size
         checked.set(0)
         updated.set(0)
         hits.clear()
         lastRunAt = now
-        scope.launch(Dispatchers.Default) {
-            try {
-                runChecks(candidates, now)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Throwable) {
-                log("[shelf-update] 即时检查异常：${error.message ?: error::class.simpleName}")
-            } finally {
-                running = false
-                log("[shelf-update] 即时检查完成：候选 ${candidates.size} / 已查 ${checked.get()} / 发现更新 ${updated.get()}")
+        try {
+            scope.launch(Dispatchers.Default) {
+                try {
+                    runChecks(candidates, now)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Throwable) {
+                    log("[shelf-update] 即时检查异常：${error.message ?: error::class.simpleName}")
+                } finally {
+                    running.set(false)
+                    log("[shelf-update] 即时检查完成：候选 ${candidates.size} / 已查 ${checked.get()} / 发现更新 ${updated.get()}")
+                }
             }
+        } catch (error: Throwable) {
+            running.set(false)
+            throw error
         }
         return Trigger(started = true, candidates = candidates.size)
     }
@@ -189,28 +203,37 @@ class ShelfUpdateChecker(
                 bestCount = count
                 bestSourceId = alt.sourceId
                 bestBookUrl = alt.bookUrl
-                database.recordChapterCheck(item.sourceId, item.bookUrl, count, bestSourceId, bestBookUrl)
-                return UpdateHit(item.sourceId, item.bookUrl, item.name, count - baseline, count, bestSourceId!!, bestBookUrl!!)
+                database.recordChapterCheck(item.sourceId, item.bookUrl, count, alt.sourceId, alt.bookUrl)
+                return UpdateHit(item.sourceId, item.bookUrl, item.name, count - baseline, count, alt.sourceId, alt.bookUrl)
             }
         }
 
-        // 3) 其余启用书源：按书名搜索，轮转分批覆盖「所有书源」
-        val enabledIds = database.listSources(null).filter { it.enabled }.map { it.id }
-            .filter { it != item.sourceId && it !in item.alternateSources.map { alt -> alt.sourceId } }
-        if (enabledIds.isEmpty()) return null
+        // 3) 其余启用书源：按书名搜索，轮转分批覆盖同类型书源（小说不搜漫画/视频源）
+        val targetKind = BookKind.from(item.bookKind)
+        val altIds = item.alternateSources.map { alt -> alt.sourceId }.toSet()
+        val enabledIds = database.listSources(null)
+            .asSequence()
+            .filter { it.enabled && it.id != item.sourceId && it.id !in altIds }
+            .map { it.id }
+            .toList()
+        if (enabledIds.isEmpty()) {
+            database.recordChapterCheck(item.sourceId, item.bookUrl, bestCount.coerceAtMost(baseline))
+            return null
+        }
         val offset = (rotation.getAndIncrement() % enabledIds.size + enabledIds.size) % enabledIds.size
         val batch = (0 until minOf(ALL_SOURCES_BATCH, enabledIds.size)).map { enabledIds[(offset + it) % enabledIds.size] }
         for (sourceId in batch) {
             if (!scope.isActive) return null
             val source = database.getSource(sourceId) ?: continue
+            if (BookKind.fromSourcePayload(source.json) != targetKind) continue
             val candidateUrl = findMatchingBookUrl(source, item) ?: continue
             val count = chaptersFromAlt(source, candidateUrl, item)
             if (count > maxOf(baseline, bestCount)) {
                 bestCount = count
                 bestSourceId = sourceId
                 bestBookUrl = candidateUrl
-                database.recordChapterCheck(item.sourceId, item.bookUrl, count, bestSourceId, bestBookUrl)
-                return UpdateHit(item.sourceId, item.bookUrl, item.name, count - baseline, count, bestSourceId!!, bestBookUrl!!)
+                database.recordChapterCheck(item.sourceId, item.bookUrl, count, sourceId, candidateUrl)
+                return UpdateHit(item.sourceId, item.bookUrl, item.name, count - baseline, count, sourceId, candidateUrl)
             }
         }
         // 本轮没发现新章也刷新检查时间，避免打开书架反复全源扫
@@ -227,24 +250,33 @@ class ShelfUpdateChecker(
             } ?: 0
         }
 
-    /** 在指定书源里按书名（必要时带作者）搜索，返回最匹配的一本书 URL。 */
+    /** 在指定书源里按书名与作者精确匹配，避免模糊子串误匹配拉高基线导致后续更新漏报。 */
     private suspend fun findMatchingBookUrl(source: SourceRecord, item: BookshelfItem): String? =
         withContext(Dispatchers.IO) {
             withTimeoutOrNull(8_000) {
                 val results = runCatching { runner.search(source.json, item.name) }.getOrDefault(emptyList())
-                val normalized = normalize(item.name)
+                val normalizedName = normalize(item.name)
+                if (normalizedName.isEmpty()) return@withTimeoutOrNull null
+                val normalizedAuthor = item.author?.let(::normalize)?.takeIf { it.isNotEmpty() }
                 results.firstOrNull { r ->
-                    val rn = normalize(r.name)
-                    val nameOk = rn == normalized || (normalized.length >= 2 && (rn.contains(normalized) || normalized.contains(rn)))
-                    val authorOk = item.author.isNullOrBlank() || r.author.isNullOrBlank() || run {
-                        val a = normalize(item.author)
-                        val b = normalize(r.author)
-                        b.contains(a) || a.contains(b)
-                    }
-                    nameOk && authorOk
+                    isExactBookMatch(normalizedName, normalizedAuthor, r.name, r.author)
                 }?.bookUrl
             }
         }
+
+    internal fun isExactBookMatch(
+        expectedNormalizedName: String,
+        expectedNormalizedAuthor: String?,
+        candidateName: String,
+        candidateAuthor: String?,
+    ): Boolean {
+        if (normalize(candidateName) != expectedNormalizedName) return false
+        if (expectedNormalizedAuthor == null) return true
+        val candAuthor = candidateAuthor?.let(::normalize)?.takeIf { it.isNotEmpty() } ?: return false
+        return candAuthor == expectedNormalizedAuthor ||
+            candAuthor.contains(expectedNormalizedAuthor) ||
+            expectedNormalizedAuthor.contains(candAuthor)
+    }
 
     private fun normalize(value: String): String = value.lowercase()
         .replace(Regex("[\\s\\p{Punct}《》\\[\\]（）()·・,，。.!！?？:：;；'\"~`_\\-]"), "")

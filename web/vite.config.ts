@@ -97,6 +97,10 @@ export default defineConfig({
             handler: 'NetworkOnly',
           },
           {
+            urlPattern: ({ url }: { url: URL }) => url.pathname.startsWith('/api/video/'),
+            handler: 'NetworkOnly',
+          },
+          {
             urlPattern: ({ url }: { url: URL }) => url.pathname.startsWith('/api/search/stream'),
             handler: 'NetworkOnly',
           },

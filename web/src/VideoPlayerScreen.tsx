@@ -63,6 +63,15 @@ function loadConfig(): VideoConfig {
   }
 }
 
+function decodeXmlEntities(text: string): string {
+  return text
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;|&#39;/g, "'")
+    .replace(/&amp;/g, '&')
+}
+
 function parseDanmaku(raw: string): DanmakuItem[] {
   const items: DanmakuItem[] = []
   const trimmed = raw.trim()
@@ -76,7 +85,7 @@ function parseDanmaku(raw: string): DanmakuItem[] {
       if (!Number.isFinite(time)) continue
       const colorNum = Number(parts[3])
       const color = Number.isFinite(colorNum) ? `#${colorNum.toString(16).padStart(6, '0')}` : '#ffffff'
-      items.push({ time, text: m[2].trim(), color, key: `x${i++}` })
+      items.push({ time, text: decodeXmlEntities(m[2].trim()), color, key: `x${i++}` })
     }
     return items
   }
@@ -106,9 +115,13 @@ export function VideoPlayerScreen({ openBook, startIndex, onClose, theme }: Vide
   const { t } = useTranslation()
   const [activeBook] = useState<OpenBook>(openBook)
   const chapters = activeBook.chapters
-  const [chapterIndex, setChapterIndex] = useState(() =>
-    Math.max(0, Math.min(startIndex, Math.max(0, chapters.length - 1))),
-  )
+  const [chapterIndex, setChapterIndex] = useState(() => {
+    const clamped = Math.max(0, Math.min(startIndex, Math.max(0, chapters.length - 1)))
+    if (!chapters[clamped]?.isVolume) return clamped
+    const after = chapters.slice(clamped + 1).find(c => !c.isVolume)
+    const fallback = after ?? chapters.find(c => !c.isVolume)
+    return fallback ? fallback.index : clamped
+  })
   const volumes = useMemo(() => chapters.filter(c => c.isVolume), [chapters])
   const [volumeIdx, setVolumeIdx] = useState(() => {
     if (!volumes.length) return -1
@@ -148,7 +161,9 @@ export function VideoPlayerScreen({ openBook, startIndex, onClose, theme }: Vide
   const hlsRef = useRef<Hls | null>(null)
   const lastSavedRef = useRef(0)
   const pendingSeekRef = useRef<number | null>(null)
+  const initialSeekConsumedRef = useRef(false)
   const longPressTimerRef = useRef<number | null>(null)
+  const tipTimerRef = useRef<number | null>(null)
 
   const chapter = chapters[chapterIndex]
   const filteredChapters = useMemo(() => {
@@ -167,7 +182,11 @@ export function VideoPlayerScreen({ openBook, startIndex, onClose, theme }: Vide
 
   const showTip = useCallback((msg: string) => {
     setInfoTip(msg)
-    window.setTimeout(() => setInfoTip(cur => (cur === msg ? '' : cur)), 1800)
+    if (tipTimerRef.current) window.clearTimeout(tipTimerRef.current)
+    tipTimerRef.current = window.setTimeout(() => {
+      tipTimerRef.current = null
+      setInfoTip(cur => (cur === msg ? '' : cur))
+    }, 1800)
   }, [])
 
   const persist = useCallback(() => {
@@ -209,9 +228,12 @@ export function VideoPlayerScreen({ openBook, startIndex, onClose, theme }: Vide
     setDanmakus([])
     setVideoRatio(null)
     pendingSeekRef.current = null
-    const progress = openBook.progress
-    if (progress && progress.chapterUrl === target.url && (progress.positionMs ?? 0) > 0) {
-      pendingSeekRef.current = progress.positionMs ?? 0
+    if (!initialSeekConsumedRef.current) {
+      initialSeekConsumedRef.current = true
+      const progress = openBook.progress
+      if (progress && progress.chapterUrl === target.url && (progress.positionMs ?? 0) > 0) {
+        pendingSeekRef.current = progress.positionMs ?? 0
+      }
     }
     void api.resolveVideo(activeBook.details.sourceId, target.url, activeBook.bookUrl)
       .then(res => {
@@ -412,6 +434,7 @@ export function VideoPlayerScreen({ openBook, startIndex, onClose, theme }: Vide
 
   useEffect(() => () => {
     if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current)
+    if (tipTimerRef.current) window.clearTimeout(tipTimerRef.current)
   }, [])
 
   const activeDanmaku = useMemo(() => {

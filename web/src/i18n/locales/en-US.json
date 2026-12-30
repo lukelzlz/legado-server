@@ -484,7 +484,8 @@
     "moreActions": "More actions",
     "subtitle": "Resume your reading or import local TXT / EPUB books directly",
     "updateFound": "Updates found: {{names}}",
-    "updateBadgeTitle": "{{count}} new chapters, tap to read"
+    "updateBadgeTitle": "{{count}} new chapters, tap to read",
+    "updateFromAltSource": "New chapters were found on another source; switch sources in the reader to view them"
   },
   "audiobook": {
     "back": "Back",

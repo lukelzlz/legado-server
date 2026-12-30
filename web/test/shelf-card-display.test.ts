@@ -11,7 +11,7 @@ const styles = readAllStyles()
 
 test('shelf card shows the actual reading chapter name instead of 第 N 章 when available', () => {
   assert.ok(source.includes('item.chapterTitle'), '书架与详情页都必须读取服务端回查的真实章节标题')
-  assert.match(source, /item\.chapterTitle \|\| t\('shelf\.chapterAt'/)
+  assert.match(source, /item\.chapterTitle \|\| `第 \$\{item\.chapterIndex \+ 1\} 章`/)
 })
 
 test('shelf detail tags come from the book source and are persisted in sourceTags', () => {
@@ -20,7 +20,7 @@ test('shelf detail tags come from the book source and are persisted in sourceTag
   assert.ok(source.includes('sourceTags.map'), '详情页必须渲染书源标签')
   const detailChips = source.slice(source.indexOf('className="book-detail-chips"'), source.indexOf('book-detail-quick-actions'))
   assert.ok(detailChips.includes('sourceTags.map'))
-  assert.equal(detailChips.includes('shelf.readingProgress'), false)
+  assert.equal(detailChips.includes('阅读进度'), false)
 })
 
 test('shelf card meta keeps group tag inline next to the reading chapter (original position)', () => {
@@ -49,9 +49,9 @@ test('long chapter names must ellipsize instead of being clipped by the card ove
 })
 
 test('shelf cache badge only shows caching plus cached chapter count (no 缓存中断)', () => {
-  assert.ok(source.includes("shelf.cachingWithCount"), '缓存中必须带上已缓存章节数')
-  assert.equal(source.includes("t('shelf.cacheFailed'"), false, '书架不展示缓存中断')
-  assert.equal(source.includes("t('shelf.cacheInterrupted'"), false, '书架轮询不再弹缓存中断')
+  assert.ok(source.includes('`缓存中 ${item.cachedChapters || 0} 章`'), '缓存中必须带上已缓存章节数')
+  assert.equal(source.includes("return '缓存中断'"), false, '书架不展示缓存中断')
+  assert.equal(source.includes("return '缓存失败'"), false, '书架轮询不再弹缓存中断')
   // 缓存数量徽标统一用绿色 ready；只有正在缓存时用橙色，不能继续用 failed 红色或黑色。
   assert.ok(source.includes("const badgeClass = isCaching ? 'caching' : 'ready'"), '缓存徽标颜色必须按是否缓存中选择')
   assert.ok(source.includes('shelf-card-badge ${badgeClass}'))

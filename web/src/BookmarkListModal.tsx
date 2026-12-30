@@ -1,7 +1,6 @@
 // 与仓库里其它组件一致地引入 React：测试用 tsx 跑的是 classic JSX 变换，
 // 少这一行会让 `renderToStaticMarkup` 抛 `ReferenceError: React is not defined`。
 import React, { useCallback, useEffect, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { api, BookmarkRecord, Chapter } from './api'
 import { Icon } from './icons'
 import { matchBestChapter } from './sourceSwitchRemap'
@@ -51,7 +50,6 @@ export function BookmarkListModal({
   onJump,
   onClose,
 }: BookmarkListModalProps) {
-  const { t } = useTranslation()
   useEscapeKey(true, onClose)
   const [items, setItems] = useState<BookmarkRecord[]>([])
   const [loading, setLoading] = useState(true)
@@ -71,11 +69,11 @@ export function BookmarkListModal({
       const result = await api.bookmarks(bookName, bookAuthor)
       setItems(sortBookmarks(result.items ?? []))
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('reader.bookmarkLoadFailed', '书签加载失败'))
+      setError(err instanceof Error ? err.message : '书签加载失败')
     } finally {
       setLoading(false)
     }
-  }, [bookAuthor, bookName, t])
+  }, [bookAuthor, bookName])
 
   useEffect(() => {
     void reload()
@@ -86,7 +84,7 @@ export function BookmarkListModal({
     const matched = matchBestChapter(chapters, item.chapterName ?? undefined, item.chapterIndex)
     if (matched.title) return matched.title
     if (item.chapterName) return item.chapterName
-    return t('reader.chapterIndex', { count: item.chapterIndex + 1, defaultValue: `第 ${item.chapterIndex + 1} 章` })
+    return `第 ${item.chapterIndex + 1} 章`
   }
 
   const addHere = async () => {
@@ -114,9 +112,9 @@ export function BookmarkListModal({
       const saved = await api.updateBookmark(item.id, { bookText: draftText, content: draftNote })
       setItems(prev => prev.map(row => (row.id === saved.id ? saved : row)))
       setEditingId(null)
-      toast.success(t('common.saved', '已保存'))
+      toast.success('已保存')
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('common.failed', '操作失败'))
+      toast.error(err instanceof Error ? err.message : '失败')
     } finally {
       setBusy(null)
     }
@@ -130,7 +128,7 @@ export function BookmarkListModal({
       setConfirmId(null)
       if (editingId === item.id) setEditingId(null)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('common.failed', '操作失败'))
+      toast.error(err instanceof Error ? err.message : '失败')
     } finally {
       setBusy(null)
     }
@@ -147,19 +145,19 @@ export function BookmarkListModal({
         className="bookmark-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label={t('reader.bookmarks', '书签')}
+        aria-label="书签"
         onClick={event => event.stopPropagation()}
       >
         <header className="bookmark-dialog-header">
           <div className="bookmark-dialog-title">
             <div className="bookmark-dialog-kicker">
               <Icon name="bookmark" />
-              <span>{t('reader.bookmarks', '书签')}</span>
+              <span>书签</span>
             </div>
             <h2 title={bookName}>{bookName}</h2>
             {items.length > 0 && (
               <small>
-                {t('reader.bookmarkCount', { count: items.length, defaultValue: `共 ${items.length} 条` })}
+                {`共 ${items.length} 条`}
               </small>
             )}
           </div>
@@ -172,18 +170,18 @@ export function BookmarkListModal({
               aria-busy={busy === 'add'}
             >
               {busy === 'add' ? <ButtonSpinner size={12} /> : <Icon name="bookmark" />}
-              <span>{t('reader.addBookmark', '添加书签')}</span>
+              <span>添加书签</span>
             </button>
-            <button type="button" className="subtle-button close-btn" onClick={onClose} aria-label={t('common.close', '关闭')}>
+            <button type="button" className="subtle-button close-btn" onClick={onClose} aria-label="关闭">
               <Icon name="close" />
             </button>
           </div>
         </header>
 
         <div className="bookmark-list">
-          {loading && <p className="reader-status">{t('common.loading', '加载中...')}</p>}
+          {loading && <p className="reader-status">加载中...</p>}
           {!loading && error && <p className="reader-error">{error}</p>}
-          {!loading && !error && items.length === 0 && <p className="reader-status">{t('reader.noBookmarks', '暂无书签')}</p>}
+          {!loading && !error && items.length === 0 && <p className="reader-status">暂无书签</p>}
           {!loading && items.map(item => (
             <article
               key={item.id}
@@ -192,36 +190,36 @@ export function BookmarkListModal({
               {editingId === item.id ? (
                 <div className="bookmark-edit">
                   <label className="bookmark-field">
-                    <span>{t('reader.bookmarkOriginalText', '原文')}</span>
+                    <span>原文</span>
                     <textarea value={draftText} rows={3} onChange={event => setDraftText(event.target.value)} />
                   </label>
                   <label className="bookmark-field">
-                    <span>{t('reader.bookmarkNote', '备注')}</span>
+                    <span>备注</span>
                     <textarea value={draftNote} rows={2} onChange={event => setDraftNote(event.target.value)} />
                   </label>
                   <div className="bookmark-edit-actions">
                     <button type="button" className="subtle-button" onClick={() => setEditingId(null)} disabled={busy !== null}>
-                      {t('common.cancel', '取消')}
+                      取消
                     </button>
                     <button type="button" className="primary-button" onClick={() => void saveEdit(item)} disabled={busy !== null} aria-busy={busy === 'save'}>
                       {busy === 'save' && <ButtonSpinner size={12} />}
-                      {t('common.save', '保存')}
+                      保存
                     </button>
                   </div>
                 </div>
               ) : (
                 <>
-                  <button type="button" className="bookmark-jump" onClick={() => jump(item)} title={t('reader.jumpToBookmark', '跳转到书签')}>
+                  <button type="button" className="bookmark-jump" onClick={() => jump(item)} title="跳转到书签">
                     <strong className="bookmark-chapter">{chapterTitleOf(item)}</strong>
-                    <span className="bookmark-text">{item.bookText || t('reader.bookmarkNoText', '（无原文摘要）')}</span>
+                    <span className="bookmark-text">{item.bookText || '（无原文摘要）'}</span>
                     {item.content ? <em className="bookmark-note">{item.content}</em> : null}
                     <small className="bookmark-time">{new Date(item.createdAt).toLocaleDateString()}</small>
                   </button>
                   <div className="bookmark-item-actions">
-                    <button type="button" className="subtle-button" onClick={() => beginEdit(item)} title={t('reader.editBookmark', '编辑书签')} aria-label={t('reader.editBookmark', '编辑书签')}>
+                    <button type="button" className="subtle-button" onClick={() => beginEdit(item)} title="编辑书签" aria-label="编辑书签">
                       <Icon name="edit" />
                     </button>
-                    <button type="button" className="subtle-button shelf-remove" onClick={() => setConfirmId(item.id)} title={t('reader.deleteBookmarkTitle', '删除书签')} aria-label={t('reader.deleteBookmarkTitle', '删除书签')}>
+                    <button type="button" className="subtle-button shelf-remove" onClick={() => setConfirmId(item.id)} title="删除书签" aria-label="删除书签">
                       <Icon name="trash" />
                     </button>
                   </div>
@@ -229,13 +227,13 @@ export function BookmarkListModal({
               )}
               {confirmId === item.id && (
                 <div className="bookmark-confirm">
-                  <span>{t('reader.deleteBookmarkMessage', '确认删除这条书签？')}</span>
+                  <span>确认删除这条书签？</span>
                   <button type="button" className="subtle-button shelf-remove" onClick={() => void remove(item)} disabled={busy !== null} aria-busy={busy === 'delete'}>
                     {busy === 'delete' && <ButtonSpinner size={12} />}
-                    {t('common.delete', '删除')}
+                    删除
                   </button>
                   <button type="button" className="subtle-button" onClick={() => setConfirmId(null)} disabled={busy !== null}>
-                    {t('common.cancel', '取消')}
+                    取消
                   </button>
                 </div>
               )}

@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { api, type AudioCacheStats, type AudioTrackItem, type Chapter, type SearchResult } from './api'
 import { clearAudioManifests, getAudioManifest, putAudioManifest, warmChapterAudio } from './audioOffline'
 import { BookCover } from './BookCover'
@@ -81,7 +80,6 @@ export function audiobookCacheProgressMarkup(props: {
 }
 
 export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: AudiobookPlayerScreenProps) {
-  const { t } = useTranslation()
   const confirmDialog = useConfirm()
 
   const [activeBook, setActiveBook] = useState<OpenBook>(openBook)
@@ -129,7 +127,7 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
   const chrome = useReaderChrome({
     bookName: activeBook.details.name,
     chapterTitle: chapter?.title,
-    serverTitle: t('reader.serverTitle', '阅读服务器'),
+    serverTitle: '阅读服务器',
     docked: true,
     disableEsc: showSourceSwitch || speedOpen || offlineStatsModal,
   })
@@ -184,7 +182,7 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
     const target = chapters[chapterIndex]
     if (!target) {
       setTracks([])
-      setError(t('audiobook.noChapters', '本书没有可播放的章节'))
+      setError('本书没有可播放的章节')
       setLoading(false)
       return
     }
@@ -206,7 +204,7 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
         setOfflineSnapshot(false)
         setFailedKeys(new Set(list.filter(item => item.status === 'failed').map(item => item.key)))
         if (list.length === 0) {
-          setError(t('audiobook.emptyManifest', '音频规则未提取到任何地址，请检查该书源的正文规则'))
+          setError('音频规则未提取到任何地址，请检查该书源的正文规则')
         } else {
           const progress = openBook.progress
           if (progress && progress.chapterUrl === target.url && (progress.positionMs ?? 0) > 0) {
@@ -236,13 +234,13 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
         }
         setTracks([])
         setOfflineSnapshot(false)
-        setError(err instanceof Error ? err.message : t('audiobook.loadFailed', '音频清单加载失败'))
+        setError(err instanceof Error ? err.message : '音频清单加载失败')
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [chapterIndex, retryNonce, chapters, activeBook.details.sourceId, activeBook.bookUrl, openBook.progress, t])
+  }, [chapterIndex, retryNonce, chapters, activeBook.details.sourceId, activeBook.bookUrl, openBook.progress])
 
   const refreshCachedChapters = useCallback(() => {
     void api.getCachedChapters(activeBook.details.sourceId, activeBook.bookUrl)
@@ -310,13 +308,13 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
     try {
       if (inShelf) {
         const ok = await confirmDialog({
-          message: t('shelf.removeFromShelfConfirm', { name: details.name, defaultValue: `移出“${details.name}”将清除书架、阅读进度和缓存封面，确定继续吗？` }),
+          message: `确定将《${details.name}》从书架移除吗？本地缓存与阅读进度将一并清除。`,
           tone: 'danger',
         })
         if (!ok) return
         await api.removeFromBookshelf(details.sourceId, activeBook.bookUrl)
         setInShelf(false)
-        toast.info(t('reader.removedFromShelfToast', { name: details.name, defaultValue: `《${details.name}》已移出书架` }))
+        toast.info(`《${details.name}》已移出书架`)
         return
       }
       const fallbackCover = details.coverUrl || details.alternateSources?.find(s => s.coverUrl?.trim())?.coverUrl?.trim()
@@ -331,11 +329,11 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
         intro: details.intro,
       })
       setInShelf(true)
-      toast.success(t('reader.addedToShelfToast', { name: details.name, defaultValue: `《${details.name}》已加入书架` }))
+      toast.success(`《${details.name}》已加入书架`)
     } catch {
-      toast.error(t('shelf.toggleShelfFailed', '操作书架失败'))
+      toast.error('操作书架失败')
     }
-  }, [activeBook, confirmDialog, inShelf, t])
+  }, [activeBook, confirmDialog, inShelf])
 
   const requestCache = useCallback((ahead: number, from = chapterIndex) => {
     const remaining = chapters.length - 1 - from
@@ -349,18 +347,18 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
           setPrefetchFailure(null)
           toast.success(
             whole
-              ? t('audiobook.cacheQueuedAll', '已加入整本离线队列（后台缓存，可继续播放）')
-              : t('audiobook.cacheQueued', { count: span + 1, defaultValue: `已加入离线队列（共 ${span + 1} 章）` }),
+              ? '已加入整本离线队列（后台缓存，可继续播放）'
+              : `已加入离线队列（共 ${span + 1} 章）`,
           )
         } else {
-          toast.info(t('audiobook.cacheNothing', '没有需要缓存的内容'))
+          toast.info('没有需要缓存的内容')
         }
       })
-      .catch(() => toast.error(t('audiobook.cacheFailed', '离线缓存请求失败')))
-  }, [chapters.length, chapterIndex, activeBook.details.sourceId, activeBook.bookUrl, t])
+      .catch(() => toast.error('离线缓存请求失败'))
+  }, [chapters.length, chapterIndex, activeBook.details.sourceId, activeBook.bookUrl])
 
   const handleSwitchSource = useCallback(async (chosen: { result: SearchResult; chapters: Chapter[]; targetChapterIndex: number }) => {
-    const switched = await switchBookSource(activeBook, chosen, t('common.unknown', '未知书名'))
+    const switched = await switchBookSource(activeBook, chosen, '未知')
     const { sourceId, bookUrl } = switched.previous
 
     playingIntentRef.current = false
@@ -380,9 +378,8 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
 
     notifySourceSwitchFallback(
       remapChapterAfterSourceSwitch(chosen.chapters, chapters[chapterIndex]?.title, chapterIndex),
-      t,
     )
-  }, [activeBook, chapters, chapterIndex, t])
+  }, [activeBook, chapters, chapterIndex])
 
   const requestCacheRange = useCallback((fromChapter: number, toChapter: number) => {
     const totalCount = chapters.length
@@ -398,11 +395,11 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
       await api.cancelAudioPrefetch(activeBook.details.sourceId, activeBook.bookUrl)
       setCaching(false)
       setPrefetchProgress(null)
-      toast.info(t('reader.cancelledCacheToast', { name: activeBook.details.name, defaultValue: `已取消《${activeBook.details.name}》的离线缓存` }))
+      toast.info(`已取消《${activeBook.details.name}》的离线缓存`)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('reader.cancelCacheFailed', '无法取消缓存'))
+      toast.error(err instanceof Error ? err.message : '无法取消缓存')
     }
-  }, [activeBook.details.sourceId, activeBook.bookUrl, activeBook.details.name, t])
+  }, [activeBook.details.sourceId, activeBook.bookUrl, activeBook.details.name])
 
   const downloadToDevice = useCallback(() => {
     requestCache(chapters.length, 0)
@@ -626,7 +623,7 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
   const coverUrl = activeBook.details.coverUrl
   const coverCandidate = imageCandidates(coverUrl)[0]
   const rateLabel = `${Number.isInteger(settings.rate) ? settings.rate.toFixed(1) : settings.rate}x`
-  const sleepLabel = sleepRemainingMs > 0 ? formatTime(sleepRemainingMs) : stopAtChapterEnd ? t('audiobook.sleepChapterShort', '本章') : ''
+  const sleepLabel = sleepRemainingMs > 0 ? formatTime(sleepRemainingMs) : stopAtChapterEnd ? '本章' : ''
 
   return (
     <main className={`audiobook-workspace theme-${theme}`}>
@@ -644,19 +641,19 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
         titleTooltip={activeBook.details.name}
         left={
           <>
-            <ReaderIconButton label={t('audiobook.back', '返回')} icon="arrowLeft" onClick={handleClose} />
-            <ReaderIconButton label={t('reader.catalog', '目录')} icon="list" onClick={() => chrome.toggleDrawer('toc')} />
+            <ReaderIconButton label="返回" icon="arrowLeft" onClick={handleClose} />
+            <ReaderIconButton label="目录" icon="list" onClick={() => chrome.toggleDrawer('toc')} />
           </>
         }
         right={
-          <ReaderIconButton label={t('reader.settings', '播放设置')} icon="settings" onClick={() => chrome.toggleDrawer('settings')} />
+          <ReaderIconButton label="阅读设置" icon="settings" onClick={() => chrome.toggleDrawer('settings')} />
         }
       />
 
       {offlineSnapshot && (
         <div className="manga-offline-banner audiobook-offline-banner" role="status">
           <Icon name="cloudDownload" />
-          <span>{t('audiobook.offlineBanner', '离线播放：本章用的是本机已缓存的音频，缺失分段会明确标出')}</span>
+          <span>离线播放：本章用的是本机已缓存的音频，缺失分段会明确标出</span>
         </div>
       )}
 
@@ -678,23 +675,18 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
 
         <div className="audiobook-content">
           <div className="audiobook-info">
-            <p className="audiobook-episode-title">{chapter?.title ?? t('audiobook.noChapterTitle', '未命名章节')}</p>
+            <p className="audiobook-episode-title">{chapter?.title ?? '未命名章节'}</p>
             <p className="audiobook-book-title">
               {activeBook.details.author ? `${activeBook.details.name} · ${activeBook.details.author}` : activeBook.details.name}
             </p>
             <p className="audiobook-track-info">
-              {t('audiobook.trackInfo', {
-                current: trackIndex + 1,
-                total: Math.max(1, chapterBookTotal),
-                ready: chapterReady,
-                defaultValue: `第 ${trackIndex + 1}/${Math.max(1, chapterBookTotal)} 段 · 已缓存 ${chapterReady} 段`,
-              })}
+              {`第 ${trackIndex + 1}/${Math.max(1, chapterBookTotal)} 段 · 已缓存 ${chapterReady} 段`}
             </p>
           </div>
 
           {loading && (
-            <div className="reader-loading-container" aria-label={t('audiobook.loading', '正在解析音频地址')}>
-              <div className="reader-loading-badge"><span className="reader-loading-spinner-ring" />{t('audiobook.loading', '正在解析音频地址')}</div>
+            <div className="reader-loading-container" aria-label="正在解析音频地址">
+              <div className="reader-loading-badge"><span className="reader-loading-spinner-ring" />正在解析音频地址</div>
             </div>
           )}
 
@@ -703,10 +695,10 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
               <p className="reader-error">{error}</p>
               <div className="manga-error-actions">
                 <button type="button" className="subtle-button" onClick={() => setRetryNonce(n => n + 1)}>
-                  {t('audiobook.retry', '重试')}
+                  重试
                 </button>
                 <button type="button" className="subtle-button" onClick={() => changeChapter(chapterIndex + 1)} disabled={chapterIndex >= chapters.length - 1}>
-                  {t('audiobook.nextChapter', '下一章')}
+                  下一章
                 </button>
               </div>
             </div>
@@ -725,7 +717,7 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
                     value={durationMs > 0 ? Math.min(currentMs, durationMs) : 0}
                     disabled={loading || !currentTrack}
                     onChange={event => seekTo(Number(event.target.value))}
-                    aria-label={t('audiobook.progress', '播放进度')}
+                    aria-label="播放进度"
                     style={{ ['--audiobook-progress' as string]: `${progressPercent}%` }}
                   />
                 </div>
@@ -741,7 +733,7 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
                   className="audiobook-control small"
                   disabled={loading}
                   onClick={() => (trackIndex > 0 ? goTrack(trackIndex - 1, true) : changeChapter(chapterIndex - 1, true))}
-                  aria-label={t('audiobook.prev', '上一章')}
+                  aria-label="上一段"
                 >
                   <Icon name="skipBack" />
                 </button>
@@ -750,7 +742,7 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
                   className="audiobook-control small audiobook-skip"
                   disabled={loading}
                   onClick={() => skip(-settings.skipSeconds)}
-                  aria-label={t('audiobook.skipBack', { seconds: settings.skipSeconds, defaultValue: `快退 ${settings.skipSeconds} 秒` })}
+                  aria-label={`快退 ${settings.skipSeconds} 秒`}
                 >
                   <span className="audiobook-skip-value">{settings.skipSeconds}</span>
                   <Icon name="refresh" />
@@ -760,7 +752,7 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
                   className="audiobook-control main"
                   disabled={loading || !currentTrack}
                   onClick={togglePlay}
-                  aria-label={playing ? t('audiobook.pause', '暂停') : t('audiobook.play', '播放')}
+                  aria-label={playing ? '暂停' : '播放'}
                 >
                   <Icon name={playing ? 'pause' : 'play'} />
                 </button>
@@ -769,7 +761,7 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
                   className="audiobook-control small audiobook-skip forward"
                   disabled={loading}
                   onClick={() => skip(settings.skipSeconds)}
-                  aria-label={t('audiobook.skipForward', { seconds: settings.skipSeconds, defaultValue: `快进 ${settings.skipSeconds} 秒` })}
+                  aria-label={`快进 ${settings.skipSeconds} 秒`}
                 >
                   <span className="audiobook-skip-value">{settings.skipSeconds}</span>
                   <Icon name="refresh" />
@@ -779,20 +771,20 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
                   className="audiobook-control small"
                   disabled={loading}
                   onClick={() => (trackIndex < tracks.length - 1 ? goTrack(trackIndex + 1, true) : changeChapter(chapterIndex + 1, true))}
-                  aria-label={t('audiobook.nextChapter', '下一章')}
+                  aria-label="下一章"
                 >
                   <Icon name="skipForward" />
                 </button>
               </div>
 
-              {buffering && <p className="audiobook-status">{t('audiobook.buffering', '缓冲中…（首次播放需要服务端抓取并缓存）')}</p>}
+              {buffering && <p className="audiobook-status">缓冲中…（首次播放需要服务端抓取并缓存）</p>}
 
               {currentTrack && failedKeys.has(currentTrack.key) && (
                 <div className="audiobook-track-failed" role="alert">
                   <Icon name="volumeX" />
                   <span>{offlineSnapshot
-                    ? t('audiobook.trackMissingOffline', '这一段没有缓存到本机（离线状态下拉不到）。联网后重试即可补上。')
-                    : t('audiobook.trackFailed', '这一段抓取失败：服务端已带书源的 Referer/Cookie 代抓；反复失败通常意味着该源需要登录或链接已失效')}</span>
+                    ? '这一段没有缓存到本机（离线状态下拉不到）。联网后重试即可补上。'
+                    : '这一段抓取失败：服务端已带书源的 Referer/Cookie 代抓；反复失败通常意味着该源需要登录或链接已失效'}</span>
                 </div>
               )}
 
@@ -825,7 +817,7 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
       <footer className="audiobook-bottom-controls">
         <button type="button" className="audiobook-feature" onClick={() => setSpeedOpen(true)}>
           <span className="audiobook-feature-value">{rateLabel}</span>
-          <span>{t('audiobook.speed', '倍速')}</span>
+          <span>倍速</span>
         </button>
         <button
           type="button"
@@ -833,15 +825,15 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
           onClick={() => chrome.toggleDrawer('settings')}
         >
           <span className="audiobook-feature-value">{sleepLabel || <Icon name="clock" />}</span>
-          <span>{t('audiobook.sleepTimer', '定时')}</span>
+          <span>定时关闭</span>
         </button>
         <button type="button" className="audiobook-feature" onClick={() => chrome.toggleDrawer('toc')}>
           <span className="audiobook-feature-value"><Icon name="list" /></span>
-          <span>{t('reader.toc', '目录')}</span>
+          <span>目录</span>
         </button>
         <button type="button" className="audiobook-feature" onClick={() => chrome.toggleDrawer('settings')}>
           <span className="audiobook-feature-value"><Icon name="settings" /></span>
-          <span>{t('reader.settings', '设置')}</span>
+          <span>阅读设置</span>
         </button>
       </footer>
 
@@ -849,18 +841,18 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
         side="left"
         open={activeDrawer === 'toc'}
         onClose={() => setActiveDrawer(null)}
-        ariaLabel={t('reader.tocDrawer', '目录抽屉')}
+        ariaLabel="目录抽屉"
         icon="list"
-        title={t('reader.toc', '目录')}
-        subtitle={t('reader.totalChapters', { count: chapters.length, defaultValue: `共 ${chapters.length} 章` })}
-        closeLabel={t('reader.closeToc', '关闭目录')}
+        title="目录"
+        subtitle={`共 ${chapters.length} 章`}
+        closeLabel="关闭目录"
       >
         <div className="chapter-search">
           <Icon name="search" />
           <input
             value={chapterQuery}
             onChange={event => setChapterQuery(event.target.value)}
-            placeholder={t('reader.searchChapter', '搜索章节')}
+            placeholder="搜索章节"
           />
         </div>
         <VirtualChapterList
@@ -882,10 +874,10 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
           serverPlanned={prefetchProgress?.planned ?? 0}
           onCancelServerCache={() => void cancelCache()}
           includeCurrentButton
-          currentButtonLabel={t('audiobook.cacheCurrent', '本章')}
-          currentButtonTitle={t('audiobook.cacheCurrentTitle', '缓存当前这一章的全部音频')}
+          currentButtonLabel="本章"
+          currentButtonTitle="缓存当前这一章的全部音频"
           onCacheCurrent={() => requestCache(0)}
-          allButtonTitle={t('audiobook.cacheAllTitle', '缓存整本有声书（GC 永不自动淘汰）')}
+          allButtonTitle="缓存整本有声书（GC 永不自动淘汰）"
           onCacheNext50={() => requestCache(50)}
           onCacheNext100={() => requestCache(100)}
           onCacheAll={() => requestCache(chapters.length)}
@@ -895,21 +887,12 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
           onOpenManageCache={() => setOfflineStatsModal(true)}
           hint={
             caching
-              ? t('audiobook.cacheRunning', '正在后台缓存，目录里绿点表示该章已可离线播放')
-              : t('audiobook.cacheHint', {
-                chapters: cachedChapters.size,
-                tracks: bookStats?.trackCount ?? 0,
-                size: bookStats ? `${Math.round(bookStats.totalBytes / 1024 / 1024)} MB` : '0 MB',
-                defaultValue: `已离线 ${cachedChapters.size} 章 · 服务端缓存 ${bookStats?.trackCount ?? 0} 段（${bookStats ? `${Math.round(bookStats.totalBytes / 1024 / 1024)} MB` : '0 MB'}）`,
-              })
+              ? '正在后台缓存，目录里绿点表示该章已可离线播放'
+              : `已离线 ${cachedChapters.size} 章 · 服务端缓存 ${bookStats?.trackCount ?? 0} 段（${bookStats ? `${Math.round(bookStats.totalBytes / 1024 / 1024)} MB` : '0 MB'}）`
           }
           failureHint={
             prefetchFailure
-              ? t('reader.cacheFailedTracks', {
-                count: prefetchFailure.failed,
-                reason: prefetchFailure.reason || t('common.unknownReason', '未知原因'),
-                defaultValue: `${prefetchFailure.failed} 段音频缓存失败（最近：${prefetchFailure.reason || '未知原因'}），可稍后重试`,
-              })
+              ? `${prefetchFailure.failed} 段音频缓存失败（最近：${prefetchFailure.reason || '未知原因'}），可稍后重试`
               : undefined
           }
           inShelf={inShelf}
@@ -922,14 +905,14 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
         side="right"
         open={activeDrawer === 'settings'}
         onClose={() => setActiveDrawer(null)}
-        ariaLabel={t('audiobook.settingsDrawer', '播放设置抽屉')}
+        ariaLabel="播放设置抽屉"
         icon="settings"
-        title={t('audiobook.settings', '播放设置')}
-        closeLabel={t('common.close', '关闭')}
+        title="播放设置"
+        closeLabel="关闭"
       >
         <div className="drawer-scroll-content">
           <section className="setting-section">
-            <span className="setting-label">{t('audiobook.sleepTimer', '定时关闭')}</span>
+            <span className="setting-label">定时关闭</span>
             <div className="cache-range-btn-grid">
               {SLEEP_MINUTES.map(minutes => (
                 <button
@@ -938,7 +921,7 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
                   className={`cache-range-btn ${sleepRemainingMs > 0 && Math.abs(sleepRemainingMs - minutes * 60000) < 1000 ? 'selected' : ''}`}
                   onClick={() => { setStopAtChapterEnd(false); setSleepRemainingMs(minutes * 60000) }}
                 >
-                  {t('audiobook.sleepMinutes', { count: minutes, defaultValue: `${minutes} 分钟` })}
+                  {`${minutes} 分钟`}
                 </button>
               ))}
               <button
@@ -946,27 +929,27 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
                 className={`cache-range-btn ${stopAtChapterEnd ? 'selected' : ''}`}
                 onClick={() => { setSleepRemainingMs(0); setStopAtChapterEnd(true) }}
               >
-                {t('audiobook.sleepChapter', '播完本章')}
+                播完本章
               </button>
               <button
                 type="button"
                 className="cache-range-btn"
                 onClick={() => { setSleepRemainingMs(0); setStopAtChapterEnd(false) }}
               >
-                {t('audiobook.sleepCancel', '取消定时')}
+                取消定时
               </button>
             </div>
             <small className="setting-hint">
               {sleepRemainingMs > 0
-                ? t('audiobook.sleepRemaining', { time: formatTime(sleepRemainingMs), defaultValue: `剩余 ${formatTime(sleepRemainingMs)} 后自动暂停` })
+                ? `剩余 ${formatTime(sleepRemainingMs)} 后自动暂停`
                 : stopAtChapterEnd
-                  ? t('audiobook.sleepChapterHint', '本章播完后自动暂停')
-                  : t('audiobook.sleepHint', '到点自动暂停，避免睡着后一直放')}
+                  ? '本章播完后自动暂停'
+                  : '到点自动暂停，避免睡着后一直放'}
             </small>
           </section>
 
           <section className="setting-section">
-            <span className="setting-label">{t('audiobook.skipSeconds', '快进/快退')}</span>
+            <span className="setting-label">快进/快退</span>
             <div className="page-modes">
               <button
                 type="button"
@@ -985,11 +968,11 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
                 30s
               </button>
             </div>
-            <small className="setting-hint">{t('audiobook.skipHint', '控制条上两个圆形按钮的步长（锁屏/耳机的快进快退同样生效）')}</small>
+            <small className="setting-hint">控制条上两个圆形按钮的步长（锁屏/耳机的快进快退同样生效）</small>
           </section>
 
           <section className="setting-section">
-            <span className="setting-label">{t('audiobook.continuous', '连续播放')}</span>
+            <span className="setting-label">连续播放</span>
             <div className="page-modes">
               <button
                 type="button"
@@ -997,7 +980,7 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
                 aria-pressed={settings.autoNextChapter}
                 onClick={() => updateSettings({ autoNextChapter: true })}
               >
-                {t('audiobook.continuousOn', '本章完自动下一章')}
+                本章完自动下一章
               </button>
               <button
                 type="button"
@@ -1005,10 +988,10 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
                 aria-pressed={!settings.autoNextChapter}
                 onClick={() => updateSettings({ autoNextChapter: false })}
               >
-                {t('audiobook.continuousOff', '本章完停止')}
+                本章完停止
               </button>
             </div>
-            <small className="setting-hint">{t('audiobook.continuousHint', '一章可能有多个音频分段，分段之间总是连续播放')}</small>
+            <small className="setting-hint">一章可能有多个音频分段，分段之间总是连续播放</small>
           </section>
         </div>
       </ReaderDrawer>
@@ -1035,8 +1018,8 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
           onClose={() => setSpeedOpen(false)}
           size="sm"
           theme={theme}
-          title={t('audiobook.speedTitle', '播放速度')}
-          closeLabel={t('common.close', '关闭')}
+          title="播放速度"
+          closeLabel="关闭"
           className="audiobook-speed-dialog"
         >
           <div className="audiobook-modal-body">
@@ -1049,7 +1032,7 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
               step={0.05}
               value={settings.rate}
               onChange={event => updateSettings({ rate: Number(event.target.value) })}
-              aria-label={t('audiobook.speed', '倍速')}
+              aria-label="倍速"
             />
             <div className="audiobook-rate-presets">
               {RATE_PRESETS.map(rate => (
@@ -1064,7 +1047,7 @@ export function AudiobookPlayerScreen({ openBook, startIndex, onClose, theme }: 
               ))}
             </div>
             <button type="button" className="subtle-button audiobook-rate-reset" onClick={() => updateSettings({ rate: 1 })}>
-              {t('audiobook.speedReset', '恢复 1.0x')}
+              恢复 1.0x
             </button>
           </div>
         </Dialog>

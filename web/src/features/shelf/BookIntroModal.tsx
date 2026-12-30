@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useTranslation } from 'react-i18next'
 import { api, type BookshelfItem } from '../../api'
 import type { ReaderTheme } from '../../readerSettings'
 import { cleanIntroText, clearCachedIntro, readCachedIntro, writeCachedIntro } from '../../shelfBookText'
@@ -24,7 +23,6 @@ export function BookIntroModal({
   onClose: () => void
   onIntroUpdated?: (intro: string | null) => void
 }) {
-  const { t } = useTranslation()
   useEscapeKey(true, onClose)
   // 空值统一成 null：否则「接口返回空简介」会把状态写成 ""，一旦 effect 依赖里含 intro
   // 就会立刻再发一次完全相同的详情请求（review 指出的重复请求）。
@@ -45,15 +43,15 @@ export function BookIntroModal({
         setIntro(text)
         writeCachedIntro(item.sourceId, item.bookUrl, text)
         onIntroUpdated?.(text)
-        toast.success(t('shelf.introRefreshed', '简介已刷新'))
+        toast.success('简介已刷新')
       } else {
         setIntro(null)
         clearCachedIntro(item.sourceId, item.bookUrl)
         onIntroUpdated?.(null)
-        toast.info(t('shelf.bookIntroEmpty', '这本书没有简介'))
+        toast.info('这本书没有简介')
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('shelf.introRefreshFailed', '刷新简介失败'))
+      toast.error(err instanceof Error ? err.message : '刷新简介失败')
     } finally {
       setRefreshing(false)
     }
@@ -92,12 +90,12 @@ export function BookIntroModal({
         onClick={event => event.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label={t('shelf.bookIntro', '书籍详情')}
+        aria-label="书籍详情"
       >
         <header className="book-intro-header">
           <div className="book-intro-title">
             <h3>{item.name}</h3>
-            <p>{item.author || t('common.unknownAuthor', '未知作者')}</p>
+            <p>{item.author || '未知作者'}</p>
           </div>
           <div className="book-intro-actions">
             <button
@@ -105,12 +103,12 @@ export function BookIntroModal({
               className="subtle-button"
               onClick={() => void refreshIntro()}
               disabled={refreshing}
-              title={t('shelf.introRefresh', '刷新简介')}
-              aria-label={t('shelf.introRefresh', '刷新简介')}
+              title="刷新简介"
+              aria-label="刷新简介"
             >
               {refreshing ? <ButtonSpinner /> : <Icon name="refresh" />}
             </button>
-            <button type="button" className="subtle-button close-btn" onClick={onClose} aria-label={t('common.close', '关闭')}>
+            <button type="button" className="subtle-button close-btn" onClick={onClose} aria-label="关闭">
               <Icon name="close" />
             </button>
           </div>
@@ -118,7 +116,7 @@ export function BookIntroModal({
         <div className="book-intro-body">
           {intro
             ? <p>{intro}</p>
-            : <p className="book-intro-empty">{loading ? t('common.loading', '加载中…') : t('shelf.bookIntroEmpty', '这本书没有简介')}</p>}
+            : <p className="book-intro-empty">{loading ? '加载中...' : '这本书没有简介'}</p>}
         </div>
       </div>
     </div>

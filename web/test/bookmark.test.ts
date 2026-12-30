@@ -22,7 +22,6 @@ const bookmarkModal = src('BookmarkListModal.tsx')
 const apiTs = src('api.ts')
 import { readAllStyles } from './readAllStyles'
 const stylesCss = readAllStyles()
-const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'] as const
 
 // ---------------------------------------------------------------------------
 // 1. 位置换算：书签存字符偏移（对齐备份 bookmark.json 的 chapterPos），
@@ -74,12 +73,12 @@ test('ReaderScreen - 桌面顶栏在设置按钮前保留书签入口', () => {
   const rightEnd = readerScreen.indexOf('/>', rightStart + 80)
   const header = readerScreen.slice(rightStart, rightEnd > rightStart ? readerScreen.indexOf('<ReaderTocDrawer', rightStart) : readerScreen.length)
   assert.ok(header.length > 0, '必须能切出顶栏操作区')
-  const bookmarkIndex = header.indexOf(`t('reader.bookmarks'`)
-  const settingsIndex = header.indexOf(`t('reader.settings'`)
+  const bookmarkIndex = header.indexOf(`label="书签"`)
+  const settingsIndex = header.indexOf(`label="阅读设置"`)
   assert.ok(bookmarkIndex >= 0, '顶栏必须有书签按钮')
   assert.ok(settingsIndex >= 0, '顶栏必须仍有设置按钮')
   assert.ok(bookmarkIndex < settingsIndex, '书签按钮必须在设置按钮之前')
-  assert.match(header, /<ReaderIconButton className="reader-desktop-action" label=\{t\('reader\.bookmarks'[^}]*\} icon="bookmark" onClick=\{\(\) => setShowBookmarks\(true\)\} \/>/)
+  assert.match(header, /<ReaderIconButton className="reader-desktop-action" label="书签" icon="bookmark" onClick=\{\(\) => setShowBookmarks\(true\)\} \/>/)
 })
 
 test('ReaderScreen - 底部导航四格均分，书签操作由更多菜单提供', () => {
@@ -90,8 +89,8 @@ test('ReaderScreen - 底部导航四格均分，书签操作由更多菜单提�
   assert.match(readerScreen, /onOpenMore=\{\(\) => moreDialogRef\.current\?\.showModal\(\)\}/)
   assert.match(stylesCss, /\.mobile-reader-nav\s*\{[^}]*grid-template-columns:\s*repeat\(4,\s*(?:1fr|minmax\(0,\s*1fr\))\)/)
   assert.match(readerMoreDialog, /className="reader-more-actions"/)
-  assert.match(readerMoreDialog, /t\('reader\.addBookmark'[^\n]*onAddBookmark/)
-  assert.match(readerMoreDialog, /t\('reader\.bookmarks'[^\n]*onOpenBookmarks/)
+  assert.match(readerMoreDialog, /'添加书签',\s*onAddBookmark/)
+  assert.match(readerMoreDialog, /'书签',\s*onOpenBookmarks/)
   assert.match(readerScreen, /onAddBookmark=\{\(\) => void chapterState\.addBookmarkHere\(\)\}/)
   assert.match(readerScreen, /onOpenBookmarks=\{\(\) => setShowBookmarks\(true\)\}/)
 })
@@ -119,7 +118,7 @@ test('ReaderScreen - 添加书签用当前比例 × 正文长度换算成章内�
   assert.match(chapterContentHook, /const offset = bookmarkOffsetFromPosition\(position, content\.length\)/)
   assert.match(chapterContentHook, /chapterPos: offset/)
   assert.match(chapterContentHook, /bookText: bookmarkSnippet\(content, offset\)/)
-  assert.match(chapterContentHook, /toast\.success\(t\('reader\.bookmarkAdded', '已添加书签'\)\)/)
+  assert.match(chapterContentHook, /toast\.success\('已添加书签'\)/)
   // 正文还没到手时不能写出一条位置错乱的书签
   assert.match(chapterContentHook, /if \(!chapter \|\| loading \|\| !content\)/)
 })
@@ -172,32 +171,4 @@ test('styles.css - 书签弹窗与列表的关键样式存在', () => {
 test('styles.css - 手机端顶栏容纳第三颗按钮（操作区自适应）', () => {
   assert.match(stylesCss, /@media \(max-width: 720px\) \{\s*\.reader-header \{ grid-template-columns: 80px minmax\(0, 1fr\) auto; \}/)
   assert.match(stylesCss, /@media \(max-width: 420px\) \{\s*\.reader-header \{ grid-template-columns: 40px minmax\(0, 1fr\) auto; \}/)
-})
-
-test('i18n - 书签相关 key 在四个语言里都齐全且非空', () => {
-  const keys = [
-    'bookmarks',
-    'addBookmark',
-    'noBookmarks',
-    'bookmarkAdded',
-    'bookmarkCount',
-    'bookmarkNote',
-    'bookmarkOriginalText',
-    'bookmarkNoText',
-    'bookmarkLoadFailed',
-    'bookmarkNeedsContent',
-    'jumpToBookmark',
-    'editBookmark',
-    'deleteBookmarkTitle',
-    'deleteBookmarkMessage',
-  ]
-  for (const locale of LOCALES) {
-    const data = JSON.parse(fs.readFileSync(path.resolve(here, `../src/i18n/locales/${locale}.json`), 'utf-8')) as
-      { reader: Record<string, string> }
-    for (const key of keys) {
-      const value = data.reader[key]
-      assert.equal(typeof value, 'string', `${locale} 缺少 reader.${key}`)
-      assert.ok((value ?? '').trim().length > 0, `${locale} 的 reader.${key} 不能为空`)
-    }
-  }
 })

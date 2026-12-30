@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useTranslation } from 'react-i18next'
 import type { ReaderTheme } from '../../readerSettings'
 import { Icon } from '../../icons'
 import { useEscapeKey } from '../../ui/useEscapeKey'
@@ -23,7 +22,6 @@ export function VariableEditorModal({
   onClose: () => void
   onSave: (value: string) => void
 }) {
-  const { t } = useTranslation()
   const [text, setText] = useState(value)
   useEscapeKey(!busy, onClose)
 
@@ -43,7 +41,7 @@ export function VariableEditorModal({
       >
         <header className="variable-editor-header">
           <h3>{title}</h3>
-          <button type="button" className="subtle-button close-btn" disabled={busy} onClick={onClose} aria-label={t('common.close', '关闭')}>
+          <button type="button" className="subtle-button close-btn" disabled={busy} onClick={onClose} aria-label="关闭">
             <Icon name="close" />
           </button>
         </header>
@@ -59,9 +57,9 @@ export function VariableEditorModal({
           <p className="variable-editor-hint">{hint}</p>
         </div>
         <footer className="variable-editor-actions">
-          <button type="button" className="subtle-button" disabled={busy} onClick={onClose}>{t('common.cancel', '取消')}</button>
+          <button type="button" className="subtle-button" disabled={busy} onClick={onClose}>取消</button>
           <button type="button" className="primary-button" disabled={busy} onClick={() => onSave(text)}>
-            {busy ? t('common.saving', '保存中…') : t('common.save', '保存')}
+            {busy ? '保存中...' : '保存'}
           </button>
         </footer>
       </div>

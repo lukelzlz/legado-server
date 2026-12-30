@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { Icon } from './icons'
 import { useTopLayerPopover } from './ui/topLayer'
 
@@ -69,7 +68,6 @@ class ToastStore {
 export const toast = new ToastStore()
 
 export function ToastContainer() {
-  const { t } = useTranslation()
   const [toasts, setToasts] = useState<ToastItem[]>([])
   const containerRef = useRef<HTMLDivElement | null>(null)
 
@@ -106,7 +104,7 @@ export function ToastContainer() {
               type="button"
               className="toast-close"
               onClick={() => toast.dismiss(item.id)}
-              aria-label={t('common.close')}
+              aria-label="关闭"
             >
               <Icon name="close" />
             </button>

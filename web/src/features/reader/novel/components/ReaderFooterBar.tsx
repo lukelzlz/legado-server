@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import type { Chapter } from '../../../../api'
 import { Icon } from '../../../../icons'
 
@@ -28,7 +27,6 @@ export function ReaderFooterBar({
   onToggleNightMode,
   onOpenMore,
 }: ReaderFooterBarProps) {
-  const { t } = useTranslation()
   const [sliderChapterIndex, setSliderChapterIndex] = useState(chapterIndex)
   const [isDraggingSlider, setIsDraggingSlider] = useState(false)
 
@@ -69,10 +67,10 @@ export function ReaderFooterBar({
           className="reader-chapter-btn prev"
           disabled={chapterIndex === 0 || loading}
           onClick={() => onChangeChapter(chapterIndex - 1, 'first')}
-          title={t('reader.prevChapter', '上一章')}
+          title="上一章"
         >
           <Icon name="arrowLeft" />
-          <span>{t('reader.prevChapter', '上一章')}</span>
+          <span>上一章</span>
         </button>
 
         <div className="reader-chapter-slider-wrap">
@@ -96,7 +94,7 @@ export function ReaderFooterBar({
                 handleSliderCommit()
               }
             }}
-            aria-label={t('reader.chapterProgress', '章节进度')}
+            aria-label="章节进度"
             style={{
               '--slider-percent': `${totalChapters > 1 ? (displayChapterIndex / (totalChapters - 1)) * 100 : 100}%`,
             } as React.CSSProperties}
@@ -108,25 +106,25 @@ export function ReaderFooterBar({
           className="reader-chapter-btn next"
           disabled={chapterIndex >= totalChapters - 1 || loading}
           onClick={() => onChangeChapter(chapterIndex + 1, 'first')}
-          title={t('reader.nextChapter', '下一章')}
+          title="下一章"
         >
-          <span>{t('reader.nextChapter', '下一章')}</span>
+          <span>下一章</span>
           <Icon name="arrowRight" />
         </button>
       </div>
 
-      <nav className="mobile-reader-nav" aria-label={t('reader.readingTools', '阅读工具')}>
+      <nav className="mobile-reader-nav" aria-label="阅读工具">
         <button type="button" className="subtle-button mobile-nav-btn" onClick={onOpenToc}>
-          <Icon name="list" /><span>{t('reader.catalog', '目录')}</span>
+          <Icon name="list" /><span>目录</span>
         </button>
         <button type="button" className="subtle-button mobile-nav-btn" onClick={onOpenSettings}>
-          <Icon name="sliders" /><span>{t('reader.typography', '排版')}</span>
+          <Icon name="sliders" /><span>排版</span>
         </button>
         <button type="button" className="subtle-button mobile-nav-btn" aria-pressed={isDarkTheme} onClick={onToggleNightMode}>
-          <Icon name="moon" /><span>{t('reader.themeDark', '夜读')}</span>
+          <Icon name="moon" /><span>夜读</span>
         </button>
         <button type="button" className="subtle-button mobile-nav-btn" aria-haspopup="dialog" onClick={onOpenMore}>
-          <Icon name="more" /><span>{t('common.more', '更多')}</span>
+          <Icon name="more" /><span>更多</span>
         </button>
       </nav>
     </footer>

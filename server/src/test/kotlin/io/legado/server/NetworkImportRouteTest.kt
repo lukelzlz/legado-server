@@ -18,7 +18,7 @@ import java.nio.file.Path
 /**
  * 网络书源导入两条路由的行为契约。
  *
- * 这里**只覆盖不需要真实网络的分支**（鉴权、CSRF、地址校验、票据校验与四语错误码）：
+ * 这里**只覆盖不需要真实网络的分支**（鉴权、CSRF、地址校验、票据校验与中文错误码）：
  * 拉取与解析逻辑由 [NetworkSourceImportTest] 用注入式 fetcher 覆盖，单测不该依赖外网。
  */
 class NetworkImportRouteTest {
@@ -96,10 +96,9 @@ class NetworkImportRouteTest {
             client.expectPreviewError(csrf, "http://localhost/a.json", "import_target_blocked")
             client.expectPreviewError(csrf, "http://169.254.169.254/latest/meta-data", "import_target_blocked")
 
-            // 4) 错误码稳定不变，但消息按 Accept-Language 走四语字典
+            // 4) 错误码稳定且错误消息直接返回中文提示
             val localized = client.post(previewPath) {
                 header(AuthService.CSRF_HEADER, csrf)
-                header(HttpHeaders.AcceptLanguage, "en-US")
                 contentType(ContentType.Application.Json)
                 setBody(NetworkImportPreviewRequest("http://127.0.0.1/a.json"))
             }
@@ -107,11 +106,7 @@ class NetworkImportRouteTest {
             val localizedError = localized.body<ApiError>()
             assertEquals("import_target_blocked", localizedError.code)
             assertTrue(
-                "en-US 下必须回英文文案，实际：${localizedError.message}",
-                localizedError.message.contains("blocked"),
-            )
-            assertFalse(
-                "en-US 下不应出现中文，实际：${localizedError.message}",
+                "必须返回中文错误文案，实际：${localizedError.message}",
                 localizedError.message.any { it.code in 0x4E00..0x9FFF },
             )
 

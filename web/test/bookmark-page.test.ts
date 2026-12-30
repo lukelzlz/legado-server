@@ -25,7 +25,6 @@ const header = src('AppHeader.tsx')
 const mainTsx = [src('app/router.ts'), src('app/App.tsx'), src('features/sources/SourcesPage.tsx')].join('\n')
 const apiTs = src('api.ts')
 const stylesCss = readAllStyles()
-const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'] as const
 
 const mark = (patch: Partial<BookmarkRecord>): BookmarkRecord => ({
   id: 1,
@@ -107,8 +106,8 @@ test('BookmarksPage - 左栏显示书名 / 作者 / 封面 / 条数', () => {
   assert.match(page, /<BookCover\b/)
   assert.match(page, /coverKey=\{book\.coverKey\}/)
   assert.match(page, /coverUrl=\{book\.coverUrl\}/)
-  assert.match(page, /\{book\.bookAuthor \|\| t\('common\.unknownAuthor'/)
-  assert.match(page, /bookmarks\.countBadge/)
+  assert.match(page, /\{book\.bookAuthor \|\| '未知作者'/)
+  assert.match(page, /`\$\{book\.count\} 条`/)
 })
 
 test('BookmarksPage - 删书签后必须重拉左栏（书签删光则该书从左栏消失）', () => {
@@ -124,8 +123,8 @@ test('BookmarksPage - 删书签后必须重拉左栏（书签删光则该书从�
 test('BookmarksPage - 两侧都能批量管理（左按书、右按 id）', () => {
   assert.match(page, /api\.deleteBookmarksBatch\(\{ ids: Array\.from\(rightSelected\) \}\)/)
   assert.match(page, /books: targets\.map\(book => \(\{ bookName: book\.bookName, bookAuthor: book\.bookAuthor \}\)\)/)
-  assert.match(page, /bookmarks\.batchDeleteBooks/)
-  assert.match(page, /bookmarks\.deleteSelected/)
+  assert.match(page, /删除所选书籍的书签/)
+  assert.match(page, /删除选中/)
   // 两侧各自的批量工具栏
   assert.equal((page.match(/className="source-batch-bar"/g) ?? []).length, 2)
 })
@@ -167,76 +166,18 @@ test('bookmarks.css - 书签页特有样式存在，且不含写死颜色（主�
 })
 
 // ---------------------------------------------------------------------------
-// 4. 四语言齐全
 // ---------------------------------------------------------------------------
-test('i18n - 书签页的 key 在四个语言里都齐全且非空', () => {
-  const keys = [
-    'title',
-    'loadFailed',
-    'searchBookPlaceholder',
-    'searchMarkPlaceholder',
-    'emptyBooks',
-    'noMatchingBooks',
-    'noMatchingMarks',
-    'countBadge',
-    'selectBookFirst',
-    'batchManage',
-    'batchBooksHint',
-    'batchBooksAria',
-    'batchMarksAria',
-    'deleteBookMarks',
-    'deleteSelected',
-    'batchDeleteBooks',
-    'deleteMarkConfirm',
-    'batchDeleteMarkConfirm',
-    'deleteBookConfirm',
-    'batchDeleteBookConfirm',
-    'marksDeleted',
-    // 封面链路（请求封面 / 手动设置 / 无封面标记）与「点书签跳转」
-    'requestCovers',
-    'requestCoversHint',
-    'coverTitle',
-    'coverUpload',
-    'coverSearchByTitle',
-    'coverFromSources',
-    'coverRemove',
-    'coverMissing',
-    'coverUpdated',
-    'openMark',
-    'notInShelf',
-  ]
-  for (const locale of LOCALES) {
-    const data = JSON.parse(fs.readFileSync(path.resolve(here, `../src/i18n/locales/${locale}.json`), 'utf-8')) as
-      { bookmarks: Record<string, string>; header: Record<string, string> }
-    for (const key of keys) {
-      const value = data.bookmarks[key]
-      assert.equal(typeof value, 'string', `${locale} 缺少 bookmarks.${key}`)
-      assert.ok((value ?? '').trim().length > 0, `${locale} 的 bookmarks.${key} 不能为空`)
-    }
-    assert.ok((data.header.bookmarks ?? '').trim().length > 0, `${locale} 缺少 header.bookmarks`)
-  }
-})
-
-// ---------------------------------------------------------------------------
-// 5. 批量栏三个真实缺陷（用户实测报障）
+// 4. 批量栏三个真实缺陷（用户实测报障）
 // ---------------------------------------------------------------------------
 
 /**
- * 「已选 {{count}} 项 0 / 24」：`common.selected` 里带 `{{count}}` 但调用处只把它当**标签**用
- * （后面紧跟 `<strong>{已选数量}</strong> / 总数`），于是模板占位符原样漏到界面上。
- * 该 key 被规则页 / 书签页 / 书源页三处共用 ⇒ 值必须是不带占位符的纯标签。
+ * 「已选 {{count}} 项 0 / 24」：`common.selected` 曾带 `{{count}}` 占位符泄漏到界面。
+ * 三处调用后面都紧跟真实计数，不得残留 `{{`。
  */
-test('批量栏 - common.selected 不得含 {{count}} 占位符（否则界面漏出模板原文）', () => {
-  for (const locale of LOCALES) {
-    const data = JSON.parse(fs.readFileSync(path.resolve(here, `../src/i18n/locales/${locale}.json`), 'utf-8')) as
-      { common: Record<string, string> }
-    const value = data.common.selected
-    assert.equal(typeof value, 'string', `${locale} 缺少 common.selected`)
-    assert.equal(/\{\{/.test(value ?? ''), false, `${locale} 的 common.selected 不能含占位符：${value}`)
-  }
-  // 三处调用后面都紧跟真实计数，不再传 count
+test('批量栏 - 已选标签不得残留模板占位符', () => {
   for (const source of [rulesPage, bookmarksPage, mainTsx]) {
-    assert.match(source, /t\('common\.selected', '已选'\)\} <strong>\{/)
+    assert.match(source, /已选 <strong>\{/)
+    assert.equal(source.includes('已选 {{count}}'), false)
   }
 })
 
@@ -259,7 +200,7 @@ test('书签批量 - 两个批量管理互斥：开一侧立刻收起另一侧',
 /** 批量栏必须有「取消」按钮（用户要求：书签与规则两处都要）。 */
 test('批量栏 - 书签页与规则页都提供「取消」按钮', () => {
   for (const [name, source] of [['书签页', bookmarksPage], ['规则页', rulesPage]] as const) {
-    assert.match(source, /\{t\('common\.cancel', '取消'\)\}/, `${name}的批量栏缺少取消按钮`)
+    assert.match(source, />\s*取消\s*<\/button>/, `${name}的批量栏缺少取消按钮`)
   }
 })
 
@@ -288,24 +229,24 @@ test('封面 - 书签页可请求封面、点封面手动设置（书源候选�
   assert.match(bookmarksPage, /api\.attachBookCover\(/)
   assert.match(bookmarksPage, /api\.uploadCover\(/)
   // 手动设置弹层：书源候选 + 上传本地图片 + 移除
-  assert.match(bookmarksPage, /coverFromSources/)
+  assert.match(bookmarksPage, /书源搜到的封面（点击使用）/)
   assert.match(bookmarksPage, /type="file"/)
   assert.match(bookmarksPage, /remove: true/)
   // 「无封面·已停止自动补抓」要有可见标记
   // 按作者名搜索：按钮 + 带 byAuthor 的请求 + 作者为空时禁用
-  assert.match(bookmarksPage, /coverSearchByAuthor/)
+  assert.match(bookmarksPage, /按作者名搜索/)
   assert.match(bookmarksPage, /loadCandidates\(coverFor, true\)/)
   // 按书名搜索：结果同样展示在下方，不自动套用
   assert.match(bookmarksPage, /loadCandidates\(coverFor, false\)/)
-  assert.match(bookmarksPage, /coverSearchByTitle/)
+  assert.match(bookmarksPage, /按书名搜索/)
   assert.doesNotMatch(bookmarksPage, /coverRefetch/)
   // 按钮要和「上传本地图片 / 按书名重新获取 / 移除封面」放在同一列（bookmark-cover-actions）里
-  assert.match(bookmarksPage, /bookmark-cover-actions[\s\S]{0,3000}coverSearchByAuthor/)
+  assert.match(bookmarksPage, /bookmark-cover-actions[\s\S]{0,3000}按作者名搜索/)
   assert.doesNotMatch(bookmarksPage, /bookmark-cover-candidates-head/)
   // 按钮文案固定（不再点一下就变成「改回按书名搜索」），结果直接展示在下面
   assert.match(bookmarksPage, /authorOnly/)
   assert.doesNotMatch(bookmarksPage, /coverSearchByName/)
-  assert.match(bookmarksPage, /bookmarks\.coverNoAuthor/)
+  assert.match(bookmarksPage, /这本书没有作者信息，无法按作者搜索/)
   assert.match(bookmarksPage, /book\.coverMissing && !book\.coverKey/)
 })
 

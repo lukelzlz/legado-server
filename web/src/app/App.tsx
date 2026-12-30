@@ -1,5 +1,4 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { api, type BookDetails, type BookshelfItem, type Chapter, setCsrfToken, type SourceSummary } from '../api'
 import { Login } from '../Login'
 import { type OpenBook, ReaderScreen } from '../ReaderScreen'
@@ -23,7 +22,6 @@ import { flushOfflineProgress } from '../offlineStorage'
 import { READER_STORAGE_KEY, readReaderSnapshot } from '../readerSnapshot'
 import { toast, ToastContainer } from '../Toast'
 import { ConfirmProvider } from '../ui/ConfirmDialog'
-import { changeAppLanguage, normalizeLocale } from '../i18n'
 import { AppShell } from './AppShell'
 import { type AppRoute, navigateToRoute, pageFromHash } from './router'
 import { SourcesPage } from '../features/sources/SourcesPage'
@@ -33,7 +31,6 @@ import { BookDetailPage } from '../features/shelf/BookDetailPage'
 import type { BookmarkJumpTarget } from '../features/shelf/shelfHelpers'
 
 export function App() {
-  const { t } = useTranslation()
   const [ready, setReady] = useState(false)
   const [authenticated, setAuthenticated] = useState(false)
   const [settings, setSettings] = useState<ReaderSettings>(loadReaderSettings)
@@ -112,14 +109,6 @@ export function App() {
       setCsrfToken(result.csrfToken ?? null)
       if (result.authenticated) {
         void api.sources().then(setSources).catch(() => undefined)
-        try {
-          const locRes = await api.getLocale()
-          if (locRes?.locale) {
-            await changeAppLanguage(normalizeLocale(locRes.locale))
-          }
-        } catch {
-          // Ignore locale sync errors
-        }
       }
     }).finally(() => setReady(true))
   }, [])
@@ -150,7 +139,7 @@ export function App() {
 
   const openReader = (book: OpenBook, index: number, origin: AppRoute = 'library', bookmark?: BookmarkJumpTarget) => {
     if (!Array.isArray(book.chapters) || book.chapters.length === 0) {
-      toast.error(t('reader.emptyChaptersHint', '没有拿到这本书的章节列表，通常是书源规则或目录缓存出了问题。返回书架重试一次，仍不行就换一个书源。'))
+      toast.error('没有拿到这本书的章节列表，通常是书源规则或目录缓存出了问题。返回书架重试一次，仍不行就换一个书源。')
       if (pageFromHash() === 'reader') {
         const fallback: AppRoute = origin === 'reader' ? 'shelf' : origin
         navigateToRoute(fallback, { replace: true })
@@ -233,7 +222,7 @@ export function App() {
     } catch {
       const resumeIdx = item.chapterIndex ?? 0
       const fallbackChapters: Chapter[] = [
-        { index: resumeIdx, title: t('shelf.chapterAt', '第 {{count}} 章', { count: resumeIdx + 1 }), url: item.tocUrl },
+        { index: resumeIdx, title: `第 ${resumeIdx + 1} 章`, url: item.tocUrl },
       ]
       openReader({
         details: safeDetails,
@@ -250,7 +239,7 @@ export function App() {
         },
         bookKind: item.bookKind,
       }, resumeIdx, readerOrigin)
-      toast.warning(t('reader.slowSourceOfflineFallback', '书源网络较慢，已为您进入离线阅读模式'))
+      toast.warning('书源网络较慢，已为您进入离线阅读模式')
     }
   }
 
@@ -270,12 +259,12 @@ export function App() {
         && (author === '' ? normalize(entry.author) === '' : normalize(entry.author) === author))
         ?? shelf.find(entry => normalize(entry.name) === name)
       if (!item) {
-        toast.error(t('bookmarks.notInShelf', '这本书不在书架里，无法跳转（书签仍保留）'))
+        toast.error('这本书不在书架里，无法跳转（书签仍保留）')
         return
       }
       await openShelfItem(item, { chapterIndex: target.chapterIndex, chapterPos: target.chapterPos })
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('common.failed', '操作失败'))
+      toast.error(error instanceof Error ? error.message : '失败')
     }
   }
 
@@ -295,7 +284,7 @@ export function App() {
   if (!ready) {
     return (
       <main className={`app-loading theme-${settings.theme}`}>
-        <span>{t('common.openingReader', '正在打开阅读空间...')}</span>
+        <span>正在打开阅读空间...</span>
       </main>
     )
   }
@@ -309,9 +298,6 @@ export function App() {
           <Login onLogin={() => {
             setAuthenticated(true)
             refreshSources()
-            void api.getLocale().then(locRes => {
-              if (locRes?.locale) void changeAppLanguage(normalizeLocale(locRes.locale))
-            }).catch(() => undefined)
           }} />
         </div>
       </ConfirmProvider>

@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { api, type ExploreCategory, type ExploreSourceItem, type SearchResult, type BookshelfItem } from './api'
 import { BookCover } from './BookCover'
 import { Icon } from './icons'
@@ -15,7 +14,6 @@ interface ExplorePageProps {
 }
 
 export function ExplorePage({ onOpen }: ExplorePageProps) {
-  const { t } = useTranslation()
 
   // 书源与分类状态
   const [sources, setSources] = useState<ExploreSourceItem[]>([])
@@ -65,7 +63,7 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
       })
       .catch(err => {
         if (!active) return
-        toast.error(err.message || t('explore.noExploreSources', '暂无支持发现页的书源'))
+        toast.error(err.message || '暂无支持发现页的书源')
       })
       .finally(() => {
         if (active) setLoadingSources(false)
@@ -73,7 +71,7 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
     return () => {
       active = false
     }
-  }, [t])
+  }, [])
 
   // 当前选中的书源对象
   const currentSource = useMemo(() => {
@@ -125,7 +123,7 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
       })
       .catch(err => {
         if (!active) return
-        toast.error(err.message || t('explore.noCategories', '该书源未配置有效分类'))
+        toast.error(err.message || '该书源未配置有效分类')
       })
       .finally(() => {
         if (active) setLoadingCategories(false)
@@ -134,7 +132,7 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
     return () => {
       active = false
     }
-  }, [selectedSourceId, t])
+  }, [selectedSourceId])
 
   // 当选中的分类变化时，重置并加载书籍列表
   useEffect(() => {
@@ -161,7 +159,7 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
       })
       .catch(err => {
         if (!active) return
-        const msg = err instanceof Error && err.message ? err.message : t('explore.loadBooksFailed', '书籍列表加载失败，请重试')
+        const msg = err instanceof Error && err.message ? err.message : '书籍列表加载失败，请重试'
         setBooksError(msg)
         toast.error(msg)
       })
@@ -172,7 +170,7 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
     return () => {
       active = false
     }
-  }, [selectedSourceId, selectedCategory, booksRetryTick, t])
+  }, [selectedSourceId, selectedCategory, booksRetryTick])
 
   // 加载更多
   const handleLoadMore = async () => {
@@ -183,7 +181,7 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
       const more = await api.exploreBooks(selectedSourceId, selectedCategory.url, nextPage)
       if (more.length === 0) {
         setHasMore(false)
-        toast.info(t('explore.noMoreBooks', '没有更多书籍了'))
+        toast.info('没有更多书籍了')
       } else {
         setBooks(prev => [...prev, ...more])
         setPage(nextPage)
@@ -229,7 +227,7 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
       const loaded = await loadSourceBook(book)
       setDetailBook(loaded)
     } catch (err: unknown) {
-      setDetailError(err instanceof Error ? err.message : t('explore.loadBooksFailed', '书籍列表加载失败，请重试'))
+      setDetailError(err instanceof Error ? err.message : '书籍列表加载失败，请重试')
     } finally {
       setDetailLoading(false)
     }
@@ -255,7 +253,7 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
         sourceKind: book.kind,
       })
       setShelfBooks(prev => [...prev, saved])
-      toast.success(t('shelf.addedToShelfToast', { name: book.name, defaultValue: `《${book.name}》已加入书架` }))
+      toast.success(`《${book.name}》已加入书架`)
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err)
       toast.error(msg)
@@ -287,7 +285,7 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
       <aside className="explore-sidebar">
         <div className="explore-sidebar-section">
           <div className="explore-source-select-header">
-            <h3>{t('explore.selectSource', '选择书源')}</h3>
+            <h3>选择书源</h3>
             <span className="explore-source-count-badge">
               {filteredSources.length}
             </span>
@@ -298,16 +296,16 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
               type="text"
               value={sourceQuery}
               onChange={e => setSourceQuery(e.target.value)}
-              placeholder={t('explore.searchSourcePlaceholder', '筛选书源...')}
+              placeholder="筛选书源..."
               className="explore-source-filter-input"
             />
           </div>
 
           <div className="explore-source-list" role="list">
             {loadingSources ? (
-              <div className="explore-loading-hint">{t('explore.loadingCategories', '正在加载分类...')}</div>
+              <div className="explore-loading-hint">正在加载分类...</div>
             ) : filteredSources.length === 0 ? (
-              <div className="explore-empty-hint">{t('explore.noExploreSources', '暂无支持发现页的书源')}</div>
+              <div className="explore-empty-hint">暂无支持发现页的书源</div>
             ) : (
               filteredSources.map(s => (
                 <button
@@ -327,13 +325,13 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
         {/* 分类栏目 */}
         <div className="explore-sidebar-section explore-categories-section">
           <div className="explore-category-header">
-            <h3>{currentSource?.name ? `${currentSource.name}` : t('explore.title', '发现')}</h3>
+            <h3>{currentSource?.name ? `${currentSource.name}` : '发现'}</h3>
           </div>
 
           {loadingCategories ? (
-            <div className="explore-loading-hint">{t('explore.loadingCategories', '正在加载分类...')}</div>
+            <div className="explore-loading-hint">正在加载分类...</div>
           ) : categories.length === 0 ? (
-            <div className="explore-empty-hint">{t('explore.noCategories', '该书源未配置有效分类')}</div>
+            <div className="explore-empty-hint">该书源未配置有效分类</div>
           ) : (
             <div className="explore-category-tree">
               {categories.map((cat, idx) => (
@@ -374,7 +372,7 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
       <section className="explore-content">
         <header className="explore-content-header">
           <div className="explore-content-title-area">
-            <h2>{selectedCategory?.title || t('explore.title', '发现')}</h2>
+            <h2>{selectedCategory?.title || '发现'}</h2>
             {currentSource && (
               <span className="explore-content-source-name">
                 {currentSource.name}
@@ -383,7 +381,7 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
           </div>
           {books.length > 0 && (
             <span className="explore-content-count">
-              {t('library.statResultCount', { count: books.length, defaultValue: `结果 ${books.length}` })}
+              {`结果 ${books.length}`}
             </span>
           )}
         </header>
@@ -391,7 +389,7 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
         {loadingBooks ? (
           <div className="explore-loading-books">
             <div className="explore-spinner" />
-            <p>{t('explore.loadingBooks', '正在加载书籍...')}</p>
+            <p>正在加载书籍...</p>
           </div>
         ) : booksError ? (
           <EmptyState
@@ -405,7 +403,7 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
                 onClick={() => setBooksRetryTick(tick => tick + 1)}
               >
                 <Icon name="refresh" width={14} height={14} />
-                <span>{t('common.retry', '重试')}</span>
+                <span>重试</span>
               </button>
             }
           />
@@ -413,8 +411,8 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
           <EmptyState
             className="explore-empty-books"
             icon={<Icon name="search" width={40} height={40} className="explore-empty-icon" />}
-            title={t('explore.noBooks', '该分类下暂无书籍')}
-            description={t('explore.selectSourceHint', '按书源与分类浏览推荐书籍')}
+            title="该分类下暂无书籍"
+            description="按书源与分类浏览推荐书籍"
           />
         ) : (
           <>
@@ -469,10 +467,10 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
                           className={`explore-action-btn ${inShelf ? 'in-shelf' : 'add-shelf'}`}
                           onClick={() => handleAddToShelf(book)}
                           disabled={inShelf || adding}
-                          title={inShelf ? t('explore.inShelf', '已在书架') : t('explore.addToShelf', '加入书架')}
+                          title={inShelf ? '已在书架' : '加入书架'}
                         >
                           <Icon name={inShelf ? 'check' : 'plus'} width={14} height={14} />
-                          <span>{adding ? t('explore.addingToShelf', '加入中...') : inShelf ? t('explore.inShelf', '已在书架') : t('explore.addToShelf', '加入书架')}</span>
+                          <span>{adding ? '加入中...' : inShelf ? '已在书架' : '加入书架'}</span>
                         </button>
 
                         <button
@@ -480,10 +478,10 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
                           className="explore-action-btn primary"
                           onClick={() => handleOpenReader(book)}
                           disabled={opening}
-                          title={t('explore.readNow', '立即阅读')}
+                          title="立即阅读"
                         >
                           <Icon name="book" width={14} height={14} />
-                          <span>{opening ? t('library.reading', '正在打开...') : t('explore.readNow', '立即阅读')}</span>
+                          <span>{opening ? '正在打开...' : '立即阅读'}</span>
                         </button>
                       </div>
                     </div>
@@ -500,11 +498,11 @@ export function ExplorePage({ onOpen }: ExplorePageProps) {
                   onClick={handleLoadMore}
                   disabled={loadingMore}
                 >
-                  {loadingMore ? t('explore.loadingMore', '加载中...') : t('explore.loadMore', '加载更多')}
+                  {loadingMore ? '加载中...' : '加载更多'}
                 </button>
               </div>
             ) : (
-              <div className="explore-no-more">{t('explore.noMoreBooks', '没有更多书籍了')}</div>
+              <div className="explore-no-more">没有更多书籍了</div>
             )}
           </>
         )}

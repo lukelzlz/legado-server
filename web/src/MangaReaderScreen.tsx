@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { api, type Chapter, type MangaImageItem, type SearchResult } from './api'
 import { Icon } from './icons'
 import { isLocalBook } from './localBook'
@@ -70,7 +69,6 @@ export function mangaCacheProgressMarkup(props: {
 }
 
 export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: MangaReaderScreenProps) {
-  const { t } = useTranslation()
   const confirmDialog = useConfirm()
 
   const [activeBook, setActiveBook] = useState<OpenBook>(openBook)
@@ -115,7 +113,7 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
   const chrome = useReaderChrome({
     bookName: activeBook.details.name,
     chapterTitle: chapter?.title,
-    serverTitle: t('reader.serverTitle', '阅读服务器'),
+    serverTitle: '阅读服务器',
     docked: !settings.autoHideToolbars,
     initialToolbarsVisible: true,
     autoHideDelayMs: AUTO_HIDE_DELAY_MS,
@@ -163,7 +161,7 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
     const target = chapters[chapterIndex]
     if (!target) {
       setImages([])
-      setError(t('manga.noChapters', '本书没有可阅读的章节'))
+      setError('本书没有可阅读的章节')
       setLoading(false)
       return
     }
@@ -183,7 +181,7 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
         setOfflineSnapshot(false)
         setFailed(new Set(list.filter(item => item.status === 'failed').map(item => item.index)))
         if (list.length === 0) {
-          setError(t('manga.emptyManifest', '图片规则未提取到任何图片，请检查该书源的正文规则'))
+          setError('图片规则未提取到任何图片，请检查该书源的正文规则')
         } else {
           persist(chapterIndex, 0, list.length)
           void putMangaManifest({
@@ -211,13 +209,13 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
         }
         setImages([])
         setOfflineSnapshot(false)
-        setError(err instanceof Error ? err.message : t('manga.loadFailed', '图片清单加载失败'))
+        setError(err instanceof Error ? err.message : '图片清单加载失败')
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [chapterIndex, retryNonce, chapters, activeBook.details.sourceId, activeBook.bookUrl, persist, t])
+  }, [chapterIndex, retryNonce, chapters, activeBook.details.sourceId, activeBook.bookUrl, persist])
 
   const refreshCachedChapters = useCallback(() => {
     void api.getCachedChapters(activeBook.details.sourceId, activeBook.bookUrl)
@@ -287,13 +285,13 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
     try {
       if (inShelf) {
         const ok = await confirmDialog({
-          message: t('shelf.removeFromShelfConfirm', { name: details.name, defaultValue: `移出“${details.name}”将清除书架、阅读进度和缓存封面，确定继续吗？` }),
+          message: `确定将《${details.name}》从书架移除吗？本地缓存与阅读进度将一并清除。`,
           tone: 'danger',
         })
         if (!ok) return
         await api.removeFromBookshelf(details.sourceId, activeBook.bookUrl)
         setInShelf(false)
-        toast.info(t('reader.removedFromShelfToast', { name: details.name, defaultValue: `《${details.name}》已移出书架` }))
+        toast.info(`《${details.name}》已移出书架`)
         return
       }
       const fallbackCover = details.coverUrl || details.alternateSources?.find(s => s.coverUrl?.trim())?.coverUrl?.trim()
@@ -308,11 +306,11 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
         intro: details.intro,
       })
       setInShelf(true)
-      toast.success(t('reader.addedToShelfToast', { name: details.name, defaultValue: `《${details.name}》已加入书架` }))
+      toast.success(`《${details.name}》已加入书架`)
     } catch {
-      toast.error(t('shelf.toggleShelfFailed', '操作书架失败'))
+      toast.error('操作书架失败')
     }
-  }, [activeBook, confirmDialog, inShelf, t])
+  }, [activeBook, confirmDialog, inShelf])
 
   const requestOffline = useCallback((ahead: number, from = chapterIndex) => {
     const remaining = chapters.length - 1 - from
@@ -326,18 +324,18 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
           setPrefetchFailure(null)
           toast.success(
             whole
-              ? t('manga.offlineQueuedAll', '已加入整本离线队列（后台缓存，可继续阅读）')
-              : t('manga.offlineQueued', { count: span + 1, defaultValue: `已加入离线队列（共 ${span + 1} 章）` }),
+              ? '已加入整本离线队列（后台缓存，可继续阅读）'
+              : `已加入离线队列（共 ${span + 1} 章）`,
           )
         } else {
-          toast.info(t('manga.offlineNothing', '没有需要缓存的内容'))
+          toast.info('没有需要缓存的内容')
         }
       })
-      .catch(() => toast.error(t('manga.offlineFailed', '离线缓存请求失败')))
-  }, [chapters.length, chapterIndex, activeBook.details.sourceId, activeBook.bookUrl, t])
+      .catch(() => toast.error('离线缓存请求失败'))
+  }, [chapters.length, chapterIndex, activeBook.details.sourceId, activeBook.bookUrl])
 
   const handleSwitchSource = useCallback(async (chosen: { result: SearchResult; chapters: Chapter[]; targetChapterIndex: number }) => {
-    const switched = await switchBookSource(activeBook, chosen, t('common.unknown', '未知书名'))
+    const switched = await switchBookSource(activeBook, chosen, '未知')
     const { sourceId, bookUrl } = switched.previous
 
     setActiveBook(prev => ({ ...prev, ...switched.book }))
@@ -350,9 +348,8 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
 
     notifySourceSwitchFallback(
       remapChapterAfterSourceSwitch(chosen.chapters, chapters[chapterIndex]?.title, chapterIndex),
-      t,
     )
-  }, [activeBook, chapters, chapterIndex, t])
+  }, [activeBook, chapters, chapterIndex])
 
   const requestOfflineRange = useCallback((fromChapter: number, toChapter: number) => {
     const totalCount = chapters.length
@@ -368,11 +365,11 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
       await api.cancelMangaPrefetch(activeBook.details.sourceId, activeBook.bookUrl)
       setOfflineRunning(false)
       setPrefetchProgress(null)
-      toast.info(t('reader.cancelledCacheToast', { name: activeBook.details.name, defaultValue: `已取消《${activeBook.details.name}》的离线缓存` }))
+      toast.info(`已取消《${activeBook.details.name}》的离线缓存`)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('reader.cancelCacheFailed', '无法取消缓存'))
+      toast.error(err instanceof Error ? err.message : '无法取消缓存')
     }
-  }, [activeBook.details.sourceId, activeBook.bookUrl, activeBook.details.name, t])
+  }, [activeBook.details.sourceId, activeBook.bookUrl, activeBook.details.name])
 
   const downloadToDevice = useCallback(() => {
     requestOffline(chapters.length, 0)
@@ -496,12 +493,12 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
         left={
           <>
             <ReaderIconButton
-              label={t('manga.back', '返回')}
+              label="返回"
               icon="arrowLeft"
               onClick={() => { persist(chapterIndex, activeImage, Math.max(1, total)); onClose() }}
             />
             <ReaderIconButton
-              label={t('reader.catalog', '目录')}
+              label="目录"
               icon="list"
               onClick={() => { chrome.toggleDrawer('toc'); revealToolbars() }}
             />
@@ -510,12 +507,12 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
         right={
           <>
             {total > 0 && (
-              <span className="manga-counter" title={t('manga.imageProgressHint', '已加载图片数 / 总张数')}>
+              <span className="manga-counter" title="已加载图片数 / 总张数">
                 {loadedCount < total ? `${loadedCount}/${total}` : `${activeImage + 1}/${total}`}
               </span>
             )}
             <ReaderIconButton
-              label={t('reader.settings', '阅读设置')}
+              label="阅读设置"
               icon="settings"
               onClick={() => { chrome.toggleDrawer('settings'); revealToolbars() }}
             />
@@ -532,7 +529,7 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
       {offlineSnapshot && (
         <div className="manga-offline-banner" role="status">
           <Icon name="cloudDownload" />
-          <span>{t('manga.offlineBanner', '离线阅读：本章用的是本机已缓存的图片，缺图会明确标出')}</span>
+          <span>离线阅读：本章用的是本机已缓存的图片，缺图会明确标出</span>
         </div>
       )}
 
@@ -540,18 +537,18 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
         side="left"
         open={activeDrawer === 'toc'}
         onClose={() => setActiveDrawer(null)}
-        ariaLabel={t('reader.tocDrawer', '目录抽屉')}
+        ariaLabel="目录抽屉"
         icon="list"
-        title={t('reader.toc', '目录')}
-        subtitle={t('reader.totalChapters', { count: chapters.length, defaultValue: `共 ${chapters.length} 章` })}
-        closeLabel={t('reader.closeToc', '关闭目录')}
+        title="目录"
+        subtitle={`共 ${chapters.length} 章`}
+        closeLabel="关闭目录"
       >
         <div className="chapter-search">
           <Icon name="search" />
           <input
             value={chapterQuery}
             onChange={event => setChapterQuery(event.target.value)}
-            placeholder={t('reader.searchChapter', '搜索章节')}
+            placeholder="搜索章节"
           />
         </div>
         <VirtualChapterList
@@ -573,10 +570,10 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
           serverPlanned={prefetchProgress?.planned ?? 0}
           onCancelServerCache={() => void cancelOffline()}
           includeCurrentButton
-          currentButtonLabel={t('manga.offlineCurrent', '本章')}
-          currentButtonTitle={t('manga.offlineCurrentTitle', '缓存当前这一章的全部图片')}
+          currentButtonLabel="本章"
+          currentButtonTitle="缓存当前这一章的全部图片"
           onCacheCurrent={() => requestOffline(0)}
-          allButtonTitle={t('manga.offlineAllTitle', '缓存整本漫画（GC 永不自动淘汰）')}
+          allButtonTitle="缓存整本漫画（GC 永不自动淘汰）"
           onCacheNext50={() => requestOffline(50)}
           onCacheNext100={() => requestOffline(100)}
           onCacheAll={() => requestOffline(chapters.length)}
@@ -586,16 +583,12 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
           onOpenManageCache={() => setOfflineStatsModal(true)}
           hint={
             offlineRunning
-              ? t('manga.offlineRunning', '正在后台缓存，目录里绿点表示该章已可离线阅读')
-              : t('manga.offlineHint', { count: cachedChapters.size, defaultValue: `已离线 ${cachedChapters.size} 章 · 绿点表示整章可离线阅读` })
+              ? '正在后台缓存，目录里绿点表示该章已可离线阅读'
+              : `已离线 ${cachedChapters.size} 章 · 绿点表示整章可离线阅读`
           }
           failureHint={
             prefetchFailure
-              ? t('reader.cacheFailedImages', {
-                count: prefetchFailure.failed,
-                reason: prefetchFailure.reason || t('common.unknownReason', '未知原因'),
-                defaultValue: `${prefetchFailure.failed} 张图片缓存失败（最近：${prefetchFailure.reason || '未知原因'}），可稍后重试`,
-              })
+              ? `${prefetchFailure.failed} 张图片缓存失败（最近：${prefetchFailure.reason || '未知原因'}），可稍后重试`
               : undefined
           }
           inShelf={inShelf}
@@ -608,14 +601,14 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
         side="right"
         open={activeDrawer === 'settings'}
         onClose={() => setActiveDrawer(null)}
-        ariaLabel={t('manga.settingsDrawer', '漫画设置抽屉')}
+        ariaLabel="漫画设置抽屉"
         icon="settings"
-        title={t('manga.settings', '漫画设置')}
-        closeLabel={t('common.close', '关闭')}
+        title="漫画设置"
+        closeLabel="关闭"
       >
         <div className="drawer-scroll-content">
           <section className="setting-section">
-            <span className="setting-label">{t('manga.imageFit', '图片适配')}</span>
+            <span className="setting-label">图片适配</span>
             <div className="page-modes">
               <button
                 type="button"
@@ -623,7 +616,7 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
                 aria-pressed={settings.fit === 'width'}
                 onClick={() => updateSettings({ fit: 'width' })}
               >
-                {t('manga.fitWidth', '适宽')}
+                适宽
               </button>
               <button
                 type="button"
@@ -631,17 +624,17 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
                 aria-pressed={settings.fit === 'original'}
                 onClick={() => updateSettings({ fit: 'original' })}
               >
-                {t('manga.fitOriginal', '原始尺寸')}
+                原始尺寸
               </button>
             </div>
             <small className="setting-hint">
               {settings.fit === 'width'
-                ? t('manga.fitWidthHint', '图片撑满屏幕宽度，适合条漫与单页阅读')
-                : t('manga.fitOriginalHint', '按原始像素显示，大图可左右拖动查看细节')}
+                ? '图片撑满屏幕宽度，适合条漫与单页阅读'
+                : '按原始像素显示，大图可左右拖动查看细节'}
             </small>
           </section>
           <section className="setting-section">
-            <span className="setting-label">{t('manga.immersive', '沉浸阅读')}</span>
+            <span className="setting-label">沉浸阅读</span>
             <div className="page-modes">
               <button
                 type="button"
@@ -649,7 +642,7 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
                 aria-pressed={settings.autoHideToolbars}
                 onClick={() => updateSettings({ autoHideToolbars: true })}
               >
-                {t('manga.autoHideOn', '自动隐藏工具条')}
+                自动隐藏工具条
               </button>
               <button
                 type="button"
@@ -657,10 +650,10 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
                 aria-pressed={!settings.autoHideToolbars}
                 onClick={() => updateSettings({ autoHideToolbars: false })}
               >
-                {t('manga.autoHideOff', '常驻显示')}
+                常驻显示
               </button>
             </div>
-            <small className="setting-hint">{t('manga.immersiveHint', '自动隐藏时单击画面可唤出工具条')}</small>
+            <small className="setting-hint">自动隐藏时单击画面可唤出工具条</small>
           </section>
         </div>
       </ReaderDrawer>
@@ -683,8 +676,8 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
 
       <section className="manga-scroll" ref={scrollRef} onClick={toggleToolbars}>
         {loading && (
-          <div className="reader-loading-container" aria-label={t('manga.loading', '正在加载图片清单')}>
-            <div className="reader-loading-badge"><span className="reader-loading-spinner-ring" />{t('manga.loading', '正在加载图片清单')}</div>
+          <div className="reader-loading-container" aria-label="正在加载图片清单">
+            <div className="reader-loading-badge"><span className="reader-loading-spinner-ring" />正在加载图片清单</div>
           </div>
         )}
         {!loading && error && (
@@ -692,10 +685,10 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
             <p className="reader-error">{error}</p>
             <div className="manga-error-actions">
               <button type="button" className="subtle-button" onClick={event => { event.stopPropagation(); setRetryNonce(n => n + 1) }}>
-                {t('manga.retry', '重试')}
+                重试
               </button>
               <button type="button" className="subtle-button" onClick={event => { event.stopPropagation(); changeChapter(chapterIndex + 1) }} disabled={chapterIndex >= chapters.length - 1}>
-                {t('manga.nextChapter', '下一章')}
+                下一章
               </button>
             </div>
           </div>
@@ -710,17 +703,17 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
             {failed.has(item.index) ? (
               <button type="button" className="manga-image-failed" onClick={event => { event.stopPropagation(); retryImage(item.index) }}>
                 <Icon name="image" />
-                <span>{t('manga.imageFailed', { index: item.index + 1, defaultValue: `第 ${item.index + 1} 张加载失败，点击重试` })}</span>
+                <span>{`第 ${item.index + 1} 张加载失败，点击重试`}</span>
                 <small>
                   {offlineSnapshot
-                    ? t('manga.imageMissingOffline', '该图没有缓存到本机（离线状态下拉不到）。联网后重试即可补上。')
-                    : t('manga.imageFailedHint', '服务端已尝试带书源的 Referer/Cookie 代抓；反复失败通常意味着该源需要登录，或图床链接已失效')}
+                    ? '该图没有缓存到本机（离线状态下拉不到）。联网后重试即可补上。'
+                    : '服务端已尝试带书源的 Referer/Cookie 代抓；反复失败通常意味着该源需要登录，或图床链接已失效'}
                 </small>
               </button>
             ) : (
               <img
                 src={api.imageUrl(item.key)}
-                alt={t('manga.imageAlt', { index: item.index + 1, defaultValue: `第 ${item.index + 1} 张` })}
+                alt={`第 ${item.index + 1} 张`}
                 loading={item.index < 3 ? 'eager' : 'lazy'}
                 decoding="async"
                 onLoad={() => markLoaded(item.index)}
@@ -732,7 +725,7 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
         {!loading && !error && total > 0 && (
           <div className="manga-end-of-chapter">
             <button type="button" className="subtle-button" onClick={event => { event.stopPropagation(); changeChapter(chapterIndex + 1) }} disabled={chapterIndex >= chapters.length - 1}>
-              {t('manga.nextChapter', '下一章')}
+              下一章
             </button>
           </div>
         )}
@@ -740,7 +733,7 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
 
       <footer className="reader-floating-footer" inert={activeDrawer !== null} onClick={event => event.stopPropagation()}>
         <div className="reader-chapter-control-bar">
-          <button type="button" className="reader-chapter-btn prev" disabled={chapterIndex <= 0} onClick={() => changeChapter(chapterIndex - 1)} aria-label={t('manga.prevChapter', '上一章')}>
+          <button type="button" className="reader-chapter-btn prev" disabled={chapterIndex <= 0} onClick={() => changeChapter(chapterIndex - 1)} aria-label="上一章">
             <Icon name="arrowLeft" />
           </button>
           <div className="reader-chapter-slider-wrap">
@@ -761,17 +754,17 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
               onKeyUp={event => {
                 if (event.key === 'Enter' || event.key === ' ') handleSliderCommit()
               }}
-              aria-label={t('manga.chapterSlider', '章节进度')}
+              aria-label="章节进度"
             />
           </div>
-          <button type="button" className="reader-chapter-btn next" disabled={chapterIndex >= chapters.length - 1} onClick={() => changeChapter(chapterIndex + 1)} aria-label={t('manga.nextChapter', '下一章')}>
+          <button type="button" className="reader-chapter-btn next" disabled={chapterIndex >= chapters.length - 1} onClick={() => changeChapter(chapterIndex + 1)} aria-label="下一章">
             <Icon name="arrowRight" />
           </button>
         </div>
 
-        <nav className="mobile-reader-nav manga-mobile-nav" aria-label={t('reader.readingTools', '阅读工具')}>
+        <nav className="mobile-reader-nav manga-mobile-nav" aria-label="阅读工具">
           <button type="button" className="subtle-button mobile-nav-btn" onClick={() => { chrome.openDrawer('toc'); revealToolbars() }}>
-            <Icon name="list" /><span>{t('reader.catalog', '目录')}</span>
+            <Icon name="list" /><span>目录</span>
           </button>
           <button
             type="button"
@@ -779,10 +772,10 @@ export function MangaReaderScreen({ openBook, startIndex, onClose, theme }: Mang
             aria-pressed={settings.fit === 'original'}
             onClick={() => updateSettings({ fit: settings.fit === 'width' ? 'original' : 'width' })}
           >
-            <Icon name="image" /><span>{settings.fit === 'width' ? t('manga.fitWidth', '适宽') : t('manga.fitOriginal', '原始尺寸')}</span>
+            <Icon name="image" /><span>{settings.fit === 'width' ? '适宽' : '原始尺寸'}</span>
           </button>
           <button type="button" className="subtle-button mobile-nav-btn" onClick={() => { chrome.openDrawer('settings'); revealToolbars() }}>
-            <Icon name="settings" /><span>{t('reader.settings', '设置')}</span>
+            <Icon name="settings" /><span>阅读设置</span>
           </button>
         </nav>
       </footer>

@@ -5,8 +5,6 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-// 先初始化 i18n，让 t() 解析到真实文案（与 search-scope-bar.test.ts 同一条路径）。
-import '../src/i18n'
 import { clearSearchInput, handleSearchKeyDown, SearchBox } from '../src/SearchBox.tsx'
 
 /**

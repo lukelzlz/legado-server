@@ -15,7 +15,6 @@
 [![React](https://img.shields.io/badge/React-19.1.0-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8.3-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Vite](https://img.shields.io/badge/Vite-6.3.5-646CFF?logo=vite&logoColor=white)](https://vitejs.dev/)
-[![i18n](https://img.shields.io/badge/i18n-4%20Locales-brightgreen?logo=translate&logoColor=white)](#-全栈多语言-i18n)
 [![SQLite](https://img.shields.io/badge/SQLite-WAL_Mode-003B57?logo=sqlite&logoColor=white)](https://sqlite.org/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
 [![阿里云计算巢一键部署](https://img.shields.io/badge/阿里云计算巢-一键部署-FF6A00?logo=alibabacloud&logoColor=white)](https://computenest.console.aliyun.com/service/instance/create/cn-hangzhou?type=user&ServiceId=service-533806288add4002b02a)
@@ -150,7 +149,6 @@ cd web && npm install && npm run dev
 |---|---|
 | **🚀 无头服务端** | 纯 Kotlin JVM + Ktor 非阻塞架构，毫秒级冷启动；内置 **Rhino JS 沙箱 + Jsoup + JsonPath**，深度兼容 Legado JSON 规则与 `@js:` 脚本；SQLite WAL 高性能持久化。 |
 | **📖 沉浸式阅读器** | 自研 `VirtualChapterList` 虚拟滚动（5,000+ 章节毫秒秒开、60FPS 流畅滚动）；单书源秒开避免级联风暴；滚动/分栏双排版、深色/羊皮纸主题、多字体微调。 |
-| **🌐 全栈多语言** | 原生支持 **简中 (`zh-CN`) / 繁中 (`zh-TW`) / 英文 (`en-US`) / 日文 (`ja-JP`)**；顶栏 2×2 网格切换；服务端 `Accept-Language` 契约国际化，语言偏好云端漫游落库。 |
 | **🔄 跨端进度同步** | 深度适配手机端 WebDAV `legado/bookProgress/` 协议；开书时比较章节下标智能对齐，翻页实时回写，实现**手机端 ↔ 网页端双向无缝衔接**。 |
 | **🗂️ 书源分组与检索** | 独立分组管理面板（分组统计、重命名、解绑删除、批量加入/移出）；书库页提供专属**范围选项卡**（全部/各分组/未分组），单组定向搜索提速降耗。 |
 | **📚 本地书与智能排版** | 书架拖拽上传 `.txt` / `.epub`；自动识别 UTF-8/GBK 编码，秒级智能正则分章；自动动态生成矢量艺术字 SVG 封面；阅读享同等目录虚拟化与 TTS 朗读。 |
@@ -186,7 +184,7 @@ flowchart TD
     end
 
     subgraph WebClient ["Web 客户端 (React 19 + TypeScript + Vite)"]
-        Nav["AppHeader 响应式导航 (多语言 2x2 网格 / 主题切换)"]
+        Nav["AppHeader 响应式导航 (主题切换)"]
         Reader["ReaderScreen 沉浸式阅读器 (虚拟滚动 + 段落对齐)"]
         Shelf["书架与本地书导入 (TXT / EPUB)"]
         ScopeBar["SearchScopeBar 搜索范围选项卡 (分组定向检索)"]
@@ -201,7 +199,6 @@ flowchart TD
         Router["Ktor 路由与 API 网关"]
         Auth["PBKDF2 鉴权 & CSRF 防御"]
         WebDavEngine["WebDavServer (RFC 4918 Class 1/2)"]
-        I18nSvc["I18nMessages 多语言错误解析"]
         
         subgraph CoreServices ["核心服务群"]
             LocalParser["LocalBookParser (编码探测 / 分章 / SVG 封面)"]
@@ -224,7 +221,7 @@ flowchart TD
 
     Nav --> ScopeBar & Reader & Shelf & SourceMgr & WebDavUI & TtsUI & PwaMgr & WSClient
     WebClient -->|REST API / WebSocket / SSE| Router
-    Router --> Auth & I18nSvc
+    Router --> Auth
     Auth --> CoreServices
     WebDavEngine --> ProgressSync & DiskStorage
     CoreServices --> DB & DiskStorage
@@ -294,7 +291,7 @@ server {
 ## 🧪 自动化测试套件
 
 ```bash
-# 前端静态检查与自动化测试（虚拟滚动/TTS/离线队列/多语言等 170+ 用例）
+# 前端静态检查与自动化测试（虚拟滚动/TTS/离线队列等 170+ 用例）
 npm --prefix web run check && npx tsx web/test/run-all.ts
 
 # 服务端 JVM 场景与单元测试

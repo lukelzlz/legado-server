@@ -3,7 +3,6 @@ import React, {
   type RefObject,
   type WheelEvent as ReactWheelEvent,
 } from 'react'
-import { useTranslation } from 'react-i18next'
 import type { Chapter } from '../../../../api'
 import {
   chapterTurnClassName,
@@ -75,9 +74,8 @@ export function PaginatedCanvas({
   onOpenIllustration,
   onIllustrationSettled,
 }: PaginatedCanvasProps) {
-  const { t } = useTranslation()
-  const viewIllustrationLabel = t('reader.viewIllustration', '查看插图')
-  const illustrationFailedLabel = t('reader.illustrationFailed', '插图加载失败')
+  const viewIllustrationLabel = '查看插图'
+  const illustrationFailedLabel = '插图加载失败'
 
   return (
     <div

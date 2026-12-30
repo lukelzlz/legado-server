@@ -1762,7 +1762,12 @@
     "debugAdvancedSummary": "高级调试与批量缓存诊断",
     "browserOfflineCache": "浏览器本机离线缓存",
     "browserOfflineCacheDesc": "管理当前设备 IndexedDB 中已下载的正文、漫画与音频缓存。",
-    "openOfflineCache": "管理本机缓存"
+    "openOfflineCache": "管理本机缓存",
+    "autoCoverTitle": "自动补封面",
+    "autoCoverDesc": "控制后台定时封面自愈与备份导入时是否自动向书源补抓缺失封面；手动「请求封面」按钮始终可用。",
+    "autoCoverEnabled": "已开启自动补封面",
+    "autoCoverDisabled": "已关闭自动补封面",
+    "saveFailed": "保存设置失败"
   },
   "video": {
     "videoTag": "视频",

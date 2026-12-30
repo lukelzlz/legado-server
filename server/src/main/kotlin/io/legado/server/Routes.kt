@@ -304,6 +304,22 @@ fun Route.apiRoutes(
                 call.respond(scheduler.runNow())
             }
         }
+        route("/cover-backfill") {
+            get("/settings") {
+                if (auth.requireSession(call) == null) return@get
+                call.respond(CoverBackfillSettings(enabled = database.isAutoCoverBackfillEnabled()))
+            }
+            put("/settings") {
+                if (auth.requireSession(call, csrfRequired = true) == null) return@put
+                val request = runCatching { call.receive<CoverBackfillSettingsUpdate>() }.getOrNull()
+                if (request == null) {
+                    call.respondApiError(HttpStatusCode.BadRequest, "invalid_cover_backfill_setting", "缺少自动补封面设置")
+                    return@put
+                }
+                database.setAutoCoverBackfillEnabled(request.enabled)
+                call.respond(CoverBackfillSettings(enabled = database.isAutoCoverBackfillEnabled()))
+            }
+        }
         route("/explore") {
             get("/sources") {
                 if (auth.requireSession(call) == null) return@get

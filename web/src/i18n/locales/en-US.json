@@ -1762,7 +1762,12 @@
     "debugAdvancedSummary": "Advanced diagnostics & bulk cache tools",
     "browserOfflineCache": "Device offline cache",
     "browserOfflineCacheDesc": "Manage chapters, comics, and audio cached locally in this browser (IndexedDB).",
-    "openOfflineCache": "Manage device cache"
+    "openOfflineCache": "Manage device cache",
+    "autoCoverTitle": "Auto Cover Backfill",
+    "autoCoverDesc": "Control whether background self-healing and backup import automatically fetch missing covers; manual cover refresh remains available.",
+    "autoCoverEnabled": "Auto cover backfill enabled",
+    "autoCoverDisabled": "Auto cover backfill disabled",
+    "saveFailed": "Failed to save setting"
   },
   "video": {
     "videoTag": "Video",

@@ -1760,6 +1760,12 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             }
         }
     }
+    fun isAutoCoverBackfillEnabled(): Boolean = getSetting(SETTING_AUTO_COVER_BACKFILL)?.trim()?.lowercase() != "false"
+
+    fun setAutoCoverBackfillEnabled(enabled: Boolean) {
+        setSetting(SETTING_AUTO_COVER_BACKFILL, if (enabled) "true" else "false")
+    }
+
     fun listBookshelf(): List<BookshelfItem> = connect { db -> db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert,p.chapter_pos,
  coalesce(
    (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_url=p.chapter_url limit 1),
@@ -5516,6 +5522,7 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
          * （`🍅大灰狼聚合` 源：`book.getVariable('custom')` 取音色编号）。
          */
         const val CUSTOM_VARIABLE_KEY = "custom"
+        const val SETTING_AUTO_COVER_BACKFILL = "auto_cover_backfill"
 
         private const val SESSION_TTL = 30L * 24 * 60 * 60 * 1000
         /** 漫画章节清单的列顺序必须与 `toMangaChapter()` 的取值下标逐一对齐。 */

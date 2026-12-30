@@ -190,6 +190,7 @@ class BackupImporter(
      * 因此**必须限量**：备份里书签可能几百条，逐本搜源会把书源打爆。
      */
     private fun startBookmarkCoverBackfill() {
+        if (!database.isAutoCoverBackfillEnabled()) return
         val cache = coverCache ?: return
         val scope = coverBackfillScope ?: return
         if (backfiller == null) return
@@ -212,6 +213,7 @@ class BackupImporter(
     }
 
     private fun startCoverBackfill(entries: List<BackupShelfEntry>): CoverBackfill {
+        if (!database.isAutoCoverBackfillEnabled()) return CoverBackfill()
         val worker = backfiller ?: return CoverBackfill()
         val targets = entries
             .filter { !it.coverUrl.isNullOrBlank() || !it.bookUrl.isBlank() }

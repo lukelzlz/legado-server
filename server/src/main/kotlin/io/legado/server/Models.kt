@@ -924,6 +924,16 @@ data class CachedBookRequest(
 )
 
 @Serializable
+data class CoverBackfillSettings(
+    val enabled: Boolean = true,
+)
+
+@Serializable
+data class CoverBackfillSettingsUpdate(
+    val enabled: Boolean,
+)
+
+@Serializable
 data class BookGroup(
     val id: Long,
     val name: String,

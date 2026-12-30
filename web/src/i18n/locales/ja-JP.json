@@ -1762,7 +1762,12 @@
     "debugAdvancedSummary": "詳細診断と一括キャッシュツール",
     "browserOfflineCache": "端末オフラインキャッシュ",
     "browserOfflineCacheDesc": "このブラウザ（IndexedDB）に保存された本文・漫画・音声キャッシュを管理します。",
-    "openOfflineCache": "端末キャッシュを管理"
+    "openOfflineCache": "端末キャッシュを管理",
+    "autoCoverTitle": "表紙の自動補完",
+    "autoCoverDesc": "バックグラウンドの自動修復およびバックアップ復元時に欠落した表紙を自動取得するか設定します（手動取得は常に利用可能です）。",
+    "autoCoverEnabled": "表紙の自動補完を有効にしました",
+    "autoCoverDisabled": "表紙の自動補完を無効にしました",
+    "saveFailed": "設定の保存に失敗しました"
   },
   "video": {
     "videoTag": "動画",

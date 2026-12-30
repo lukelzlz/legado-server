@@ -1762,7 +1762,12 @@
     "debugAdvancedSummary": "進階除錯與批次快取診斷",
     "browserOfflineCache": "瀏覽器本機離線快取",
     "browserOfflineCacheDesc": "管理目前裝置 IndexedDB 中已下載的正文、漫畫與音訊快取。",
-    "openOfflineCache": "管理本機快取"
+    "openOfflineCache": "管理本機快取",
+    "autoCoverTitle": "自動補封面",
+    "autoCoverDesc": "控制背景定時封面自癒與備份匯入時是否自動向書源補抓缺失封面；手動「請求封面」按鈕始終可用。",
+    "autoCoverEnabled": "已開啟自動補封面",
+    "autoCoverDisabled": "已關閉自動補封面",
+    "saveFailed": "儲存設定失敗"
   },
   "video": {
     "videoTag": "影片",

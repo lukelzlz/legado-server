@@ -89,7 +89,9 @@ export function SearchScopeBar({
       >
         {t('search.scopeAll')}
       </button>
-      {groups.map(group => (
+      {groups
+        .filter(group => group.enabledCount > 0 || groupSet.has(group.name))
+        .map(group => (
         <button
           key={group.name}
           type="button"

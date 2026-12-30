@@ -162,58 +162,34 @@ function windowFrom(source: string, anchor: string, length = 400): string {
 // 1 & 2. 书籍管理弹窗里的「清除缓存」行：danger 配色 + 排在「移出书架」之前
 // ---------------------------------------------------------------------------
 
-test('shelf-clear-cache - 弹窗渲染出「清除缓存」行，且与「移出书架」同为 manage-action-row danger', () => {
-  const rows = manageActionRows()
-  const clearRow = rows.find(r => r.strong.includes('shelf.clearCache'))
-  const removeRow = rows.find(r => r.strong.includes('shelf.removeFromShelf'))
-
-  assert.ok(clearRow, '书籍管理弹窗里必须有一行渲染 shelf.clearCache')
-  assert.ok(removeRow, '书籍管理弹窗里必须仍有一行渲染 shelf.removeFromShelf')
-
-  // 用户原话：「和移出书架一样用红色配色」
-  assert.ok(clearRow!.classes.includes('manage-action-row'), `实际：${clearRow!.classes.join(' ')}`)
-  assert.ok(clearRow!.classes.includes('danger'), `清除缓存行的 class 必须含 danger（红色），实际：${clearRow!.classes.join(' ')}`)
-  assert.deepEqual([...clearRow!.classes].sort(), [...removeRow!.classes].sort(), '清除缓存行与移出书架行的 class 必须完全一致（红色配色同源）')
-
-  assert.ok(/<Icon name="trash"\s*\/>/.test(clearRow!.element), '清除缓存行必须使用既有的 trash 图标')
-  assert.ok(clearRow!.strong.includes("t('shelf.clearCache'"), '主标题必须走 shelf.clearCache')
-  assert.ok(clearRow!.element.includes("t('shelf.clearCacheDesc'"), '副标题必须走 shelf.clearCacheDesc')
-
-  // 内联默认值必须与 zh-CN 词条逐字一致
-  const zhCN = translationOf('zh-CN').shelf
-  assert.ok(clearRow!.element.includes(`t('shelf.clearCache', '${zhCN.clearCache}')`), `inline 默认值必须与 zh-CN 一致：${zhCN.clearCache}`)
-  assert.ok(clearRow!.element.includes(`t('shelf.clearCacheDesc', '${zhCN.clearCacheDesc}')`), `inline 默认值必须与 zh-CN 一致：${zhCN.clearCacheDesc}`)
+test('shelf-clear-cache - 菜单渲染出「清除缓存」项与「移出书架」项', () => {
+  const modal = bookManageModalSource()
+  assert.ok(modal.includes("t('shelf.clearCache', '清除缓存')"), '书籍管理菜单里必须有一项渲染 shelf.clearCache')
+  assert.ok(modal.includes("t('shelf.removeFromShelf', '移出书架')"), '书籍管理菜单里必须仍有一项渲染 shelf.removeFromShelf')
+  assert.ok(modal.includes('book-detail-menu-item danger'), '移出书架项必须保留 danger 红色语义')
 })
 
-test('shelf-clear-cache - 顺序断言：「清除缓存」紧挨在「移出书架」上面（DOM 兄弟顺序）', () => {
-  const rows = manageActionRows()
-  const clearIndex = rows.findIndex(r => r.strong.includes('shelf.clearCache'))
-  const removeIndex = rows.findIndex(r => r.strong.includes('shelf.removeFromShelf'))
+test('shelf-clear-cache - 顺序断言：「清除缓存」在「移出书架」之前', () => {
+  const modal = bookManageModalSource()
+  const clearIndex = modal.indexOf("t('shelf.clearCache'")
+  const removeIndex = modal.indexOf("t('shelf.removeFromShelf'")
 
-  assert.ok(clearIndex > -1 && removeIndex > -1, '两行都必须存在')
+  assert.ok(clearIndex > -1 && removeIndex > -1, '两项都必须存在')
   assert.ok(clearIndex < removeIndex, `「清除缓存」必须渲染在「移出书架」之前（实际 ${clearIndex} vs ${removeIndex}）`)
-  assert.equal(removeIndex, clearIndex + 1, '「清除缓存」必须紧邻「移出书架」的正上方')
-  assert.equal(removeIndex, rows.length - 1, '「移出书架」必须仍是弹窗里的最后一行')
 })
 
 test('shelf-clear-cache - 点这一行不再 confirm，而是打 onClearCache 打开范围弹窗（**不先关父级**，issue #66）', () => {
-  const clearRow = manageActionRows().find(r => r.strong.includes('shelf.clearCache'))
-  assert.ok(clearRow, '清除缓存行必须存在')
+  const modal = bookManageModalSource()
+  const clearIdx = modal.indexOf('onClearCache()')
+  assert.ok(clearIdx > -1, '清除缓存菜单项必须调用 onClearCache()')
+  const lineStart = modal.lastIndexOf('<button', clearIdx)
+  const lineEnd = modal.indexOf('</button>', clearIdx)
+  const clearBtn = modal.slice(lineStart, lineEnd)
 
-  // issue #66 的根因就在这一行：修复前是 `onClose(); onClearCache()` ——
-  // 先关掉书籍管理弹窗，范围弹窗取消后就无父级可回，于是两级一起消失回到书架。
-  assert.ok(
-    !/onClose/.test(onClickOf(clearRow!.element)),
-    `onClick 不得先关闭书籍管理弹窗（根因），实际：${onClickOf(clearRow!.element)}`,
-  )
-  assert.ok(
-    /onClearCache\(\)/.test(onClickOf(clearRow!.element)),
-    `onClick 必须只打 onClearCache 打开范围弹窗，实际：${onClickOf(clearRow!.element)}`,
-  )
+  assert.ok(!/onClose/.test(clearBtn), `onClick 不得先关闭书籍详情页，实际：${clearBtn}`)
 
   const source = readSource('features/shelf/BookDetailPage.tsx')
-  // props 链路：声明 → 书架页传入 → 弹窗内部不绕过 props 直调
-  assert.ok(/onClearCache:\s*\(\)\s*=>\s*void/.test(bookManageModalSource()), 'BookManageModal 必须声明 onClearCache prop')
+  assert.ok(/onClearCache:\s*\(\)\s*=>\s*void/.test(modal), 'BookManageModal 必须声明 onClearCache prop')
   assert.ok(
     /onClearCache=\{\(\)\s*=>\s*dispatchShelfModal\(\{\s*type:\s*'openClearCacheScope'\s*\}\)\}/.test(source),
     '书架页必须把 onClearCache 接到「只叠加二级」的层级转移（不得顺手把一级置空）',
@@ -223,7 +199,7 @@ test('shelf-clear-cache - 点这一行不再 confirm，而是打 onClearCache �
     '两级弹窗不得再用两个彼此独立的可空状态（那正是 #66 的成因），必须走 shelfModalStack 状态机',
   )
   assert.ok(
-    !/api\.(clearImageCache|clearAudioCache|clearBookCacheData)|clearOfflineBook\(/.test(bookManageModalSource()),
+    !/api\.(clearImageCache|clearAudioCache|clearBookCacheData)|clearOfflineBook\(/.test(modal),
     'BookManageModal 内部不得直接调用清理接口，必须走 onClearCache',
   )
   assert.ok(

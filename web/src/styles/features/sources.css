@@ -424,9 +424,25 @@
 }
 
 .sources-page .source-sidebar-top-actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-1);
+}
+
+.sources-page .source-sidebar-top-actions .subtle-button {
+  flex-direction: row;
+  min-height: 32px;
+  height: 32px;
+  padding: 0 6px;
+  gap: 4px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.sources-page .source-sidebar-top-actions .subtle-button svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
 }
 
 .sources-page .source-batch-bar {

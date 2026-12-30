@@ -829,7 +829,7 @@ export function ReplaceRulesWorkspace({
               }}
             >
               <Icon name="list" />
-              <span>{isBatchMode ? t('common.ok', '退出批量') : t('rules.batchManage', '批量管理')}</span>
+              <span>{isBatchMode ? t('source.batchExit', '退出批量') : t('rules.batchManage', '批量管理')}</span>
             </button>
             <button
               type="button"

@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client'
 import { ErrorBoundary } from './ErrorBoundary'
 import { escapeHijackedSimpleEntry } from './simpleEntry'
 import { App } from './app/App'
-import './i18n'
 import './styles.css'
 
 // ⚠️ 必须在渲染**之前**跑：墨水屏版（`/simple/`、`/kindle`）被旧 Service Worker 劫持成桌面版时，

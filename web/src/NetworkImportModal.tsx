@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { api, type ImportResponse, type NetworkImportPreview } from './api'
 import { Icon } from './icons'
 import { ButtonSpinner } from './ButtonSpinner'
@@ -52,7 +51,6 @@ export const NetworkImportModal: React.FC<NetworkImportModalProps> = ({
   onImported,
   onToast,
 }) => {
-  const { t } = useTranslation()
   /** 本地文件模式：预览已经由预览接口算好，本弹窗只负责挑选与确认。 */
   const localMode = initialPreview !== null
   const [url, setUrl] = useState(initialUrl ?? '')
@@ -76,7 +74,7 @@ export const NetworkImportModal: React.FC<NetworkImportModalProps> = ({
   const runPreview = useCallback(async (target: string) => {
     const value = target.trim()
     if (!value) {
-      onToast(t('source.networkImportUrlRequired', '请填写书源地址'), 'info')
+      onToast('请填写书源地址', 'info')
       return
     }
     setFetching(true)
@@ -89,11 +87,11 @@ export const NetworkImportModal: React.FC<NetworkImportModalProps> = ({
     } catch (error) {
       setPreview(null)
       setSelected(new Set())
-      onToast(error instanceof Error ? error.message : t('source.networkImportFailed', '拉取失败'), 'error')
+      onToast(error instanceof Error ? error.message : '拉取失败', 'error')
     } finally {
       setFetching(false)
     }
-  }, [onToast, t])
+  }, [onToast])
 
   // 从内置浏览器线路进来时自动拉取一次（**本地文件模式不拉取**：预览已经给了）
   useEffect(() => {
@@ -142,30 +140,26 @@ export const NetworkImportModal: React.FC<NetworkImportModalProps> = ({
     if (!preview) return
     const indexes = [...selected].sort((a, b) => a - b)
     if (indexes.length === 0) {
-      onToast(t('source.networkImportEmptySelection', '请先勾选要导入的书源'), 'info')
+      onToast('请先勾选要导入的书源', 'info')
       return
     }
     setCommitting(true)
     try {
       const result = await api.commitNetworkImport(preview.token, indexes, effectiveGroup || null)
       onToast(
-        t('source.networkImportDone', {
-          imported: result.imported,
-          updated: result.updated,
-          defaultValue: `导入完成：新增 ${result.imported} 个，更新 ${result.updated} 个`,
-        }),
+        `导入完成：新增 ${result.imported} 个，更新 ${result.updated} 个`,
         'success',
       )
       onImported?.(result)
       onClose()
     } catch (error) {
-      onToast(error instanceof Error ? error.message : t('source.networkImportCommitFailed', '导入失败'), 'error')
+      onToast(error instanceof Error ? error.message : '导入失败', 'error')
     } finally {
       setCommitting(false)
     }
   }
 
-  const groupLabel = effectiveGroup || t('source.networkImportNoGroup', '不分组')
+  const groupLabel = effectiveGroup || '不分组'
 
   return (
     // ⚠️ `stopPropagation` 不是可选项：本弹窗被挂成**外层弹窗遮罩的 DOM 子节点**
@@ -175,21 +169,21 @@ export const NetworkImportModal: React.FC<NetworkImportModalProps> = ({
     <div className="modal-backdrop" onClick={event => { event.stopPropagation(); onClose() }}>
       <div className="network-import-modal" onClick={event => event.stopPropagation()}>
         <header className="network-import-header">
-          <h3 className="network-import-title">{t('source.networkImportTitle', '导入书源')}</h3>
+          <h3 className="network-import-title">导入书源</h3>
           <div className="network-import-header-actions">
             <button
               type="button"
               className="network-import-group-btn"
-              title={t('source.networkImportCustomGroupHint', '选择本次导入的目标分组')}
+              title="选择本次导入的目标分组"
               onClick={() => { setGroupOpen(open => !open); setMenuOpen(false) }}
             >
-              {t('source.networkImportCustomGroup', '自定义源分组')}
+              自定义源分组
               {effectiveGroup ? <span className="network-import-group-current">{groupLabel}</span> : null}
             </button>
             <button
               type="button"
               className="network-import-more-btn"
-              aria-label={t('common.more', '更多')}
+              aria-label="更多"
               onClick={() => { setMenuOpen(open => !open); setGroupOpen(false) }}
             >
               <Icon name="more" />
@@ -204,29 +198,29 @@ export const NetworkImportModal: React.FC<NetworkImportModalProps> = ({
               value={groupChoice}
               onChange={event => setGroupChoice(event.target.value)}
             >
-              <option value={NO_GROUP}>{t('source.networkImportNoGroup', '不分组')}</option>
+              <option value={NO_GROUP}>不分组</option>
               {groups.filter(Boolean).map(name => <option key={name} value={name}>{name}</option>)}
-              <option value={NEW_GROUP}>{t('source.networkImportNewGroup', '新建分组…')}</option>
+              <option value={NEW_GROUP}>新建分组…</option>
             </select>
             {groupChoice === NEW_GROUP && (
               <input
                 className="network-import-group-input"
-                placeholder={t('source.networkImportGroupNamePlaceholder', '输入新分组名')}
+                placeholder="输入新分组名"
                 value={newGroupName}
                 onChange={event => setNewGroupName(event.target.value)}
               />
             )}
             <p className="network-import-popover-hint">
-              {t('source.networkImportGroupHint', '不选则保持原分组不变，新书源落「未分组」。')}
+              不选则保持原分组不变，新书源落「未分组」。
             </p>
           </div>
         )}
 
         {menuOpen && (
           <div className="network-import-popover network-import-menu">
-            <button type="button" className="subtle-button" onClick={() => { selectAll(); setMenuOpen(false) }}>{t('source.networkImportSelectAll', '全选')}</button>
-            <button type="button" className="subtle-button" onClick={() => { clearAll(); setMenuOpen(false) }}>{t('source.networkImportDeselectAll', '取消全选')}</button>
-            <button type="button" className="subtle-button" onClick={() => { invert(); setMenuOpen(false) }}>{t('source.networkImportInvert', '反选')}</button>
+            <button type="button" className="subtle-button" onClick={() => { selectAll(); setMenuOpen(false) }}>全选</button>
+            <button type="button" className="subtle-button" onClick={() => { clearAll(); setMenuOpen(false) }}>取消全选</button>
+            <button type="button" className="subtle-button" onClick={() => { invert(); setMenuOpen(false) }}>反选</button>
           </div>
         )}
 
@@ -237,10 +231,10 @@ export const NetworkImportModal: React.FC<NetworkImportModalProps> = ({
             <div className="network-import-url-row">
               <input
                 className="network-import-url-input"
-                value={localLabel ?? t('source.localImportLabel', '本地文件')}
+                value={localLabel ?? '本地文件'}
                 readOnly
                 disabled
-                aria-label={t('source.localImportLabel', '本地文件')}
+                aria-label="本地文件"
               />
             </div>
           ) : (
@@ -260,7 +254,7 @@ export const NetworkImportModal: React.FC<NetworkImportModalProps> = ({
                 onClick={() => void runPreview(url)}
               >
                 {fetching && <ButtonSpinner size={12} />}
-                {fetching ? t('source.networkImportFetching', '拉取中…') : t('source.networkImportFetch', '拉取')}
+                {fetching ? '拉取中…' : '拉取'}
               </button>
             </div>
           )}
@@ -268,13 +262,7 @@ export const NetworkImportModal: React.FC<NetworkImportModalProps> = ({
           {preview && (
             <>
               <p className="network-import-summary">
-                {t('source.networkImportSummary', {
-                  total: preview.total,
-                  newCount: preview.newCount,
-                  updateCount: preview.updateCount,
-                  invalidCount: preview.invalidCount,
-                  defaultValue: `共 ${preview.total} 条：新增 ${preview.newCount}，更新 ${preview.updateCount}，不可导入 ${preview.invalidCount}`,
-                })}
+                {`共 ${preview.total} 条：新增 ${preview.newCount}，更新 ${preview.updateCount}，不可导入 ${preview.invalidCount}`}
               </p>
               <div className="network-import-list">
                 {preview.sources.map(item => {
@@ -294,10 +282,10 @@ export const NetworkImportModal: React.FC<NetworkImportModalProps> = ({
                       </label>
                       <span className={`network-import-badge is-${item.status}`}>
                         {invalid
-                          ? t('source.networkImportBadgeInvalid', '不可导入')
+                          ? '不可导入'
                           : item.status === 'update'
-                            ? t('source.networkImportBadgeUpdate', '更新')
-                            : t('source.networkImportBadgeNew', '新增')}
+                            ? '更新'
+                            : '新增'}
                       </span>
                       {invalid ? (
                         <span className="network-import-reason" title={item.reason ?? undefined}>{item.reason}</span>
@@ -305,8 +293,8 @@ export const NetworkImportModal: React.FC<NetworkImportModalProps> = ({
                         <button
                           type="button"
                           className="network-import-detail-btn"
-                          title={t('source.networkImportDetail', '查看书源详情')}
-                          aria-label={t('source.networkImportDetail', '查看书源详情')}
+                          title="查看书源详情"
+                          aria-label="查看书源详情"
                           onClick={() => setDetailIndex(detailIndex === item.index ? null : item.index)}
                         >
                           <Icon name="edit" />
@@ -314,7 +302,7 @@ export const NetworkImportModal: React.FC<NetworkImportModalProps> = ({
                       )}
                       {detailIndex === item.index && !invalid && (
                         <div className="network-import-detail">
-                          <span>{t('source.networkImportFieldUrl', '地址')}：{item.url || '—'}</span>
+                          <span>地址：{item.url || '—'}</span>
                         </div>
                       )}
                     </div>
@@ -322,11 +310,7 @@ export const NetworkImportModal: React.FC<NetworkImportModalProps> = ({
                 })}
               </div>
               <button type="button" className="network-import-selectall-pill" onClick={clearAll}>
-                {t('source.networkImportDeselectAllCount', {
-                  selected: selected.size,
-                  total: selectable.length,
-                  defaultValue: `取消全选（${selected.size}/${selectable.length}）`,
-                })}
+                {`取消全选（${selected.size}/${selectable.length}）`}
               </button>
             </>
           )}
@@ -334,7 +318,7 @@ export const NetworkImportModal: React.FC<NetworkImportModalProps> = ({
 
         <footer className="network-import-footer">
           <button type="button" className="network-import-cancel-btn" onClick={onClose}>
-            {t('common.cancel', '取消')}
+            取消
           </button>
           <button
             type="button"
@@ -344,7 +328,7 @@ export const NetworkImportModal: React.FC<NetworkImportModalProps> = ({
             onClick={() => void handleConfirm()}
           >
             {committing && <ButtonSpinner size={12} />}
-            {committing ? t('common.loading', '处理中…') : t('source.networkImportConfirm', '确认')}
+            {committing ? '加载中...' : '确认'}
           </button>
         </footer>
       </div>

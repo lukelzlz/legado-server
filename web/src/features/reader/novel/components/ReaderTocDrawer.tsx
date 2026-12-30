@@ -1,5 +1,4 @@
 import React from 'react'
-import { useTranslation } from 'react-i18next'
 import type { Chapter } from '../../../../api'
 import { Icon } from '../../../../icons'
 import { ReaderDrawer } from '../../shared/ReaderDrawer'
@@ -74,7 +73,6 @@ export function ReaderTocDrawer({
   onSwitchSource,
   onToggleShelf,
 }: ReaderTocDrawerProps) {
-  const { t } = useTranslation()
 
   return (
     <ReaderDrawer
@@ -82,15 +80,15 @@ export function ReaderTocDrawer({
       open={open}
       pinned={sidebarPinned}
       onClose={onClose}
-      ariaLabel={t('reader.tocDrawer', '目录抽屉')}
+      ariaLabel="目录抽屉"
       icon="list"
-      title={t('reader.toc', '目录')}
-      subtitle={t('reader.totalChapters', { count: chapters.length, defaultValue: `共 ${chapters.length} 章` })}
-      closeLabel={t('reader.closeToc', '关闭目录')}
+      title="目录"
+      subtitle={`共 ${chapters.length} 章`}
+      closeLabel="关闭目录"
       headerActions={
         <ReaderIconButton
           className={`desktop-pin-btn ${sidebarPinned ? 'pinned' : ''}`}
-          label={sidebarPinned ? t('reader.unpinSidebar', '取消固定目录') : t('reader.pinSidebar', '固定目录到侧边栏')}
+          label={sidebarPinned ? '取消固定目录' : '固定目录到侧边栏'}
           icon={sidebarPinned ? 'pinOff' : 'pin'}
           onClick={onTogglePin}
         />
@@ -101,7 +99,7 @@ export function ReaderTocDrawer({
         <input
           value={chapterQuery}
           onChange={event => onChapterQueryChange(event.target.value)}
-          placeholder={t('reader.searchChapter', '搜索章节')}
+          placeholder="搜索章节"
         />
       </div>
       <VirtualChapterList

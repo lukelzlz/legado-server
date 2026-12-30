@@ -5,7 +5,6 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { renderToStaticMarkup } from 'react-dom/server'
-import '../src/i18n'
 import { MangaReaderScreen } from '../src/MangaReaderScreen'
 import { readAllStyles } from './readAllStyles'
 import { api } from '../src/api'
@@ -79,7 +78,7 @@ test('MangaReaderScreen - 单张图片失败必须显式提示且可重试', () 
 
   assert.ok(source.includes('onError'), '必须有 onError 兜底')
   assert.ok(source.includes('manga-image-failed'), '失败图必须渲染占位与重试入口')
-  assert.ok(source.includes('emptyManifest'), '空清单必须给明确文案，绝不静默留白')
+  assert.ok(source.includes('图片规则未提取到任何图片，请检查该书源的正文规则'), '空清单必须给明确文案，绝不静默留白')
 })
 
 test('MangaReaderScreen - 进度语义按图片序号而非像素偏移', () => {

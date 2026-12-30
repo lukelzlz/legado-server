@@ -1,5 +1,4 @@
 import React, { useCallback, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { api, type OnlineImportKind, type OnlineImportResult } from './api'
 import { ButtonSpinner } from './ButtonSpinner'
 import { NetworkImportModal } from './NetworkImportModal'
@@ -39,24 +38,23 @@ interface Options {
  * 返回的 `element` 必须挂在调用方弹窗的**平级**位置（严禁嵌进另一个 `.modal-backdrop`）。
  */
 export function useOnlineImport({ onToast, onImported, groups }: Options) {
-  const { t } = useTranslation()
   const [bookUrl, setBookUrl] = useState<string | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
   const [busy, setBusy] = useState(false)
 
   const kindLabel = useCallback((kind: string) => {
-    if (kind === 'rssSource') return t('onlineImport.kindRssSource', '订阅源')
-    if (kind === 'replaceRule') return t('onlineImport.kindReplaceRule', '替换规则')
-    if (kind === 'httpTts') return t('onlineImport.kindHttpTts', '朗读引擎')
-    return t('onlineImport.kindBookSource', '书源')
-  }, [t])
+    if (kind === 'rssSource') return '订阅源'
+    if (kind === 'replaceRule') return '替换规则'
+    if (kind === 'httpTts') return '朗读引擎'
+    return '书源'
+  }, [])
 
   const start = useCallback(async (rawUrl: string, kind?: string) => {
     const url = rawUrl.trim()
     if (!url) return
     const route = onlineImportRoute(kind)
     if (route === 'unsupported') {
-      onToast(t('onlineImport.unsupported', '暂不支持导入该类型（{{kind}}）', { kind }), 'error')
+      onToast(`暂不支持导入该类型（${kind}）`, 'error')
       return
     }
     if (route === 'preview') { setBookUrl(url); return }
@@ -66,11 +64,11 @@ export function useOnlineImport({ onToast, onImported, groups }: Options) {
       if (info.kind === 'bookSource') setBookUrl(url)
       else setPending({ url, info })
     } catch (error) {
-      onToast(error instanceof Error ? error.message : t('onlineImport.failed', '导入失败'), 'error')
+      onToast(error instanceof Error ? error.message : '导入失败', 'error')
     } finally {
       setBusy(false)
     }
-  }, [onToast, t])
+  }, [onToast])
 
   const confirm = async () => {
     if (!pending) return
@@ -78,13 +76,11 @@ export function useOnlineImport({ onToast, onImported, groups }: Options) {
     try {
       const result = await api.onlineImport(pending.url, pending.info.kind, false)
       const count = (result.imported ?? 0) + (result.updated ?? 0)
-      onToast(t('onlineImport.done', '{{kind}}导入完成：新增 {{imported}}，更新 {{updated}}，跳过 {{skipped}}', {
-        kind: kindLabel(result.kind), imported: result.imported ?? 0, updated: result.updated ?? 0, skipped: result.skipped ?? 0,
-      }), count > 0 ? 'success' : 'info')
+      onToast(`${kindLabel(result.kind)}导入完成：新增 ${result.imported ?? 0}，更新 ${result.updated ?? 0}，跳过 ${result.skipped ?? 0}`, count > 0 ? 'success' : 'info')
       setPending(null)
       onImported?.(result.kind, count)
     } catch (error) {
-      onToast(error instanceof Error ? error.message : t('onlineImport.failed', '导入失败'), 'error')
+      onToast(error instanceof Error ? error.message : '导入失败', 'error')
     } finally {
       setBusy(false)
     }
@@ -107,21 +103,21 @@ export function useOnlineImport({ onToast, onImported, groups }: Options) {
           open={true}
           onClose={() => { if (!busy) setPending(null) }}
           size="sm"
-          title={t('onlineImport.confirmTitle', '导入{{kind}}', { kind: kindLabel(pending.info.kind) })}
-          closeLabel={t('common.close', '关闭')}
+          title={`导入${kindLabel(pending.info.kind)}`}
+          closeLabel="关闭"
           dismissOnBackdrop={!busy}
           footer={
             <div className="online-import-dialog-footer">
-              <button type="button" className="subtle-button" disabled={busy} onClick={() => setPending(null)}>{t('common.cancel', '取消')}</button>
+              <button type="button" className="subtle-button" disabled={busy} onClick={() => setPending(null)}>取消</button>
               <button type="button" className={`primary-button ${busy ? 'is-loading' : ''}`} disabled={busy} aria-busy={busy} onClick={() => void confirm()}>
-                {busy && <ButtonSpinner size={12} />}{t('onlineImport.confirm', '确认导入')}
+                {busy && <ButtonSpinner size={12} />}确认导入
               </button>
             </div>
           }
         >
           <div className="online-import-dialog-body">
             <p className="online-import-url">{pending.url}</p>
-            <p className="online-import-count">{t('onlineImport.confirmCount', '共 {{total}} 条，已存在的会被覆盖更新。', { total: pending.info.total })}</p>
+            <p className="online-import-count">{`共 ${pending.info.total} 条，已存在的会被覆盖更新。`}</p>
             {names.length > 0 && (
               <ul className="online-import-names">
                 {names.map((name, index) => <li key={`${index}-${name}`}>{name}</li>)}

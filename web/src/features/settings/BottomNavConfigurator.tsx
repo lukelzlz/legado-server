@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import {
   ALL_NAV_PAGE_IDS,
   BOTTOM_NAV_CHANGED_EVENT,
@@ -18,19 +17,18 @@ import { Button } from '../../ui/Button'
 
 interface PageMeta {
   icon: IconName
-  labelKey: string
-  fallback: string
+  label: string
 }
 
 export const NAV_PAGE_META: Record<NavPageId, PageMeta> = {
-  shelf: { icon: 'book', labelKey: 'header.shelf', fallback: '书架' },
-  library: { icon: 'search', labelKey: 'header.library', fallback: '书库' },
-  explore: { icon: 'compass', labelKey: 'header.explore', fallback: '发现' },
-  bookmarks: { icon: 'bookmark', labelKey: 'header.bookmarks', fallback: '书签' },
-  sources: { icon: 'grid', labelKey: 'header.sources', fallback: '书源' },
-  subscriptions: { icon: 'list', labelKey: 'header.subscriptions', fallback: '订阅' },
-  rules: { icon: 'sliders', labelKey: 'header.rules', fallback: '规则' },
-  webdav: { icon: 'settings', labelKey: 'header.settings', fallback: '数据与设置' },
+  shelf: { icon: 'book', label: '书架' },
+  library: { icon: 'search', label: '书库' },
+  explore: { icon: 'compass', label: '发现' },
+  bookmarks: { icon: 'bookmark', label: '书签' },
+  sources: { icon: 'grid', label: '书源' },
+  subscriptions: { icon: 'list', label: '订阅' },
+  rules: { icon: 'sliders', label: '规则' },
+  webdav: { icon: 'settings', label: '数据与设置' },
 }
 
 /** Pure helper: toggles a page in/out of pinned tabs while enforcing 1..5 pinned (2..6 total). */
@@ -74,7 +72,6 @@ export interface BottomNavConfiguratorProps {
 }
 
 export function BottomNavConfigurator({ initialPinned, onChange }: BottomNavConfiguratorProps) {
-  const { t } = useTranslation()
   const [pinned, setPinned] = useState<NavPageId[]>(() =>
     initialPinned ? normalizeBottomNavPinned(initialPinned) : loadBottomNavConfig(),
   )
@@ -128,18 +125,18 @@ export function BottomNavConfigurator({ initialPinned, onChange }: BottomNavConf
         <div>
           <h3 className="settings-card__title">
             <Icon name="columns" />
-            <span>{t('bottomNav.title', '底部导航栏')}</span>
+            <span>底部导航栏</span>
           </h3>
           <p className="settings-card__desc">
-            {t('bottomNav.desc', '自定义移动端底部显示的入口数量（2–6 项，含固定的“更多”入口）。')}
+            自定义移动端底部显示的入口数量（2–6 项，含固定的“更多”入口）。
           </p>
         </div>
         <div className="bnav-config__meta">
           <span className="bnav-config__badge" data-testid="bottom-nav-count">
-            {t('bottomNav.tabCount', { count: totalTabs, defaultValue: `当前 ${totalTabs} / 6 项` })}
+            {`当前 ${totalTabs} / 6 项`}
           </span>
           <span className="settings-meta-note">
-            {t('bottomNav.pinnedCount', { count: pinned.length, defaultValue: `已固定 ${pinned.length} / 5 个页面` })}
+            {`已固定 ${pinned.length} / 5 个页面`}
           </span>
           <Button
             variant="secondary"
@@ -148,21 +145,21 @@ export function BottomNavConfigurator({ initialPinned, onChange }: BottomNavConf
             disabled={isDefault}
             leftIcon={<Icon name="refresh" />}
           >
-            {t('bottomNav.reset', '恢复默认')}
+            恢复默认
           </Button>
         </div>
       </div>
 
       {/* Live visual preview of the mobile bottom bar */}
       <div className="bnav-preview-wrap">
-        <span className="bnav-preview-label">{t('bottomNav.previewLabel', '移动端底部栏预览')}</span>
-        <div className="bnav-preview-bar" role="group" aria-label={t('bottomNav.previewLabel', '移动端底部栏预览')}>
+        <span className="bnav-preview-label">移动端底部栏预览</span>
+        <div className="bnav-preview-bar" role="group" aria-label="移动端底部栏预览">
           {previewItems.map((itemId, index) => {
             if (itemId === 'more') {
               return (
                 <div key="more" className="bnav-preview-item is-more">
                   <Icon name="more" />
-                  <span>{t('common.more', '更多')}</span>
+                  <span>更多</span>
                 </div>
               )
             }
@@ -170,7 +167,7 @@ export function BottomNavConfigurator({ initialPinned, onChange }: BottomNavConf
             return (
               <div key={itemId} className={`bnav-preview-item ${index === 0 ? 'is-first' : ''}`}>
                 <Icon name={meta.icon} />
-                <span>{t(meta.labelKey, meta.fallback)}</span>
+                <span>{meta.label}</span>
               </div>
             )
           })}
@@ -179,11 +176,11 @@ export function BottomNavConfigurator({ initialPinned, onChange }: BottomNavConf
 
       {/* Pinned pages order controls */}
       <div className="bnav-list-group">
-        <span className="bnav-list-label">{t('bottomNav.pinnedLabel', '已固定入口')}</span>
+        <span className="bnav-list-label">已固定入口</span>
         <div className="bnav-pinned-list">
           {pinned.map((pageId, idx) => {
             const meta = NAV_PAGE_META[pageId]
-            const label = t(meta.labelKey, meta.fallback)
+            const label = meta.label
             return (
               <div key={pageId} className="bnav-pinned-pill" data-page-id={pageId}>
                 <Icon name={meta.icon} />
@@ -194,8 +191,8 @@ export function BottomNavConfigurator({ initialPinned, onChange }: BottomNavConf
                     className="bnav-pill-btn"
                     disabled={idx === 0}
                     onClick={() => handleMove(pageId, -1)}
-                    title={t('bottomNav.moveLeft', '左移')}
-                    aria-label={`${label} ${t('bottomNav.moveLeft', '左移')}`}
+                    title="左移"
+                    aria-label={`${label} ${'左移'}`}
                   >
                     <Icon name="chevronLeft" />
                   </button>
@@ -204,8 +201,8 @@ export function BottomNavConfigurator({ initialPinned, onChange }: BottomNavConf
                     className="bnav-pill-btn"
                     disabled={idx === pinned.length - 1}
                     onClick={() => handleMove(pageId, 1)}
-                    title={t('bottomNav.moveRight', '右移')}
-                    aria-label={`${label} ${t('bottomNav.moveRight', '右移')}`}
+                    title="右移"
+                    aria-label={`${label} ${'右移'}`}
                   >
                     <Icon name="chevronRight" />
                   </button>
@@ -214,8 +211,8 @@ export function BottomNavConfigurator({ initialPinned, onChange }: BottomNavConf
                     className="bnav-pill-btn"
                     disabled={atMin}
                     onClick={() => handleToggle(pageId)}
-                    title={t('bottomNav.toggleOff', '移至更多')}
-                    aria-label={`${label} ${t('bottomNav.toggleOff', '移至更多')}`}
+                    title="移至更多"
+                    aria-label={`${label} ${'移至更多'}`}
                   >
                     <Icon name="close" />
                   </button>
@@ -225,18 +222,18 @@ export function BottomNavConfigurator({ initialPinned, onChange }: BottomNavConf
           })}
           <div className="bnav-pinned-pill is-more-fixed">
             <Icon name="more" />
-            <span>{t('bottomNav.moreFixed', '更多（固定）')}</span>
+            <span>更多（固定）</span>
           </div>
         </div>
       </div>
 
       {/* All 8 top-level pages toggle grid */}
       <div className="bnav-list-group">
-        <span className="bnav-list-label">{t('bottomNav.availableLabel', '可添加入口')}</span>
+        <span className="bnav-list-label">可添加入口</span>
         <div className="bnav-available-grid">
           {ALL_NAV_PAGE_IDS.map(pageId => {
             const meta = NAV_PAGE_META[pageId]
-            const label = t(meta.labelKey, meta.fallback)
+            const label = meta.label
             const isPinned = pinnedSet.has(pageId)
             const disabled = isPinned ? atMin : atMax
             return (
@@ -247,7 +244,7 @@ export function BottomNavConfigurator({ initialPinned, onChange }: BottomNavConf
                 aria-pressed={isPinned}
                 disabled={disabled}
                 onClick={() => handleToggle(pageId)}
-                title={isPinned ? t('bottomNav.toggleOff', '移至更多') : t('bottomNav.toggleOn', '固定到栏')}
+                title={isPinned ? '移至更多' : '固定到栏'}
               >
                 <Icon name={isPinned ? 'check' : meta.icon} />
                 <span>{label}</span>
@@ -259,10 +256,10 @@ export function BottomNavConfigurator({ initialPinned, onChange }: BottomNavConf
 
       <p className="bnav-config__hint">
         {atMin
-          ? t('bottomNav.minHint', '至少保留 1 个固定入口（共 2 项）。')
+          ? '至少保留 1 个固定入口（共 2 项）。'
           : atMax
-            ? t('bottomNav.maxHint', '最多可固定 5 个入口（共 6 项）。')
-            : t('bottomNav.moreSlotDesc', '未固定的页面会自动收纳在「更多」中，确保任何入口都不会丢失。')}
+            ? '最多可固定 5 个入口（共 6 项）。'
+            : '未固定的页面会自动收纳在「更多」中，确保任何入口都不会丢失。'}
       </p>
     </div>
   )

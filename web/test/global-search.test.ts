@@ -24,10 +24,6 @@ const reader = src('ReaderScreen.tsx')
 const apiTs = src('api.ts')
 import { readAllStyles } from './readAllStyles'
 const styles = readAllStyles()
-const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'] as const
-const locales = Object.fromEntries(
-  LOCALES.map(locale => [locale, JSON.parse(src(`i18n/locales/${locale}.json`)) as Record<string, any>]),
-)
 
 // ---------------------------------------------------------------------------
 // 1. API 契约：路径不能与「全网搜索」撞车
@@ -50,9 +46,9 @@ test('api.ts - 本地搜索走 /api/search/local，绝不覆盖 /api/search', ()
 test('GlobalSearchModal - 三种模式、portal 到 body 且显式绑主题类', () => {
   assert.match(modal, /modes = \['shelf', 'toc', 'content'\]/)
   assert.match(modal, /mode === value \? 'active' : ''/)
-  assert.match(modal, /t\('search\.shelf', '书架'\)/)
-  assert.match(modal, /t\('search\.toc', '目录'\)/)
-  assert.match(modal, /t\('search\.content', '正文'\)/)
+  assert.match(modal, /return '书架'/)
+  assert.match(modal, /return '目录'/)
+  assert.match(modal, /return '正文'/)
   // 浮层必须 portal 到 body，并显式补 theme-*（否则主题变量全丢）
   assert.match(modal, /createPortal\(/)
   assert.match(modal, /document\.body/)
@@ -88,8 +84,8 @@ test('GlobalSearchModal - 三种结果各有对应展示（封面 / 章名 / 高
 })
 
 test('GlobalSearchModal - 空态 / 加载态 / 错误态三件套都在', () => {
-  assert.match(modal, /t\('search\.loading', '正在搜索…'\)/)
-  assert.match(modal, /t\('search\.empty', '没有找到匹配的内容'\)/)
+  assert.match(modal, /正在搜索…/)
+  assert.match(modal, /没有找到匹配的内容/)
   assert.match(modal, /className="reader-error">\{error\}/)
 })
 
@@ -115,7 +111,7 @@ test('书架页搜索命中后：书架结果直接开书，目录/正文结果�
   const body = mainTsx.slice(bodyStart, bodyEnd)
   // 书不在架 ⇒ 明确提示，绝不猜一个 item 去开书
   assert.match(body, /items\.find\(entry => entry\.sourceId === hit\.sourceId && entry\.bookUrl === hit\.bookUrl\)/)
-  assert.match(body, /t\('search\.bookNotInShelf', '这本书不在书架里，无法打开'\)/)
+  assert.match(body, /toast\.error\('这本书不在书架里，无法打开'\)/)
   // ShelfPage 用 openBook 包装 onOpen，点开阅读时顺带清除更新角标
   assert.match(body, /if \(hit\.kind === 'shelf'\) \{\s*\n\s*openBook\(item\)/)
   // 跳章复用 openShelfItem(item, bookmark) 那条通道（内部 matchBestChapter）
@@ -134,8 +130,8 @@ test('阅读器顶栏 - 搜索按钮紧跟在「目录」按钮右边', () => {
   const headerStart = reader.indexOf('<ReaderHeader')
   const headerEnd = reader.indexOf('right={', headerStart)
   const left = reader.slice(headerStart, headerEnd)
-  const catalogAt = left.indexOf("label={t('reader.catalog', '目录')}")
-  const searchAt = left.indexOf("label={t('search.content'")
+  const catalogAt = left.indexOf('label="目录"')
+  const searchAt = left.indexOf('label="正文"')
   assert.ok(catalogAt > 0, '顶栏必须还有目录按钮')
   assert.ok(searchAt > catalogAt, '搜索按钮必须在目录按钮右边')
   assert.match(left, /icon="search"/)
@@ -153,30 +149,7 @@ test('阅读器搜索弹窗 - 只给 content 模式，并带上当前书 scope�
 })
 
 // ---------------------------------------------------------------------------
-// 5. i18n：四个语言都必须有这批 key（i18n-parity 会再扫一遍 t() 字面量）
-// ---------------------------------------------------------------------------
-test('i18n - 四个语言的 search.* 新 key 齐备且非空', () => {
-  const keys = [
-    'title', 'shelf', 'toc', 'content', 'modalPlaceholder', 'empty', 'loading',
-    'hintShelf', 'hintToc', 'hintContent', 'bookNotInShelf', 'scopeCurrentBook', 'truncated',
-  ]
-  for (const locale of LOCALES) {
-    for (const key of keys) {
-      const value = locales[locale]?.search?.[key]
-      assert.equal(typeof value, 'string', `${locale} 缺少 search.${key}`)
-      assert.ok(value.trim().length > 0, `${locale} 的 search.${key} 不能为空`)
-    }
-  }
-  // 中文文案要自然：书架/目录/正文三 tab 的名字必须正好是这三个词
-  assert.equal(locales['zh-CN'].search.shelf, '书架')
-  assert.equal(locales['zh-CN'].search.toc, '目录')
-  assert.equal(locales['zh-CN'].search.content, '正文')
-  // 原有的「全网搜索」占位符不能被这次改动顶掉（它在书库搜索页仍在用）
-  assert.match(locales['zh-CN'].search.placeholder, /全网/)
-})
-
-// ---------------------------------------------------------------------------
-// 6. 样式：类名统一 global-search- 前缀，且有移动端适配
+// 5. 样式：类名统一 global-search- 前缀，且有移动端适配
 // ---------------------------------------------------------------------------
 test('styles.css - 全局搜索样式齐全（含高亮与移动端）', () => {
   for (const cls of [

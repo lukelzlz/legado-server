@@ -1,5 +1,4 @@
 import React from 'react'
-import { useTranslation } from 'react-i18next'
 import type { BookmarkRecord, Chapter, SearchResult } from '../../../../api'
 import { BookmarkListModal } from '../../../../BookmarkListModal'
 import { GlobalSearchModal } from '../../../../GlobalSearchModal'
@@ -64,7 +63,6 @@ export interface ReaderModalsProps {
 }
 
 export function ReaderModals(props: ReaderModalsProps) {
-  const { t } = useTranslation()
   const { currentBook, bookName, chapter, chapterIndex, settings } = props
 
   return (
@@ -170,7 +168,7 @@ export function ReaderModals(props: ReaderModalsProps) {
         <IllustrationLightbox
           src={props.illustrationLightbox.src}
           alt={props.illustrationLightbox.alt}
-          closeLabel={t('reader.closeIllustration', '关闭插图')}
+          closeLabel="关闭插图"
           onClose={props.onCloseIllustrationLightbox}
         />
       )}

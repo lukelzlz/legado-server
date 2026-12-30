@@ -1,5 +1,4 @@
 import React, { useMemo } from 'react'
-import { useTranslation } from 'react-i18next'
 import type { SourceSummary } from '../../api'
 import type { SourceChoice } from '../../searchStore'
 import type { SourceHealthInspection } from '../../sourceInspector'
@@ -34,7 +33,6 @@ export function SourceChoiceList({
   onRecheck: () => void
   checking: boolean
 }) {
-  const { t } = useTranslation()
 
   const sourceNameMap = useMemo(() => {
     const map = new Map<string, string>()
@@ -71,14 +69,14 @@ export function SourceChoiceList({
   }, [choices, inspections])
 
   return (
-    <section className="source-choice-list" aria-label={t('source.sourceChoicesList', '可用书源切换列表')}>
+    <section className="source-choice-list" aria-label="可用书源切换列表">
       <header>
         <div className="source-choice-header-left">
-          <span>{t('source.availableSources', '可用书源 ({{count}})', { count: choices.length })}</span>
+          <span>{`可用书源 (${choices.length})`}</span>
           <small>
             {checking
-              ? t('source.checkingHealthProgress', '正在并发校验书源健康度 ({{completed}}/{{total}})...', { completed: completedCount, total: choices.length })
-              : t('source.checkedHealthSummary', '{{completed}}/{{total}} 个书源已完成质量检测', { completed: completedCount, total: choices.length })}
+              ? `正在并发校验书源健康度 (${completedCount}/${choices.length})...`
+              : `${completedCount}/${choices.length} 个书源已完成质量检测`}
           </small>
         </div>
         <button
@@ -86,10 +84,10 @@ export function SourceChoiceList({
           className="subtle-button source-recheck-btn"
           onClick={onRecheck}
           disabled={checking}
-          title={t('source.probeAllTitle', '探测所有书源的章节可用性与VIP限制')}
+          title="探测所有书源的章节可用性与VIP限制"
         >
           <Icon name="refresh" className={checking ? 'spin' : ''} />
-          <span>{checking ? t('source.probing', '探测中') : t('source.recheck', '重新校验')}</span>
+          <span>{checking ? '探测中' : '重新校验'}</span>
         </button>
       </header>
       <div className="source-choice-items">
@@ -101,44 +99,36 @@ export function SourceChoiceList({
           const label = displaySourceName(choice.result.sourceId, sourceNameMap)
 
           let badge = null
-          let statusText = t('source.clickToSwitch', '点击切换为此书源')
+          let statusText = '点击切换为此书源'
 
           if (inspection) {
             if (inspection.status === 'checking') {
-              badge = <span className="source-health-badge health-checking">{t('source.probingWithDots', '探测中...')}</span>
-              statusText = t('source.samplingContentAndVip', '正在抽检章节正文与VIP限制...')
+              badge = <span className="source-health-badge health-checking">探测中...</span>
+              statusText = '正在抽检章节正文与VIP限制...'
             } else if (inspection.status === 'valid') {
-              badge = <span className="source-health-badge health-valid">{t('source.healthBadgeValid', '✓ 完整可读')}</span>
-              statusText = t('source.inspectionValid', '共 {{total}} 章 · 全本可读 (后段字数充足 均{{avg}}字)', {
-                total: inspection.totalChapters ?? 0,
-                avg: inspection.avgLateChapterLength ?? 0,
-              })
+              badge = <span className="source-health-badge health-valid">✓ 完整可读</span>
+              statusText = `共 ${inspection.totalChapters ?? 0} 章 · 全本可读 (后段字数充足 均${inspection.avgLateChapterLength ?? 0}字)`
             } else if (inspection.status === 'vip_restricted') {
-              badge = <span className="source-health-badge health-vip">{t('source.healthBadgeVip', '⚠ VIP/付费拦截')}</span>
-              statusText = t('source.inspectionVip', '共 {{total}} 章 · 后期章节较短/疑似VIP截断 (抽检均{{avg}}字)', {
-                total: inspection.totalChapters ?? 0,
-                avg: inspection.avgLateChapterLength ?? 0,
-              })
+              badge = <span className="source-health-badge health-vip">⚠ VIP/付费拦截</span>
+              statusText = `共 ${inspection.totalChapters ?? 0} 章 · 后期章节较短/疑似VIP截断 (抽检均${inspection.avgLateChapterLength ?? 0}字)`
             } else if (inspection.status === 'incomplete') {
-              badge = <span className="source-health-badge health-incomplete">{t('source.healthBadgeIncomplete', '疑似残卷')}</span>
-              statusText = t('source.inspectionIncomplete', '仅 {{total}} 章 · 章节严重缺失', {
-                total: inspection.totalChapters ?? 0,
-              })
+              badge = <span className="source-health-badge health-incomplete">疑似残卷</span>
+              statusText = `仅 ${inspection.totalChapters ?? 0} 章 · 章节严重缺失`
             } else if (inspection.status === 'error') {
-              badge = <span className="source-health-badge health-error">{t('source.healthBadgeError', '✕ 无法读取')}</span>
+              badge = <span className="source-health-badge health-error">✕ 无法读取</span>
               const errorDetail = inspection.error === '目录为空'
-                ? t('source.emptyToc', '目录为空')
+                ? '目录为空'
                 : inspection.error === '书源连接失败'
-                ? t('source.connectFailed', '书源连接失败')
+                ? '书源连接失败'
                 : (inspection.error || '')
-              statusText = t('source.inspectionError', '书源异常: {{error}}', { error: errorDetail })
+              statusText = `书源异常: ${errorDetail}`
             }
           } else if (isLoading) {
-            statusText = t('source.readingToc', '正在读取目录...')
+            statusText = '正在读取目录...'
           } else if (choice.status === 'error') {
-            statusText = t('source.failedToLoadToc', '目录读取失败')
+            statusText = '目录读取失败'
           } else if (choice.status === 'loaded' && choice.book) {
-            statusText = t('source.loadedChapters', '已载入 · 共 {{count}} 章', { count: choice.book.chapters.length })
+            statusText = `已载入 · 共 ${choice.book.chapters.length} 章`
           }
 
           return (

@@ -1,6 +1,5 @@
 import React from 'react'
 import { createPortal } from 'react-dom'
-import { useTranslation } from 'react-i18next'
 import type { BookshelfItem } from '../../api'
 import type { ReaderTheme } from '../../readerSettings'
 import type { ClearCacheScope } from '../../shelfClearCache'
@@ -43,7 +42,6 @@ export function ClearCacheScopeModal({
   onPick: (scope: ClearCacheScope) => void
   onClose: () => void
 }) {
-  const { t } = useTranslation()
   useEscapeKey(!busy, onClose)
 
   return createPortal(
@@ -53,7 +51,7 @@ export function ClearCacheScopeModal({
         onClick={event => event.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label={t('shelf.clearCacheTitle', '清除缓存')}
+        aria-label="清除缓存"
       >
         <header className="manage-sheet-header">
           <div className="manage-sheet-cover">
@@ -61,7 +59,7 @@ export function ClearCacheScopeModal({
           </div>
           <div className="manage-sheet-info">
             <h3>{item.name}</h3>
-            <p>{t('shelf.clearCacheTitle', '清除缓存')}</p>
+            <p>清除缓存</p>
           </div>
         </header>
 
@@ -70,8 +68,8 @@ export function ClearCacheScopeModal({
           <button type="button" className="manage-action-row danger" disabled={busy} aria-busy={busyScope === 'server'} onClick={() => onPick('server')}>
             <div className="action-icon"><Icon name="cloudDownload" /></div>
             <div className="action-text">
-              <strong>{t('shelf.clearCacheServer', '清除服务器缓存')}</strong>
-              <small>{isLocalBook(item) ? t('shelf.clearCacheServerLocalDesc', '只清理可重建的图片缓存；本地书正文由原文件解析而来，清除缓存不会删除') : t('shelf.clearCacheServerDesc', '清掉服务端已下载的图片、音频与正文，下次阅读会重新下载')}</small>
+              <strong>清除服务器缓存</strong>
+              <small>{isLocalBook(item) ? '只清理可重建的图片缓存；本地书正文由原文件解析而来，清除缓存不会删除' : '清掉服务端已下载的图片、音频与正文，下次阅读会重新下载'}</small>
             </div>
             {busyScope === 'server' ? <ButtonSpinner size={14} /> : <Icon name="arrowRight" />}
           </button>
@@ -79,8 +77,8 @@ export function ClearCacheScopeModal({
           <button type="button" className="manage-action-row danger" disabled={busy} aria-busy={busyScope === 'browser'} onClick={() => onPick('browser')}>
             <div className="action-icon"><Icon name="download" /></div>
             <div className="action-text">
-              <strong>{t('shelf.clearCacheBrowser', '清除浏览器缓存')}</strong>
-              <small>{t('shelf.clearCacheBrowserDesc', '只清本机已下载的离线正文，不影响服务端')}</small>
+              <strong>清除浏览器缓存</strong>
+              <small>只清本机已下载的离线正文，不影响服务端</small>
             </div>
             {busyScope === 'browser' ? <ButtonSpinner size={14} /> : <Icon name="arrowRight" />}
           </button>
@@ -88,8 +86,8 @@ export function ClearCacheScopeModal({
           <button type="button" className="manage-action-row danger" disabled={busy} aria-busy={busyScope === 'both'} onClick={() => onPick('both')}>
             <div className="action-icon"><Icon name="trash" /></div>
             <div className="action-text">
-              <strong>{t('shelf.clearCacheBoth', '清理服务器和浏览器缓存')}</strong>
-              <small>{t('shelf.clearCacheBothDesc', '一次清干净：服务端与本机一起清')}</small>
+              <strong>清理服务器和浏览器缓存</strong>
+              <small>一次清干净：服务端与本机一起清</small>
             </div>
             {busyScope === 'both' ? <ButtonSpinner size={14} /> : <Icon name="arrowRight" />}
           </button>
@@ -98,8 +96,8 @@ export function ClearCacheScopeModal({
           <button type="button" className="manage-action-row" disabled={busy} onClick={onClose}>
             <div className="action-icon"><Icon name="close" /></div>
             <div className="action-text">
-              <strong>{t('shelf.clearCacheCancel', '取消')}</strong>
-              <small>{t('shelf.clearCacheCancelDesc', '不做任何清理，返回书籍管理')}</small>
+              <strong>取消</strong>
+              <small>不做任何清理，返回书籍管理</small>
             </div>
             <Icon name="arrowRight" />
           </button>

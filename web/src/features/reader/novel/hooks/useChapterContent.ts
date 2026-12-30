@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
-import { useTranslation } from 'react-i18next'
 import { api, type BookmarkRecord, type Chapter, type ReadingProgress, type SearchResult } from '../../../../api'
 import { bookmarkOffsetFromPosition, bookmarkPositionFraction, bookmarkSnippet } from '../../../../bookmarkPos'
 import { splitParagraphs } from '../../../../readerInteractions'
@@ -55,7 +54,6 @@ export function useChapterContent({
   onChangeChapter,
   onTriggerBookmarkJumpTick,
 }: UseChapterContentOptions) {
-  const { t } = useTranslation()
 
   const [content, setContent] = useState('')
   const [loadedChapterUrl, setLoadedChapterUrl] = useState('')
@@ -261,7 +259,7 @@ export function useChapterContent({
       void api.content(currentBook.details.sourceId, chapter.url, currentBook.bookUrl)
         .then(result => applyContent(result.content))
         .catch(error => {
-          if (!cancelled) setMessage(error instanceof Error ? error.message : t('reader.cannotReadContent', '无法读取正文'))
+          if (!cancelled) setMessage(error instanceof Error ? error.message : '无法读取正文')
         })
         .finally(() => {
           if (!cancelled) setLoading(false)
@@ -282,7 +280,6 @@ export function useChapterContent({
     onUpsertScrollChapter,
     startIndex,
     streamAdvanceRef,
-    t,
     targetInitialPageRef,
   ])
 
@@ -370,14 +367,14 @@ export function useChapterContent({
         setContent(result.content)
         setLoadedChapterUrl(chapter.url)
         onUpsertScrollChapter(chapter.index, result.content)
-        toast.success(t('reader.refreshChapterDone', '当前章节已刷新'))
+        toast.success('当前章节已刷新')
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('reader.refreshChapterFailed', '刷新章节失败'))
+      toast.error(error instanceof Error ? error.message : '刷新章节失败')
     } finally {
       setRefreshingChapter(false)
     }
-  }, [chapter, currentBook.bookUrl, currentBook.details.sourceId, onUpsertScrollChapter, refreshingChapter, t])
+  }, [chapter, currentBook.bookUrl, currentBook.details.sourceId, onUpsertScrollChapter, refreshingChapter])
 
   const reloadAfterRulesChanged = useCallback(() => {
     if (!chapter) return
@@ -398,7 +395,7 @@ export function useChapterContent({
         initialPagePositionRef.current = savedRatio
       })
       .catch(err => {
-        setMessage(err.message || t('reader.chapterLoadFailed', '加载章节内容失败'))
+        setMessage(err.message || '章节正文加载失败')
       })
       .finally(() => {
         setLoading(false)
@@ -413,12 +410,11 @@ export function useChapterContent({
     initialPagePositionRef,
     onResetStreamForBookSwitch,
     onUpsertScrollChapter,
-    t,
   ])
 
   const addBookmarkHere = useCallback(async (): Promise<BookmarkRecord | null> => {
     if (!chapter || loading || !content) {
-      toast.warning(t('reader.bookmarkNeedsContent', '正文还没加载完，稍后再加书签'))
+      toast.warning('正文还没加载完，稍后再加书签')
       return null
     }
     const current = currentRef.current
@@ -434,13 +430,13 @@ export function useChapterContent({
         bookText: bookmarkSnippet(content, offset),
         content: '',
       })
-      toast.success(t('reader.bookmarkAdded', '已添加书签'))
+      toast.success('已添加书签')
       return saved
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('common.failed', '操作失败'))
+      toast.error(error instanceof Error ? error.message : '失败')
       return null
     }
-  }, [bookName, chapter, content, currentBook.details.author, currentRef, loading, t])
+  }, [bookName, chapter, content, currentBook.details.author, currentRef, loading])
 
   const jumpToBookmark = useCallback((bookmark: BookmarkRecord) => {
     if (currentBook.chapters.length === 0) return
@@ -532,7 +528,7 @@ export function useChapterContent({
     chapters: Chapter[]
     targetChapterIndex: number
   }) => {
-    const switched = await switchBookSource(currentBook, chosen, t('common.unknown', '未知书名'))
+    const switched = await switchBookSource(currentBook, chosen, '未知')
     const newOpenBook: OpenBook = {
       details: switched.book.details,
       bookUrl: switched.book.bookUrl,
@@ -564,7 +560,7 @@ export function useChapterContent({
     if (newOpenBook.chapters.length > 0) {
       writeReaderSnapshot({ book: newOpenBook, index: chosen.targetChapterIndex })
     }
-  }, [currentBook, onResetStreamForBookSwitch, setChapterIndex, setCurrentBook, t])
+  }, [currentBook, onResetStreamForBookSwitch, setChapterIndex, setCurrentBook])
 
   return {
     content,

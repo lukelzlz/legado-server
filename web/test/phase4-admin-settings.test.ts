@@ -5,7 +5,6 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import '../src/i18n'
 import {
   BottomNavConfigurator,
   isDefaultBottomNav,
@@ -81,7 +80,7 @@ test('WebDavSettingsPage - renders 4 always-mounted sections with sticky anchor 
   const themeRadios = (html.match(/class="settings-theme-chip/g) || []).length
   assert.equal(themeRadios, 6, 'must render 5 presets + auto theme picker')
   const localeButtons = (html.match(/class="settings-locale-btn/g) || []).length
-  assert.equal(localeButtons, 4, 'must render all 4 locale buttons')
+  assert.equal(localeButtons, 0, 'must not render removed locale switcher buttons')
   assert.ok(html.includes('href="/simple/"'), 'must expose /simple/ e-ink link')
   assert.ok(html.includes('data-testid="bottom-nav-configurator"'), 'must embed bottom nav configurator')
 

@@ -1,5 +1,4 @@
 import React, { useRef } from 'react'
-import { useTranslation } from 'react-i18next'
 import { Icon } from './icons'
 import { ButtonSpinner } from './ButtonSpinner'
 
@@ -50,7 +49,6 @@ export function handleSearchKeyDown(
 }
 
 export function SearchBox({ keyword, loading, onChange, onSubmit, onStop }: SearchBoxProps) {
-  const { t } = useTranslation()
   const inputRef = useRef<HTMLInputElement>(null)
   /** 清空按钮的显隐：有任何字符（含空格）就显示，用户随时能把框恢复干净。 */
   const hasContent = keyword.length > 0
@@ -74,8 +72,8 @@ export function SearchBox({ keyword, loading, onChange, onSubmit, onStop }: Sear
         value={keyword}
         onChange={event => onChange(event.target.value)}
         onKeyDown={event => handleSearchKeyDown(event, clear)}
-        placeholder={t('library.searchPlaceholder', '输入书名或作者')}
-        aria-label={t('library.searchPlaceholder', '输入书名或作者')}
+        placeholder="输入书名或作者"
+        aria-label="输入书名或作者"
         enterKeyHint="search"
         autoComplete="off"
         spellCheck={false}
@@ -84,7 +82,7 @@ export function SearchBox({ keyword, loading, onChange, onSubmit, onStop }: Sear
         <ButtonSpinner
           size={14}
           className="library-search-spinner"
-          label={t('library.searching', '正在搜索')}
+          label="正在搜索"
         />
       )}
       {hasContent && (
@@ -92,8 +90,8 @@ export function SearchBox({ keyword, loading, onChange, onSubmit, onStop }: Sear
           type="button"
           className="library-search-clear"
           onClick={clear}
-          title={t('library.clearSearch', '清空')}
-          aria-label={t('library.clearSearch', '清空')}
+          title="清空搜索"
+          aria-label="清空搜索"
         >
           <Icon name="close" />
         </button>
@@ -104,7 +102,7 @@ export function SearchBox({ keyword, loading, onChange, onSubmit, onStop }: Sear
           className="primary-button library-search-submit"
           onClick={onStop}
         >
-          {t('library.stopSearch', '停止搜索')}
+          停止搜索
         </button>
       ) : (
         <button
@@ -112,7 +110,7 @@ export function SearchBox({ keyword, loading, onChange, onSubmit, onStop }: Sear
           className="primary-button library-search-submit"
           disabled={!canSubmit}
         >
-          {t('library.startSearch', '搜索')}
+          搜索
         </button>
       )}
     </form>

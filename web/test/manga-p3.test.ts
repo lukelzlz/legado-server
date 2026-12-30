@@ -140,8 +140,8 @@ test('P3 - 阅读器：清单失败时回退本地快照 + 明确横幅与缺图
 
   // ③ 必须显式告知：横幅 + 缺图文案区分离线/上游
   assert.ok(source.includes('manga-offline-banner'), '必须有离线横幅')
-  assert.ok(source.includes("t('manga.imageMissingOffline'"), '离线缺图必须给不同的文案')
-  assert.ok(source.includes("t('manga.imageFailedHint'"), '上游失败文案仍要保留')
+  assert.ok(source.includes('离线阅读：本章用的是本机已缓存的图片，缺图会明确标出'), '离线缺图必须给不同的文案')
+  assert.ok(source.includes('服务端已尝试带书源的 Referer/Cookie 代抓'), '上游失败文案仍要保留')
 })
 
 test('P3 - 进度：漫画复用同一套离线进度队列（不另起一条路）', () => {

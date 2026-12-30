@@ -1,8 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { useTranslation } from 'react-i18next'
-import { api } from '../../api'
 import { APP_THEMES, syncDocumentTheme, type AppTheme } from '../../AppHeader'
-import { SUPPORTED_LOCALES, changeAppLanguage, getCurrentLocale, type SupportedLocale } from '../../i18n'
 import { Icon } from '../../icons'
 import { checkForAppUpdate, promptPwaInstall, subscribePwaInstall } from '../../PwaManager'
 import { defaultReaderSettings, loadReaderSettings, saveReaderSettings, type ReaderSettings } from '../../readerSettings'
@@ -29,11 +26,9 @@ export function GeneralSettingsSection({
   onSettingsChange,
   onOpenOfflineCache,
 }: GeneralSettingsSectionProps) {
-  const { t, i18n } = useTranslation()
   const [localSettings, setLocalSettings] = useState<ReaderSettings>(() => readSafeSettings(settingsProp))
   const [canInstall, setCanInstall] = useState(false)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
-  const activeLocale = getCurrentLocale()
 
   useEffect(() => {
     if (settingsProp) setLocalSettings(settingsProp)
@@ -54,19 +49,14 @@ export function GeneralSettingsSection({
     onSettingsChange?.(next)
   }
 
-  const handleLocaleChange = async (code: SupportedLocale) => {
-    await changeAppLanguage(code)
-    void api.setLocale(code).catch(() => undefined)
-  }
-
   const handleCheckUpdate = async () => {
     setCheckingUpdate(true)
     try {
       const result = await checkForAppUpdate()
       if (result.hasUpdate) {
-        toast.info(result.message || t('settings.pwaUpdateFound', '发现新版本，正在后台更新…'))
+        toast.info(result.message || '发现新版本，正在后台更新…')
       } else {
-        toast.success(result.message || t('settings.pwaUpToDate', '当前已是最新版本'))
+        toast.success(result.message || '当前已是最新版本')
       }
     } finally {
       setCheckingUpdate(false)
@@ -78,10 +68,10 @@ export function GeneralSettingsSection({
       <div className="settings-section__head">
         <div>
           <h2 id="settings-general-title" className="settings-section__title">
-            {t('settings.sectionGeneral', '外观与通用')}
+            外观与通用
           </h2>
           <p className="settings-section__desc">
-            {t('settings.sectionGeneralDesc', '自定义全站主题色板、界面语言、移动端底部导航栏与 PWA 应用入口。')}
+            自定义全站主题色板、移动端底部导航栏与 PWA 应用入口。
           </p>
         </div>
       </div>
@@ -92,13 +82,13 @@ export function GeneralSettingsSection({
           <div className="settings-card__head">
             <h3 className="settings-card__title">
               <Icon name="palette" />
-              <span>{t('settings.themeTitle', '主题色板')}</span>
+              <span>主题色板</span>
             </h3>
           </div>
           <p className="settings-card__desc">
-            {t('settings.themeDesc', '切换后全站与阅读器即时生效，选择「跟随系统」自动匹配明暗模式。')}
+            切换后全站与阅读器即时生效，选择「跟随系统」自动匹配明暗模式。
           </p>
-          <div className="settings-theme-grid" role="radiogroup" aria-label={t('settings.themeTitle', '主题色板')}>
+          <div className="settings-theme-grid" role="radiogroup" aria-label="主题色板">
             {APP_THEMES.map(item => {
               const active = settings.theme === item.id
               return (
@@ -111,37 +101,7 @@ export function GeneralSettingsSection({
                   onClick={() => handleThemeChange(item.id)}
                 >
                   <span className={`settings-theme-swatch swatch-${item.id}`} aria-hidden="true" />
-                  <span>{t(item.key, item.name)}</span>
-                </button>
-              )
-            })}
-          </div>
-        </article>
-
-        {/* 4-Locale Switcher */}
-        <article className="settings-card">
-          <div className="settings-card__head">
-            <h3 className="settings-card__title">
-              <Icon name="compass" />
-              <span>{t('settings.languageTitle', '界面语言')}</span>
-            </h3>
-          </div>
-          <p className="settings-card__desc">
-            {t('settings.languageDesc', '选择界面显示语言，保存后会同步至服务端。')}
-          </p>
-          <div className="settings-locale-grid" role="radiogroup" aria-label={t('settings.languageTitle', '界面语言')} data-lang={i18n.resolvedLanguage ?? activeLocale}>
-            {SUPPORTED_LOCALES.map(loc => {
-              const active = activeLocale === loc.code
-              return (
-                <button
-                  key={loc.code}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  className={`settings-locale-btn ${active ? 'is-active' : ''}`}
-                  onClick={() => void handleLocaleChange(loc.code)}
-                >
-                  {loc.nativeName}
+                  <span>{item.name}</span>
                 </button>
               )
             })}
@@ -158,16 +118,16 @@ export function GeneralSettingsSection({
           <div className="settings-card__head">
             <h3 className="settings-card__title">
               <Icon name="book" />
-              <span>{t('settings.einkEntry', '墨水屏极简模式')}</span>
+              <span>墨水屏极简模式</span>
             </h3>
           </div>
           <p className="settings-card__desc">
-            {t('settings.einkDesc', '专为墨水屏与低性能浏览器优化的轻量静态界面（/simple/）。')}
+            专为墨水屏与低性能浏览器优化的轻量静态界面（/simple/）。
           </p>
           <div className="settings-action-row">
             <a href="/simple/" className="ui-btn ui-btn--secondary ui-btn--sm">
               <Icon name="externalLink" />
-              <span>{t('settings.openEink', '打开 /simple/')}</span>
+              <span>打开 /simple/</span>
             </a>
           </div>
         </article>
@@ -177,11 +137,11 @@ export function GeneralSettingsSection({
           <div className="settings-card__head">
             <h3 className="settings-card__title">
               <Icon name="cloudDownload" />
-              <span>{t('settings.pwaTitle', '应用与更新')}</span>
+              <span>应用与更新</span>
             </h3>
           </div>
           <p className="settings-card__desc">
-            {t('settings.pwaDesc', '检查是否有可用的新版本，或将本应用安装到主屏幕。')}
+            检查是否有可用的新版本，或将本应用安装到主屏幕。
           </p>
           <div className="settings-action-row">
             <Button
@@ -192,8 +152,8 @@ export function GeneralSettingsSection({
               leftIcon={<Icon name="refresh" />}
             >
               {checkingUpdate
-                ? t('settings.pwaChecking', '检查中…')
-                : t('settings.pwaCheckUpdate', '检查更新')}
+                ? '检查中…'
+                : '检查更新'}
             </Button>
             {canInstall && (
               <Button
@@ -202,7 +162,7 @@ export function GeneralSettingsSection({
                 onClick={() => void promptPwaInstall()}
                 leftIcon={<Icon name="download" />}
               >
-                {t('settings.pwaInstall', '安装应用')}
+                安装应用
               </Button>
             )}
             {onOpenOfflineCache && (
@@ -212,7 +172,7 @@ export function GeneralSettingsSection({
                 onClick={onOpenOfflineCache}
                 leftIcon={<Icon name="database" />}
               >
-                {t('settings.openOfflineCache', '管理本机缓存')}
+                管理本机缓存
               </Button>
             )}
           </div>

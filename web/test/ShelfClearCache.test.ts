@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import i18n, { changeAppLanguage, resources } from '../src/i18n'
 import {
   BROWSER_CLEAR_STEPS,
   SCOPE_STEPS,
@@ -43,62 +42,15 @@ const __dirname = path.dirname(__filename)
 /** 统一成 LF：本仓库在 Windows 下 CRLF 检出，索引/行尾断言必须与行尾风格无关。 */
 const readSource = (name: string) => fs.readFileSync(path.resolve(__dirname, `../src/${name}`), 'utf8').replace(/\r\n/g, '\n')
 
-/** 本 PR 涉及的全部 i18n key（四语都必须有、都必须非空）。 */
-const CLEAR_CACHE_KEYS = [
-  // 书籍管理弹窗那一行
-  'clearCache',
-  'clearCacheDesc',
-  // 范围选择弹窗：标题 / 副说明 / 三个选项及其副说明 / 取消及其副说明
-  'clearCacheTitle',
-  'clearCacheHint',
-  'clearCacheServer',
-  'clearCacheServerDesc',
-  // 本地导入书的「服务器缓存」副说明（本地书正文不可重建，不能说"下次重新下载"）
-  'clearCacheServerLocalDesc',
-  'clearCacheBrowser',
-  'clearCacheBrowserDesc',
-  'clearCacheBoth',
-  'clearCacheBothDesc',
-  'clearCacheCancel',
-  'clearCacheCancelDesc',
-  // 失败点名与结果 toast
-  'clearCacheSuccess',
-  'clearCachePartial',
-  'clearCachePartImages',
-  'clearCachePartAudio',
-  'clearCachePartContent',
-  'clearCachePartLocal',
+/** 失败点名文案（本机离线正文算第四项）。 */
+const CLEAR_CACHE_PART_LABELS = [
+  '图片缓存',
+  '音频缓存',
+  '正文缓存',
+  '本机离线正文',
 ] as const
 
-/** 四个清理动作各自的「失败点名」文案（本机离线正文算第四项）。 */
-const CLEAR_CACHE_PART_KEYS = [
-  'clearCachePartImages',
-  'clearCachePartAudio',
-  'clearCachePartContent',
-  'clearCachePartLocal',
-] as const
-
-/** 范围弹窗里必须引用的 key（含内联默认值要与 zh-CN 逐字一致的那些）。 */
-const MODAL_KEYS = [
-  'clearCacheTitle',
-  'clearCacheServer',
-  'clearCacheServerDesc',
-  'clearCacheServerLocalDesc',
-  'clearCacheBrowser',
-  'clearCacheBrowserDesc',
-  'clearCacheBoth',
-  'clearCacheBothDesc',
-  'clearCacheCancel',
-  'clearCacheCancelDesc',
-] as const
-
-const LOCALES = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'] as const
-
-function translationOf(locale: (typeof LOCALES)[number]): Record<string, any> {
-  return (resources[locale].translation as Record<string, any>)
-}
-
-/** 按名字切出 `main.tsx` 里的顶层函数（到下一个顶层 `function ` 为止）。 */
+/** 按名字切出顶层函数（到下一个顶层 `function ` 为止）。 */
 function topLevelFunctionSource(source: string, name: string): string {
   const start = source.search(new RegExp(`(?:export )?function ${name}\\(`))
   assert.ok(start > -1, `source 必须存在 ${name}`)
@@ -164,15 +116,15 @@ function windowFrom(source: string, anchor: string, length = 400): string {
 
 test('shelf-clear-cache - 菜单渲染出「清除缓存」项与「移出书架」项', () => {
   const modal = bookManageModalSource()
-  assert.ok(modal.includes("t('shelf.clearCache', '清除缓存')"), '书籍管理菜单里必须有一项渲染 shelf.clearCache')
-  assert.ok(modal.includes("t('shelf.removeFromShelf', '移出书架')"), '书籍管理菜单里必须仍有一项渲染 shelf.removeFromShelf')
+  assert.ok(modal.includes('<span>清除缓存</span>'), '书籍管理菜单里必须有一项渲染清除缓存')
+  assert.ok(modal.includes('<span>移出书架</span>'), '书籍管理菜单里必须仍有一项渲染移出书架')
   assert.ok(modal.includes('book-detail-menu-item danger'), '移出书架项必须保留 danger 红色语义')
 })
 
 test('shelf-clear-cache - 顺序断言：「清除缓存」在「移出书架」之前', () => {
   const modal = bookManageModalSource()
-  const clearIndex = modal.indexOf("t('shelf.clearCache'")
-  const removeIndex = modal.indexOf("t('shelf.removeFromShelf'")
+  const clearIndex = modal.indexOf('<span>清除缓存</span>')
+  const removeIndex = modal.indexOf('<span>移出书架</span>')
 
   assert.ok(clearIndex > -1 && removeIndex > -1, '两项都必须存在')
   assert.ok(clearIndex < removeIndex, `「清除缓存」必须渲染在「移出书架」之前（实际 ${clearIndex} vs ${removeIndex}）`)
@@ -233,7 +185,7 @@ test('shelf-clear-cache - 范围弹窗：createPortal 到 document.body + 显式
 
   // 无障碍：dialog + aria-modal + aria-label
   assert.ok(/role="dialog"/.test(modal) && /aria-modal="true"/.test(modal), '必须有 role="dialog" 与 aria-modal="true"')
-  assert.ok(/aria-label=\{t\('shelf\.clearCacheTitle'/.test(modal), 'aria-label 必须走 shelf.clearCacheTitle')
+  assert.ok(/aria-label="清除缓存"/.test(modal), 'aria-label 必须为「清除缓存」')
 })
 
 test('shelf-clear-cache - 范围弹窗：三个选项都是 manage-action-row danger（红），取消是同布局但不带 danger', () => {
@@ -251,7 +203,7 @@ test('shelf-clear-cache - 范围弹窗：三个选项都是 manage-action-row da
 
   // 顺序：三个选项在取消之前
   const titles = rows.map(e => strongOf(e))
-  assert.ok(titles[3].includes('shelf.clearCacheCancel'), '取消必须是最后一行')
+  assert.ok(titles[3].includes('取消'), '取消必须是最后一行')
 })
 
 test('shelf-clear-cache - 三个选项各传哪个 scope 精确断言；取消零动作', () => {
@@ -268,15 +220,15 @@ test('shelf-clear-cache - 三个选项各传哪个 scope 精确断言；取消�
   assert.deepEqual(scopes, ['server', 'browser', 'both'], '三选项必须依次是 服务器 / 浏览器 / 两者（互斥三选一）')
   assert.equal(new Set(scopes).size, 3, '三个选项的 scope 不得重复')
 
-  // 每个选项的标题 key 也要对得上（防止"文案与行为错位"）
-  const titleKeys = options.map(e => (/t\('(shelf\.clearCache[A-Za-z]+)'/.exec(strongOf(e))?.[1] ?? ''))
-  assert.deepEqual(titleKeys, ['shelf.clearCacheServer', 'shelf.clearCacheBrowser', 'shelf.clearCacheBoth'])
+  // 每个选项的标题也要对得上（防止"文案与行为错位"）
+  const titleTexts = options.map(e => strongOf(e).replace(/<[^>]+>/g, '').trim())
+  assert.deepEqual(titleTexts, ['清除服务器缓存', '清除浏览器缓存', '清理服务器和浏览器缓存'])
 
   // 取消：只关弹窗，绝不触发任何清理
   const cancelOnClick = onClickOf(cancel)
   assert.ok(!/onPick/.test(cancelOnClick), `取消不得触发任何 scope，实际：${cancelOnClick}`)
   assert.ok(/onClose/.test(cancelOnClick), '取消只应关闭弹窗')
-  assert.ok(strongOf(cancel).includes("t('shelf.clearCacheCancel'"), '取消文案必须走 shelf.clearCacheCancel')
+  assert.ok(strongOf(cancel).includes('取消'), '取消文案必须为「取消」')
 })
 
 // ---------------------------------------------------------------------------
@@ -361,14 +313,14 @@ test('shelf-clear-cache - 每步独立 try/catch 单点记账（只点名实际�
   const catchAt = handler.lastIndexOf('catch {', pushAt)
   const loopAt = handler.indexOf('for (const step of stepsForScope(scope))')
   assert.ok(loopAt > -1 && loopAt < catchAt && catchAt < pushAt, 'push 必须在「循环体内的 catch」中')
-  for (const label of CLEAR_CACHE_PART_KEYS) {
-    assert.ok(handler.includes(`t('shelf.${label}'`), `失败点名必须覆盖 shelf.${label}`)
+  for (const label of CLEAR_CACHE_PART_LABELS) {
+    assert.ok(handler.includes(`'${label}'`), `失败点名必须覆盖「${label}」`)
   }
 
   // 全成功 success / 部分失败 warning（带书名），并刷新书架
-  assert.ok(handler.includes('toast.success(') && handler.includes("t('shelf.clearCacheSuccess'"), '全成功必须 toast.success 且走 clearCacheSuccess')
-  assert.ok(handler.includes('toast.warning(') && handler.includes("t('shelf.clearCachePartial'"), '部分失败必须 toast.warning 且走 clearCachePartial')
-  assert.ok(handler.includes('name: item.name'), 'toast 必须带上书名')
+  assert.ok(handler.includes('toast.success(') && handler.includes('缓存已清除'), '全成功必须 toast.success 且提示缓存已清除')
+  assert.ok(handler.includes('toast.warning(') && handler.includes('部分缓存未清除'), '部分失败必须 toast.warning 且提示部分缓存未清除')
+  assert.ok(handler.includes('${item.name}'), 'toast 必须带上书名')
   assert.ok(/\bload\(\)/.test(handler), '清完必须刷新书架状态')
 
   // 忙碌态：进入即置位、finally 里复位并关弹窗（整段循环被一个 try/finally 罩住，
@@ -544,19 +496,18 @@ test('shelf-clear-cache - issue #66：列表轮询只回灌进度字段（不覆
 
 test('shelf-clear-cache - 本地书的「服务器缓存」副说明走条件文案，网络书原值不变', () => {
   const modal = clearCacheModalSource()
-  const zhCN = translationOf('zh-CN').shelf
 
   assert.ok(
-    /isLocalBook\(item\) \? t\('shelf\.clearCacheServerLocalDesc'/.test(modal),
+    /isLocalBook\(item\) \? '只清理可重建的图片缓存；本地书正文由原文件解析而来，清除缓存不会删除'/.test(modal),
     '本地书（loc_book / local://）必须换成"不清本地书正文"的副说明',
   )
   assert.ok(
-    modal.includes(`t('shelf.clearCacheServerDesc', '${zhCN.clearCacheServerDesc}')`),
+    modal.includes('清掉服务端已下载的图片、音频与正文，下次阅读会重新下载'),
     '网络书那句原值必须逐字保留（只加分支，不改原值）',
   )
   assert.ok(
-    modal.includes(`t('shelf.clearCacheServerLocalDesc', '${zhCN.clearCacheServerLocalDesc}')`),
-    '新 key 的内联默认值必须与 zh-CN 逐字一致',
+    modal.includes('不做任何清理，返回书籍管理'),
+    '取消副说明必须保留',
   )
 
   // 判定纯函数按仓库既有写法：loc_book 虚拟书源 / local:// 路径。
@@ -569,31 +520,6 @@ test('shelf-clear-cache - 本地书的「服务器缓存」副说明走条件文
     /import \{ isLocalBook \} from '\.\.\/\.\.\/localBook'/.test(readSource('features/shelf/BookDetailPage.tsx')),
     'BookDetailPage.tsx 必须从 localBook 模块复用 isLocalBook',
   )
-
-  // 四语齐全、非空、互不雷同，且都必须点明"正文不会被删"
-  const mustSayKept: Record<(typeof LOCALES)[number], RegExp> = {
-    'zh-CN': /不删除|不会删除/,
-    'zh-TW': /不刪除|不會刪除/,
-    'en-US': /is kept|not removed|kept/i,
-    'ja-JP': /失われません|削除しません|残り/,
-  }
-  for (const locale of LOCALES) {
-    const shelf = translationOf(locale).shelf as Record<string, string>
-    const value = shelf.clearCacheServerLocalDesc
-    assert.equal(typeof value, 'string', `${locale}.shelf.clearCacheServerLocalDesc 必须存在`)
-    assert.ok(value.trim().length > 0, `${locale}.shelf.clearCacheServerLocalDesc 不得为空`)
-    assert.ok(mustSayKept[locale].test(value), `${locale} 本地书副说明必须点明正文不受影响：${value}`)
-    if (locale !== 'zh-CN') {
-      assert.notEqual(value, zhCN.clearCacheServerLocalDesc, `${locale} 不得直接复制简体中文`)
-    }
-    if (locale === 'en-US') assert.ok(!/[\u4e00-\u9fff]/.test(value), 'en-US 不得含中文')
-  }
-  // 「取消」的承诺（不做任何清理、返回书籍管理）与这条无关，仍是四语保留的既有文案
-  for (const locale of LOCALES) {
-    const shelf = translationOf(locale).shelf as Record<string, string>
-    assert.ok(typeof shelf.clearCacheCancelDesc === 'string' && shelf.clearCacheCancelDesc.length > 0, `${locale} 取消副说明必须保留`)
-  }
-  assert.equal(zhCN.clearCacheCancelDesc, '不做任何清理，返回书籍管理')
 })
 
 // ---------------------------------------------------------------------------
@@ -619,130 +545,11 @@ test('shelf-clear-cache - 三个既有 api 封装复用了正确的三个端点'
   assert.ok(contentWindow.includes("method: 'DELETE'"), 'clearBookCacheData 必须是 DELETE')
 })
 
-// ---------------------------------------------------------------------------
-// 7. i18n 四语
-// ---------------------------------------------------------------------------
-
-test('shelf-clear-cache - 四语言 key 全部存在且非空，且 en/ja/zh-TW 未被中文污染', () => {
-  const cjk = /[\u4e00-\u9fff]/
-  const expectedClearCache: Record<(typeof LOCALES)[number], string> = {
-    'zh-CN': '清除缓存',
-    'zh-TW': '清除快取',
-    'en-US': 'Clear Cache',
-    'ja-JP': 'キャッシュ削除',
-  }
-  /** 这几个 key 在 zh-TW 必须真的写成繁体习惯词（其余可能与简体重合，如「取消」） */
-  const mustBeTraditional = [
-    'clearCacheTitle',
-    'clearCacheDesc',
-    'clearCacheHint',
-    'clearCachePartImages',
-    'clearCachePartAudio',
-    'clearCachePartContent',
-    'clearCachePartLocal',
-    'clearCacheServer',
-    'clearCacheServerDesc',
-    'clearCacheBrowser',
-    'clearCacheBrowserDesc',
-    'clearCacheBoth',
-    'clearCacheBothDesc',
-  ] as const
-
-  for (const locale of LOCALES) {
-    const shelf = translationOf(locale).shelf as Record<string, unknown>
-    for (const key of CLEAR_CACHE_KEYS) {
-      const value = shelf[key]
-      assert.ok(typeof value === 'string', `${locale}.shelf.${key} 必须存在且为字符串`)
-      assert.ok((value as string).trim().length > 0, `${locale}.shelf.${key} 不得为空`)
-    }
-    assert.equal(shelf.clearCache, expectedClearCache[locale], `${locale}.shelf.clearCache 文案不符`)
-
-    if (locale === 'en-US') {
-      // en 一条中文都不许有
-      for (const key of CLEAR_CACHE_KEYS) {
-        assert.ok(!cjk.test(shelf[key] as string), `en-US.shelf.${key} 不得含中文`)
-      }
-    }
-    if (locale === 'ja-JP') {
-      for (const key of CLEAR_CACHE_KEYS) {
-        assert.notEqual(shelf[key], translationOf('zh-CN').shelf[key], `ja-JP.shelf.${key} 不得直接复制中文`)
-      }
-    }
-    if (locale === 'zh-TW') {
-      for (const key of mustBeTraditional) {
-        assert.notEqual(shelf[key], translationOf('zh-CN').shelf[key], `zh-TW.shelf.${key} 必须是繁体习惯用词`)
-      }
-    }
-  }
-})
-
-test('shelf-clear-cache - 四个失败项文案四语齐全、非空、互不相同，且本机那项点明「本机/离线」', () => {
-  for (const locale of LOCALES) {
-    const shelf = translationOf(locale).shelf as Record<string, string>
-    const labels = CLEAR_CACHE_PART_KEYS.map(key => shelf[key])
-    assert.equal(labels.length, 4, `${locale} 必须有四个失败项文案`)
-    for (const [i, label] of labels.entries()) {
-      assert.ok(typeof label === 'string' && label.trim().length > 0, `${locale}.shelf.${CLEAR_CACHE_PART_KEYS[i]} 不得为空`)
-    }
-    assert.equal(new Set(labels).size, 4, `${locale} 四个失败项文案必须互不相同`)
-    assert.ok(/本机|本機|local|ローカル/i.test(shelf.clearCachePartLocal), `${locale} clearCachePartLocal 必须点明「本机/离线」：${shelf.clearCachePartLocal}`)
-  }
-})
-
-test('shelf-clear-cache - 范围弹窗引用的每个 key 四语都有，且内联默认值与 zh-CN 逐字一致', () => {
+test('shelf-clear-cache - 范围弹窗三项副说明语义清晰且无旧 clearCacheConfirm 残留', () => {
   const modal = clearCacheModalSource()
-  const zhCN = translationOf('zh-CN').shelf
-
-  for (const key of MODAL_KEYS) {
-    assert.ok(modal.includes(`t('shelf.${key}'`), `范围弹窗必须引用 shelf.${key}（否则是死代码/悬空文案）`)
-    assert.ok(modal.includes(`'${zhCN[key]}'`), `shelf.${key} 的内联默认值必须与 zh-CN 逐字一致`)
-    for (const locale of LOCALES) {
-      const value = translationOf(locale).shelf[key]
-      assert.ok(typeof value === 'string' && value.length > 0, `${locale}.shelf.${key} 必须非空`)
-    }
-  }
-
-  // 副说明已从弹窗移除（用户要求删掉），这里只验证三个选项的副说明各自能看出后果差异
-
-  // 三个选项的副说明各自要能看出后果差异
-  const clues: Record<(typeof LOCALES)[number], { server: string; browser: string; both: string }> = {
-    'zh-CN': { server: '服务端', browser: '本机', both: '一起' },
-    'zh-TW': { server: '伺服器', browser: '本機', both: '一起' },
-    'en-US': { server: 'server', browser: 'device', both: 'both' },
-    'ja-JP': { server: 'サーバー', browser: '端末', both: '両方' },
-  }
-  for (const locale of LOCALES) {
-    const shelf = translationOf(locale).shelf as Record<string, string>
-    assert.ok(shelf.clearCacheServerDesc.includes(clues[locale].server), `${locale} 服务器副说明必须提到「${clues[locale].server}」`)
-    assert.ok(shelf.clearCacheBrowserDesc.includes(clues[locale].browser), `${locale} 浏览器副说明必须提到「${clues[locale].browser}」`)
-    assert.ok(shelf.clearCacheBothDesc.includes(clues[locale].both), `${locale} 两者副说明必须提到「${clues[locale].both}」`)
-  }
-})
-
-test('shelf-clear-cache - confirm() 的旧文案已改造为弹窗副说明：clearCacheConfirm 四语都不存在、源码无悬空引用', () => {
-  for (const locale of LOCALES) {
-    assert.ok(!('clearCacheConfirm' in translationOf(locale).shelf), `${locale} 不得残留 clearCacheConfirm`)
-    assert.ok('clearCacheHint' in translationOf(locale).shelf, `${locale} 必须有 clearCacheHint（副说明）`)
-  }
+  assert.ok(modal.includes('服务端与本机一起清'), '两者副说明必须提到「一起」')
+  assert.ok(modal.includes('只清本机已下载的离线正文，不影响服务端'), '浏览器副说明必须提到「本机」')
+  assert.ok(modal.includes('清掉服务端已下载的图片、音频与正文，下次阅读会重新下载'), '服务器副说明必须提到「服务端」')
   const main = [readSource('features/shelf/BookDetailPage.tsx'), readSource('features/shelf/ClearCacheScopeModal.tsx'), readSource('features/shelf/ShelfPage.tsx')].join('\n')
-  assert.ok(!main.includes('clearCacheConfirm'), 'main.tsx 里不得残留 clearCacheConfirm 引用')
-})
-
-test('shelf-clear-cache - 副说明与成功/部分失败 toast 的运行时插值可用', async () => {
-  for (const locale of LOCALES) {
-    await changeAppLanguage(locale)
-    const shelf = translationOf(locale).shelf as Record<string, string>
-
-    const hint = i18n.t('shelf.clearCacheHint', { name: 'TEST_BOOK' })
-    assert.ok(hint.includes('TEST_BOOK') && !hint.includes('{{'), `${locale} 副说明插值后必须含书名且无占位符`)
-
-    const success = i18n.t('shelf.clearCacheSuccess', { name: 'TEST_BOOK' })
-    assert.ok(success.includes('TEST_BOOK'), `${locale} 成功 toast 必须带书名`)
-
-    const partial = i18n.t('shelf.clearCachePartial', { name: 'TEST_BOOK', parts: shelf.clearCachePartLocal })
-    assert.ok(partial.includes('TEST_BOOK'), `${locale} 部分失败 toast 必须带书名`)
-    assert.ok(partial.includes(shelf.clearCachePartLocal), `${locale} 部分失败 toast 必须点名没清掉的部分`)
-    assert.ok(!partial.includes('{{'), `${locale} 部分失败 toast 不得残留占位符`)
-  }
-  await changeAppLanguage('zh-CN')
+  assert.ok(!main.includes('clearCacheConfirm'), '不得残留 clearCacheConfirm 引用')
 })

@@ -1,6 +1,5 @@
 import React, { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useTranslation } from 'react-i18next'
 import { api, type BookGroup, type BookshelfItem, type SearchResult, type SearchStreamEvent, streamSearch } from '../../api'
 import type { ReaderTheme } from '../../readerSettings'
 import { Icon } from '../../icons'
@@ -25,7 +24,6 @@ export function BookInfoEditModal({
   onSaved: (updated: BookshelfItem) => void
   onClose: () => void
 }) {
-  const { t } = useTranslation()
   const [name, setName] = useState(item.name)
   const [author, setAuthor] = useState(item.author || '')
   const [groupName, setGroupName] = useState<string | undefined>(item.groupName)
@@ -108,7 +106,7 @@ export function BookInfoEditModal({
   const handleStartSearch = useCallback((overrideKeyword?: string) => {
     const kw = (overrideKeyword ?? searchKeyword).trim()
     if (!kw) {
-      setSearchError(t('library.inputKeyword', '请输入搜索关键词'))
+      setSearchError('请输入搜索关键词')
       return
     }
 
@@ -145,13 +143,13 @@ export function BookInfoEditModal({
       }
     )
     searchSocketRef.current = socket
-  }, [searchKeyword, stopSearch, t])
+  }, [searchKeyword, stopSearch])
 
   const handleApplyCandidate = useCallback((candidate: SearchResult) => {
     // 「封面换源」只换封面：书名/作者/简介都不能顺手改掉（用户纠正：选用候选后作者也被改了）。
     const nextCover = sanitizeImageUrl(candidate.coverUrl)
     if (!nextCover) {
-      toast.error(t('shelf.candidateNoCover', '该候选没有可用封面，请换一个'))
+      toast.error('该候选没有可用封面，请换一个')
       return
     }
     setUploadedCoverKey(null)
@@ -174,8 +172,8 @@ export function BookInfoEditModal({
       }
       return [...toAdd, ...prev]
     })
-    toast.success(t('shelf.appliedCandidateInfo', '已选用来自【{{source}}】的封面', { source: candidate.sourceId }))
-  }, [searchResults, t])
+    toast.success(`已选用来自【${candidate.sourceId}】的封面`)
+  }, [searchResults])
 
   const candidateCovers = useMemo(() => {
     const map = new Map<string, { sourceId: string; coverUrl: string }>()
@@ -227,12 +225,12 @@ export function BookInfoEditModal({
     if (!file) return
     const validExtensions = /\.(jpe?g|png|webp|gif|bmp)$/i
     if (!file.type.startsWith('image/') && !validExtensions.test(file.name)) {
-      toast.error(t('shelf.coverFileLimitHint', '支持 JPG、PNG、WebP、GIF、BMP 格式，最大 5MB'))
+      toast.error('支持 JPG、PNG、WebP、GIF、BMP 格式，最大 5MB')
       if (fileInputRef.current) fileInputRef.current.value = ''
       return
     }
     if (file.size > 5 * 1024 * 1024) {
-      toast.error(t('shelf.coverFileLimitHint', '支持 JPG、PNG、WebP、GIF、BMP 格式，最大 5MB'))
+      toast.error('支持 JPG、PNG、WebP、GIF、BMP 格式，最大 5MB')
       if (fileInputRef.current) fileInputRef.current.value = ''
       return
     }
@@ -241,9 +239,9 @@ export function BookInfoEditModal({
       const res = await api.uploadCover(file)
       setUploadedCoverKey(res.coverKey)
       setCoverUrl(null) // clear external text url since we now have uploaded key
-      toast.success(t('shelf.coverUploadSuccess', '封面上传成功'))
+      toast.success('封面上传成功')
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('shelf.uploadCoverFailed', '上传封面失败'))
+      toast.error(err instanceof Error ? err.message : '上传封面失败')
     } finally {
       setUploadingCover(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -254,7 +252,7 @@ export function BookInfoEditModal({
     e.preventDefault()
     const trimmedName = name.trim()
     if (!trimmedName) {
-      setError(t('shelf.bookTitleEmptyError', '书名不能为空'))
+      setError('书名不能为空')
       return
     }
 
@@ -289,11 +287,11 @@ export function BookInfoEditModal({
         // 始终提交当前值 —— "清空输入框"本身就是一个有意义的操作（下次用默认音色）。
         customVariable,
       })
-      toast.success(t('shelf.bookInfoUpdated', '《{{name}}》信息已更新', { name: updated.name }))
+      toast.success(`《${updated.name}》信息已更新`)
       onSaved(updated)
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('shelf.bookInfoUpdateFailed', '更新书籍信息失败'))
+      setError(err instanceof Error ? err.message : '更新书籍信息失败')
     } finally {
       setSaving(false)
     }
@@ -306,18 +304,18 @@ export function BookInfoEditModal({
         onClick={e => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label={t('shelf.editBookWithTitle', '编辑书籍信息: {{name}}', { name: item.name })}
+        aria-label={`编辑书籍信息: ${item.name}`}
       >
         <form onSubmit={handleSave} className="book-info-edit-form">
           <header className="edit-topbar">
-            <h2 className="edit-title">{t('shelf.editBookInfo', '书籍信息编辑')}</h2>
+            <h2 className="edit-title">书籍信息编辑</h2>
             <button
               type="button"
               className="subtle-button close-btn"
               disabled={saving}
               onClick={onClose}
-              aria-label={t('common.close', '关闭')}
-              title={t('common.close', '关闭')}
+              aria-label="关闭"
+              title="关闭"
             >
               <Icon name="close" />
             </button>
@@ -330,13 +328,13 @@ export function BookInfoEditModal({
                 {previewSrc ? (
                   <img
                     src={previewSrc}
-                    alt={t('shelf.coverPreview', '封面预览')}
+                    alt="封面"
                     referrerPolicy="no-referrer"
                     onError={() => setPreviewIndex(current => current + 1)}
                   />
                 ) : (
                   <div className="edit-cover-fallback">
-                    <span>{name.trim().slice(0, 1) || t('common.bookChar', '书')}</span>
+                    <span>{name.trim().slice(0, 1) || '书'}</span>
                   </div>
                 )}
               </div>
@@ -352,12 +350,12 @@ export function BookInfoEditModal({
                         handleStartSearch(searchKeyword || name)
                       }
                     }}
-                    title={t('shelf.coverResync', '封面换源')}
+                    title="封面换源"
                   >
                     <Icon name="image" />
-                    <span>{t('shelf.coverResync', '封面换源')}</span>
+                    <span>封面换源</span>
                     {item.sourceId === 'loc_book' && (!item.author || candidateCovers.length === 0) && (
-                      <span className="meta-search-badge">{t('common.recommended', '推荐')}</span>
+                      <span className="meta-search-badge">推荐</span>
                     )}
                   </button>
                   <input
@@ -373,10 +371,10 @@ export function BookInfoEditModal({
                     disabled={uploadingCover}
                     aria-busy={uploadingCover}
                     onClick={() => fileInputRef.current?.click()}
-                    title={t('shelf.coverFileLimitHint', '支持 JPG、PNG、WebP、GIF、BMP 格式，最大 5MB')}
+                    title="支持 JPG、PNG、WebP、GIF、BMP 格式，最大 5MB"
                   >
                     {uploadingCover ? <ButtonSpinner size={12} /> : <Icon name="upload" />}
-                    <span>{uploadingCover ? t('shelf.uploadingCover', '正在上传封面...') : t('shelf.localCover', '本地封面')}</span>
+                    <span>{uploadingCover ? '正在上传封面...' : '本地封面'}</span>
                   </button>
                   <button
                     type="button"
@@ -385,24 +383,24 @@ export function BookInfoEditModal({
                       setUploadedCoverKey(null)
                       setCoverUrl(item.coverUrl || null)
                     }}
-                    title={t('shelf.resetCover', '重置封面')}
+                    title="重置封面"
                   >
                     <Icon name="refresh" />
-                    <span>{t('shelf.resetCover', '重置封面')}</span>
+                    <span>重置封面</span>
                   </button>
                 </div>
                 <label className="edit-type-field">
-                  <span>{t('shelf.bookType', '书籍类型')}</span>
+                  <span>书籍类型</span>
                   <select
                     value={bookKind}
                     onChange={e => setBookKind(e.target.value)}
                     disabled={item.bookKind === 'local'}
                     className="edit-select-input"
                   >
-                    <option value="novel">{t('shelf.bookTypeNovel', '文本')}</option>
-                    <option value="comic">{t('shelf.bookTypeComic', '漫画')}</option>
-                    <option value="audio">{t('shelf.bookTypeAudio', '有声书')}</option>
-                    {item.bookKind === 'local' && <option value="local">{t('shelf.bookTypeLocal', '本地')}</option>}
+                    <option value="novel">文本</option>
+                    <option value="comic">漫画</option>
+                    <option value="audio">有声书</option>
+                    {item.bookKind === 'local' && <option value="local">本地</option>}
                   </select>
                 </label>
               </div>
@@ -415,7 +413,7 @@ export function BookInfoEditModal({
                     <Icon name="search" />
                     <input
                       type="text"
-                      placeholder={t('shelf.metaSearchPlaceholder', '输入小说名称搜索网络书源...')}
+                      placeholder="输入小说名称搜索网络书源..."
                       value={searchKeyword}
                       onChange={e => setSearchKeyword(e.target.value)}
                       onKeyDown={e => {
@@ -434,7 +432,7 @@ export function BookInfoEditModal({
                       aria-busy="true"
                     >
                       <ButtonSpinner size={12} />
-                      <span>{t('common.pause', '停止')}</span>
+                      <span>暂停</span>
                     </button>
                   ) : (
                     <button
@@ -443,7 +441,7 @@ export function BookInfoEditModal({
                       onClick={() => handleStartSearch()}
                     >
                       <Icon name="search" />
-                      <span>{t('common.search', '搜索')}</span>
+                      <span>搜索</span>
                     </button>
                   )}
                 </div>
@@ -452,14 +450,10 @@ export function BookInfoEditModal({
                   <div className="meta-search-progress-bar">
                     <div className="meta-search-progress-text">
                       <span>
-                        {t('shelf.metaSearchProgress', '已检索 {{completed}}/{{total}} 个书源{{matchedText}}', {
-                          completed: searchProgress.completedSources,
-                          total: searchProgress.totalSources,
-                          matchedText: searchProgress.matchedSources > 0 ? t('shelf.metaSearchMatched', ' · 命中 {{count}} 个', { count: searchProgress.matchedSources }) : '',
-                        })}
+                        {`已检索 ${searchProgress.completedSources}/${searchProgress.totalSources} 个书源${searchProgress.matchedSources > 0 ? ` · 命中 ${searchProgress.matchedSources} 个` : ''}`}
                       </span>
                       <span className="meta-search-count-pill">
-                        {t('shelf.metaSearchResultsCount', '共 {{count}} 条结果', { count: searchResults.length })}
+                        {`共 ${searchResults.length} 条结果`}
                       </span>
                     </div>
                     <div className="meta-progress-track">
@@ -495,7 +489,7 @@ export function BookInfoEditModal({
                               <span className="meta-search-card-source">{cand.sourceId}</span>
                             </div>
                             <div className="meta-search-card-author">
-                              {t('shelf.author', '作者')}：<span>{cand.author || t('common.unknownAuthor', '未知作者')}</span>
+                              作者：<span>{cand.author || '未知作者'}</span>
                             </div>
                             {cand.intro && (
                               <p className="meta-search-card-intro" title={cand.intro}>
@@ -508,10 +502,10 @@ export function BookInfoEditModal({
                               type="button"
                               className={`subtle-button meta-apply-btn ${isChosen ? 'applied' : ''}`}
                               onClick={() => handleApplyCandidate(cand)}
-                              title={t('shelf.applyCandidateTitle', '采用此候选的封面')}
+                              title="采用此候选的封面"
                             >
                               <Icon name={isChosen ? 'check' : 'plus'} />
-                              <span>{isChosen ? t('shelf.appliedCandidate', '已选用') : t('shelf.applyCandidate', '选用')}</span>
+                              <span>{isChosen ? '已选用' : '选用'}</span>
                             </button>
                           </div>
                         </div>
@@ -520,7 +514,7 @@ export function BookInfoEditModal({
                   </div>
                 ) : !searching && searchProgress?.completedSources ? (
                   <div className="meta-search-empty-tip">
-                    {t('shelf.metaSearchEmpty', '未检索到匹配结果，可尝试修改搜索关键词后再次检索')}
+                    未检索到匹配结果，可尝试修改搜索关键词后再次检索
                   </div>
                 ) : null}
               </div>
@@ -528,28 +522,28 @@ export function BookInfoEditModal({
 
             <div className="edit-fields-section">
               <label className="edit-form-label">
-                <span>{t('shelf.bookTitle', '书名')} <span className="required-mark">*</span></span>
+                <span>书名 <span className="required-mark">*</span></span>
                 <input
                   type="text"
                   required
                   value={name}
                   onChange={e => setName(e.target.value)}
-                  placeholder={t('shelf.bookTitleRequired', '请输入书名')}
+                  placeholder="请输入书名"
                 />
               </label>
 
               <label className="edit-form-label">
-                <span>{t('shelf.author', '作者')}</span>
+                <span>作者</span>
                 <input
                   type="text"
                   value={author}
                   onChange={e => setAuthor(e.target.value)}
-                  placeholder={t('shelf.authorOptional', '作者（可选）')}
+                  placeholder="作者（可选）"
                 />
               </label>
 
               <label className="edit-form-label">
-                <span>{t('shelf.coverUrl', '封面链接')}</span>
+                <span>封面链接</span>
                 <input
                   type="url"
                   className="edit-url-input"
@@ -563,7 +557,7 @@ export function BookInfoEditModal({
               </label>
 
               <label className="edit-form-label">
-                <span>{t('shelf.bookIntroField', '简介')}</span>
+                <span>简介</span>
                 <textarea
                   ref={introTextareaRef}
                   className="edit-textarea edit-intro-textarea"
@@ -579,11 +573,11 @@ export function BookInfoEditModal({
 
           <footer className="edit-footer">
             <button type="button" className="subtle-button" disabled={saving} onClick={onClose}>
-              {t('common.cancel', '取消')}
+              取消
             </button>
             <button type="submit" className={`primary-button ${saving ? 'is-loading' : ''}`} disabled={saving}>
               {saving && <ButtonSpinner size={14} />}
-              <span>{saving ? t('common.saving', '保存中…') : t('common.save', '保存')}</span>
+              <span>{saving ? '保存中...' : '保存'}</span>
             </button>
           </footer>
         </form>

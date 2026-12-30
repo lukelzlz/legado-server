@@ -8,7 +8,6 @@ import React, {
   useRef,
   useState,
 } from 'react'
-import { useTranslation } from 'react-i18next'
 import { isLocalBook } from './localBook'
 import { getReaderFontFamily, type ReaderSettings } from './readerSettings'
 import { PaginatedCanvas } from './features/reader/novel/components/PaginatedCanvas'
@@ -50,7 +49,6 @@ export function ReaderScreen({
   onClose,
   startBookmark,
 }: ReaderScreenProps) {
-  const { t } = useTranslation()
 
   const [currentBook, setCurrentBook] = useState<OpenBook>(openBook)
   const [chapterIndex, setChapterIndex] = useState(startIndex)
@@ -86,7 +84,7 @@ export function ReaderScreen({
 
   const safeChapterIndex = Math.max(0, Math.min(Math.max(0, currentBook.chapters.length - 1), chapterIndex))
   const chapter = currentBook.chapters[safeChapterIndex]
-  const bookName = currentBook.details.name || t('reader.defaultBookName', '书籍正文')
+  const bookName = currentBook.details.name || '书籍正文'
   const localBook = isLocalBook({ sourceId: currentBook.details.sourceId, bookUrl: currentBook.bookUrl })
 
   const hasModalOpen =
@@ -102,7 +100,7 @@ export function ReaderScreen({
   const chrome = useReaderChrome({
     bookName,
     chapterTitle: chapter?.title,
-    serverTitle: t('reader.serverTitle', '阅读服务器'),
+    serverTitle: '阅读服务器',
     docked: settings.dockToolbars,
     initialToolbarsVisible: true,
     disableEsc: hasModalOpen,
@@ -175,7 +173,7 @@ export function ReaderScreen({
   const changeChapter = useCallback((nextIndex: number, targetPage: 'first' | 'last' | 'auto' = 'auto') => {
     if (nextIndex < 0 || nextIndex >= currentBook.chapters.length || nextIndex === chapterIndex) {
       if (nextIndex < 0 || nextIndex >= currentBook.chapters.length) {
-        showBoundaryNoticeRef.current(nextIndex < 0 ? t('reader.firstChapter', '已是第一章') : t('reader.lastChapter', '已是最后一章'))
+        showBoundaryNoticeRef.current(nextIndex < 0 ? '已是第一章' : '已是最后一章')
       }
       return
     }
@@ -190,7 +188,7 @@ export function ReaderScreen({
     chapterState.setLoading(true)
     setChapterIndex(nextIndex)
     chrome.closeDrawer()
-  }, [chapterIndex, chapterState, chrome, currentBook.chapters.length, settings.ttsEngine, t])
+  }, [chapterIndex, chapterState, chrome, currentBook.chapters.length, settings.ttsEngine])
 
   changeChapterRef.current = changeChapter
 
@@ -346,10 +344,10 @@ export function ReaderScreen({
     return (
       <main className={`reader-workspace theme-${settings.theme}`} style={readerStyle}>
         <div className="reader-empty-chapters">
-          <h2>{t('reader.emptyChapters', '目录为空')}</h2>
-          <p>{t('reader.emptyChaptersHint', '没有拿到这本书的章节列表，通常是书源规则或目录缓存出了问题。返回书架重试一次，仍不行就换一个书源。')}</p>
+          <h2>目录为空</h2>
+          <p>没有拿到这本书的章节列表，通常是书源规则或目录缓存出了问题。返回书架重试一次，仍不行就换一个书源。</p>
           <button type="button" className="primary-button" onClick={() => { tts.stopTts(); onClose() }}>
-            {t('reader.backToShelf', '返回书架')}
+            返回书架
           </button>
         </div>
       </main>
@@ -374,13 +372,13 @@ export function ReaderScreen({
         left={
           <>
             <ReaderIconButton
-              label={t('reader.backToShelf', '返回书架')}
+              label="返回书架"
               icon="arrowLeft"
               onClick={() => { chapterState.flushProgressNow(); tts.stopTts(); onClose() }}
             />
             <ReaderIconButton
               className="reader-desktop-action reader-toc-toggle-btn"
-              label={t('reader.catalog', '目录')}
+              label="目录"
               icon="list"
               ariaPressed={settings.sidebarPinned}
               onClick={() => {
@@ -392,26 +390,26 @@ export function ReaderScreen({
                 }
               }}
             />
-            <ReaderIconButton label={t('search.content', '正文搜索')} icon="search" onClick={() => setShowContentSearch(true)} />
+            <ReaderIconButton label="正文" icon="search" onClick={() => setShowContentSearch(true)} />
           </>
         }
         right={
           <>
             <ReaderIconButton
               className={`reader-desktop-action${chapterState.refreshingChapter ? ' refreshing' : ''}`}
-              label={t('reader.refreshChapter', '刷新当前章节')}
+              label="刷新当前章节"
               icon="refresh"
               onClick={() => void chapterState.refreshCurrentChapter()}
             />
-            <ReaderIconButton className="reader-desktop-action" label={t('reader.switchSource', '切换书源')} icon="compass" onClick={() => setShowSourceSwitch(true)} />
-            <ReaderIconButton className="reader-desktop-action" label={t('reader.bookmarks', '书签')} icon="bookmark" onClick={() => setShowBookmarks(true)} />
-            <ReaderIconButton className="reader-desktop-action" label={t('reader.settings', '阅读设置')} icon="settings" onClick={() => chrome.openDrawer('settings')} />
+            <ReaderIconButton className="reader-desktop-action" label="换源" icon="compass" onClick={() => setShowSourceSwitch(true)} />
+            <ReaderIconButton className="reader-desktop-action" label="书签" icon="bookmark" onClick={() => setShowBookmarks(true)} />
+            <ReaderIconButton className="reader-desktop-action" label="阅读设置" icon="settings" onClick={() => chrome.openDrawer('settings')} />
             <ReaderIconButton
-              label={!tts.ttsActive ? t('reader.readChapter', '朗读本章') : tts.ttsPlayState === 'playing' ? t('reader.pauseReading', '暂停朗读') : t('reader.resumeReading', '继续朗读')}
+              label={!tts.ttsActive ? '朗读本章' : tts.ttsPlayState === 'playing' ? '暂停朗读' : '继续朗读'}
               icon={tts.ttsActive && tts.ttsPlayState === 'playing' ? 'pause' : 'volume2'}
               onClick={tts.toggleTts}
             />
-            <ReaderIconButton className="reader-desktop-action" label={t('common.more', '更多')} icon="more" onClick={() => moreDialogRef.current?.showModal()} />
+            <ReaderIconButton className="reader-desktop-action" label="更多" icon="more" onClick={() => moreDialogRef.current?.showModal()} />
           </>
         }
       />
@@ -540,14 +538,11 @@ export function ReaderScreen({
         {chapterState.remoteProgressBanner && (
           <div className="reader-remote-progress-banner" role="status">
             <span className="reader-remote-progress-text">
-              {t('reader.remoteProgressDetected', {
-                title: chapterState.remoteProgressBanner.chapterTitle || currentBook.chapters[chapterState.remoteProgressBanner.chapterIndex]?.title || `#${chapterState.remoteProgressBanner.chapterIndex + 1}`,
-                defaultValue: `检测到其他设备已读至《${chapterState.remoteProgressBanner.chapterTitle || currentBook.chapters[chapterState.remoteProgressBanner.chapterIndex]?.title || `#${chapterState.remoteProgressBanner.chapterIndex + 1}`}》`,
-              })}
+              {`检测到其他设备已读至《${chapterState.remoteProgressBanner.chapterTitle || currentBook.chapters[chapterState.remoteProgressBanner.chapterIndex]?.title || `#${chapterState.remoteProgressBanner.chapterIndex + 1}`}》`}
             </span>
             <div className="reader-remote-progress-actions">
-              <button type="button" className="subtle-button" onClick={chapterState.dismissRemoteProgressBanner}>{t('reader.stayHere', '留在此处')}</button>
-              <button type="button" className="primary-button" onClick={chapterState.handleJumpToRemoteProgress}>{t('reader.jumpToRemoteProgress', '跳转过去')}</button>
+              <button type="button" className="subtle-button" onClick={chapterState.dismissRemoteProgressBanner}>留在此处</button>
+              <button type="button" className="primary-button" onClick={chapterState.handleJumpToRemoteProgress}>跳转过去</button>
             </div>
           </div>
         )}

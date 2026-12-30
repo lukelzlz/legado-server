@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { api, type BookDetails, type Chapter, type SearchResult, type SourceSummary } from '../../api'
 import type { OpenBook } from '../../ReaderScreen'
 import { cleanAuthor, cleanTitle, type SearchGroup } from '../../searchFilters'
@@ -34,7 +33,6 @@ export function BookDetailModal({
   onChooseSource: (choice: SourceChoice) => void
   onClose: () => void
 }) {
-  const { t } = useTranslation()
   const [introExpanded, setIntroExpanded] = useState(false)
   const [inspections, setInspections] = useState<Map<string, SourceHealthInspection>>(() =>
     getInitialOrStoredInspections(choices.map(c => c.result))
@@ -124,7 +122,7 @@ export function BookDetailModal({
       if (inShelf) {
         await api.removeFromBookshelf(book.details.sourceId, book.bookUrl)
         setInShelf(false)
-        toast.info(t('shelf.removedFromShelfToast', { name: book.details.name, defaultValue: `《${book.details.name}》已移出书架` }))
+        toast.info(`《${book.details.name}》已移出书架`)
       } else {
         const fallbackCover = book.details.coverUrl || choices.find(c => c.result.coverUrl?.trim())?.result.coverUrl?.trim()
         const sourceKind = choices.find(c => c.result.sourceId === book.details.sourceId && c.result.bookUrl === book.bookUrl)?.result.kind
@@ -140,10 +138,10 @@ export function BookDetailModal({
           sourceKind,
         })
         setInShelf(true)
-        toast.success(t('shelf.addedToShelfToast', { name: book.details.name, defaultValue: `《${book.details.name}》已加入书架` }))
+        toast.success(`《${book.details.name}》已加入书架`)
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('shelf.toggleShelfFailed', { defaultValue: '操作书架失败' }))
+      toast.error(err instanceof Error ? err.message : '操作书架失败')
     } finally {
       setShelfBusy(false)
     }
@@ -184,7 +182,7 @@ export function BookDetailModal({
         onClick={e => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label={t('shelf.bookDetailWithTitle', { name: book.details.name, defaultValue: `书籍详情: ${book.details.name}` })}
+        aria-label={`书籍详情: ${book.details.name}`}
       >
         <header className="book-detail-modal-header">
           <div className="book-detail-heading">
@@ -195,13 +193,13 @@ export function BookDetailModal({
               fallbackClassName="book-detail-cover-placeholder"
             />
             <div className="book-detail-info">
-              <span className="section-kicker">{t('shelf.bookDetail', '书籍详情')}</span>
+              <span className="section-kicker">书籍详情</span>
               <h2>{book.details.name}</h2>
-              <p>{book.details.author || t('common.unknownAuthor', '未知作者')}</p>
+              <p>{book.details.author || '未知作者'}</p>
               <div className="book-detail-stats">
-                <span>{t('reader.totalChapters', { count: book.chapters.length, defaultValue: `${book.chapters.length} 章` })}</span>
-                <span>{t('library.availableSourcesCount', { count: availableSources || 1, defaultValue: `${availableSources || 1} 个可用书源` })}</span>
-                {latestChapter && <span>{t('library.latestChapterWithTitle', { title: latestChapter.title, defaultValue: `最新：${latestChapter.title}` })}</span>}
+                <span>{`共 ${book.chapters.length} 章`}</span>
+                <span>{`${availableSources || 1} 个可用书源`}</span>
+                {latestChapter && <span>{`最新：${latestChapter.title}`}</span>}
               </div>
             </div>
           </div>
@@ -211,20 +209,20 @@ export function BookDetailModal({
               className={`subtle-button shelf-toggle-btn ${inShelf ? 'in-shelf' : ''}`}
               onClick={toggleShelf}
               disabled={shelfBusy || inShelf === null || loading || Boolean(error)}
-              title={inShelf ? t('shelf.removeFromShelf', '从书架中移出') : t('shelf.addToShelf', '加入书架')}
+              title={inShelf ? '移出书架' : '加入书架'}
             >
               <Icon name="book" />
-              <span>{inShelf ? t('shelf.inShelf', '已在书架') : t('shelf.addToShelf', '加入书架')}</span>
+              <span>{inShelf ? '已在书架' : '加入书架'}</span>
             </button>
             <button type="button" className="primary-button read-btn" disabled={loading || Boolean(error)} onClick={() => handleOpenReader(resumeIndex)}>
-              {book.progress ? t('shelf.continueReading', '继续阅读') : t('shelf.startReading', '开始阅读')}
+              {book.progress ? '继续阅读' : '开始阅读'}
               <Icon name="arrowRight" />
             </button>
             <button
               type="button"
               className="subtle-button close-btn"
               onClick={handleClose}
-              aria-label={t('common.close', '关闭')}
+              aria-label="关闭"
             >
               <Icon name="close" />
             </button>
@@ -233,7 +231,7 @@ export function BookDetailModal({
 
         <div className="book-detail-modal-body">
           {loading ? (
-            <div className="book-detail-loading" role="status"><ButtonSpinner />{t('library.loadingBookDetail', '正在获取最新书籍详情与目录...')}</div>
+            <div className="book-detail-loading" role="status"><ButtonSpinner />正在获取最新书籍详情与目录...</div>
           ) : error ? (
             <p className="form-error" role="alert">{error}</p>
           ) : <>
@@ -257,7 +255,7 @@ export function BookDetailModal({
                 <p>{book.details.intro}</p>
                 {book.details.intro.length > 120 && (
                   <button type="button" className="intro-toggle" onClick={() => setIntroExpanded(value => !value)}>
-                    {introExpanded ? t('shelf.collapseIntro', '收起简介') : t('shelf.expandIntro', '展开简介')}
+                    {introExpanded ? '收起简介' : '展开简介'}
                   </button>
                 )}
               </div>
@@ -266,8 +264,8 @@ export function BookDetailModal({
 
           <div className="book-detail-section">
             <div className="book-detail-section-title">
-              <span>{t('reader.previewToc', '目录预览')}</span>
-              <small>{t('reader.totalChapters', { count: book.chapters.length, defaultValue: `共 ${book.chapters.length} 章` })}</small>
+              <span>目录预览</span>
+              <small>{`共 ${book.chapters.length} 章`}</small>
             </div>
             <div className="preview-chapters">
               {book.chapters.slice(0, 16).map(item => (
@@ -278,12 +276,12 @@ export function BookDetailModal({
                   onClick={() => handleOpenReader(item.index)}
                 >
                   <span>{item.title}</span>
-                  {item.index === resumeIndex && book.progress && <small>{t('shelf.lastReadTag', '上次阅读')}</small>}
+                  {item.index === resumeIndex && book.progress && <small>上次阅读</small>}
                 </button>
               ))}
             </div>
             {book.chapters.length > 16 && (
-              <p className="chapter-count">{t('reader.previewTocMore', { count: book.chapters.length, defaultValue: `共 ${book.chapters.length} 章，进入阅读器查看完整目录` })}</p>
+              <p className="chapter-count">{`共 ${book.chapters.length} 章，进入阅读器查看完整目录`}</p>
             )}
           </div>
           </>}

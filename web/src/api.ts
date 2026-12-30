@@ -7,7 +7,6 @@ import {
   dequeueOfflineProgress,
   flushOfflineProgress,
 } from './offlineStorage'
-import i18n, { getCurrentLocale } from './i18n'
 
 export type SourceSummary = { id: string; name: string; url: string; group?: string; enabled: boolean; isJsSource: boolean; hasLogin: boolean; updatedAt: number; version: number }
 export type SourceRecord = { id: string; json: string; version: number; updatedAt: number }
@@ -607,11 +606,10 @@ export const joinWebDavPath = (base: string, name: string) =>
 async function webDavWrite(path: string, init: RequestInit): Promise<void> {
   const headers = new Headers(init.headers)
   headers.set('X-CSRF-Token', csrfToken ?? '')
-  headers.set('Accept-Language', getCurrentLocale())
   const response = await fetch(webDavFileUrl(path), { ...init, headers, credentials: 'same-origin' })
   if (!response.ok) {
-    const body = await response.json().catch(() => ({ message: i18n.t('toast.operationFailedWithStatus', `操作失败（HTTP ${response.status}）`, { status: response.status }) })) as { message?: string }
-    throw new Error(body.message ?? i18n.t('toast.operationFailedWithStatus', `操作失败（HTTP ${response.status}）`, { status: response.status }))
+    const body = await response.json().catch(() => ({ message: `操作失败（HTTP ${response.status}）` })) as { message?: string }
+    throw new Error(body.message ?? `操作失败（HTTP ${response.status}）`)
   }
 }
 
@@ -628,11 +626,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   if (init.body) headers.set('Content-Type', 'application/json')
   if (init.method && !['GET', 'HEAD'].includes(init.method)) headers.set('X-CSRF-Token', csrfToken ?? '')
-  headers.set('Accept-Language', getCurrentLocale())
   const response = await fetch(path, { ...init, headers, credentials: 'same-origin' })
   if (!response.ok) {
     const body = await response.json().catch(() => ({ message: response.statusText })) as { message?: string }
-    throw new ApiRequestError(body?.message || response.statusText || i18n.t('toast.requestFailed', '请求失败'), response.status)
+    throw new ApiRequestError(body?.message || response.statusText || '请求失败', response.status)
   }
   return response.status === 204 ? undefined as T : response.json() as Promise<T>
 }
@@ -1070,7 +1067,6 @@ export const api = {
     const headers = new Headers()
     headers.set('Content-Type', 'application/json')
     headers.set('X-CSRF-Token', csrfToken ?? '')
-    headers.set('Accept-Language', getCurrentLocale())
     const wireBody: Record<string, unknown> = {
       sourceId: payload.sourceId,
       bookUrl: payload.bookUrl,
@@ -1241,7 +1237,7 @@ export const api = {
     })
     if (!response.ok) {
       const err = await response.json().catch(() => ({ message: response.statusText })) as { message?: string }
-      throw new Error(err.message ?? i18n.t('shelf.importLocalBooksFailed', '本地书籍上传失败'))
+      throw new Error(err.message ?? '导入本地书籍失败')
     }
     return response.json() as Promise<LocalBookImportResponse>
   },
@@ -1267,7 +1263,7 @@ export const api = {
     })
     if (!response.ok) {
       const err = await response.json().catch(() => ({ message: response.statusText })) as { message?: string }
-      throw new Error(err.message ?? i18n.t('shelf.uploadCoverFailed', '上传封面失败'))
+      throw new Error(err.message ?? '上传封面失败')
     }
     return response.json() as Promise<CoverUploadResponse>
   },
@@ -1355,7 +1351,6 @@ export const api = {
   fetchTtsAudioBlob: async (req: TtsSpeakRequest): Promise<Blob> => {
     const headers = new Headers({ 'Content-Type': 'application/json' })
     if (csrfToken) headers.set('X-CSRF-Token', csrfToken)
-    headers.set('Accept-Language', getCurrentLocale())
     const response = await fetch('/api/tts/speak', {
       method: 'POST',
       headers,
@@ -1364,7 +1359,7 @@ export const api = {
     })
     if (!response.ok) {
       const err = await response.json().catch(() => ({ message: response.statusText })) as { message?: string }
-      throw new Error(err.message ?? i18n.t('tts.synthFailed', '语音合成失败'))
+      throw new Error(err.message ?? '语音合成失败')
     }
     return response.blob()
   },
@@ -1376,7 +1371,6 @@ export const api = {
   testHttpTts: async (req: { tts: HttpTts; text?: string; speed?: number; voice?: string }): Promise<Blob> => {
     const headers = new Headers({ 'Content-Type': 'application/json' })
     if (csrfToken) headers.set('X-CSRF-Token', csrfToken)
-    headers.set('Accept-Language', getCurrentLocale())
     const response = await fetch('/api/http-tts/test', {
       method: 'POST',
       headers,
@@ -1385,15 +1379,10 @@ export const api = {
     })
     if (!response.ok) {
       const err = await response.json().catch(() => ({ message: response.statusText })) as { message?: string }
-      throw new Error(err.message ?? i18n.t('tts.synthFailed', '语音合成失败'))
+      throw new Error(err.message ?? '语音合成失败')
     }
     return response.blob()
   },
-  getLocale: () => request<{ locale: string | null }>('/api/settings/locale'),
-  setLocale: (locale: string) => request<{ locale: string | null }>('/api/settings/locale', {
-    method: 'PUT',
-    body: JSON.stringify({ locale }),
-  }),
   exploreSources: () => request<ExploreSourceItem[]>('/api/explore/sources'),
   exploreCategories: (sourceId: string) => request<ExploreCategory[]>(`/api/explore/categories?sourceId=${encodeURIComponent(sourceId)}`),
   exploreBooks: (sourceId: string, url: string, page: number = 1) =>
@@ -1421,9 +1410,9 @@ export function streamSearch(keyword: string, sourceIds: string[] | undefined, o
   }))
   socket.addEventListener('message', event => {
     try { onEvent(JSON.parse(event.data) as SearchStreamEvent) }
-    catch { reported = true; onError(i18n.t('search.invalidFormat', '搜索响应格式无效')) }
+    catch { reported = true; onError('搜索响应格式无效') }
   })
-  socket.addEventListener('error', () => { if (!reported) { reported = true; onError(i18n.t('search.connectionInterrupted', '搜索连接中断，请重试')) } })
+  socket.addEventListener('error', () => { if (!reported) { reported = true; onError('搜索连接中断，请重试') } })
   socket.addEventListener('close', () => { if (!reported) onClose() })
   return socket
 }

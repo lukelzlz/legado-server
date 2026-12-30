@@ -54,14 +54,3 @@ test('ReaderChapterControlBar - chapter slider math and clamping logic', () => {
   assert.equal(calcSliderPercent(0, 1), 100)
   assert.equal(calcSliderPercent(0, 0), 100)
 })
-
-test('ReaderChapterControlBar - all locales support chapter navigation keys', () => {
-  const locales = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP']
-  for (const locale of locales) {
-    const filePath = path.resolve(__dirname, `../src/i18n/locales/${locale}.json`)
-    const data = JSON.parse(fs.readFileSync(filePath, 'utf-8'))
-    assert.ok(data.reader.prevChapter, `Missing prevChapter in ${locale}`)
-    assert.ok(data.reader.nextChapter, `Missing nextChapter in ${locale}`)
-    assert.ok(data.reader.chapterProgress, `Missing chapterProgress in ${locale}`)
-  }
-})

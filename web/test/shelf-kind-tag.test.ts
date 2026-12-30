@@ -4,7 +4,6 @@ import React from 'react'
 import { readFileSync } from 'node:fs'
 import { readAllStyles } from './readAllStyles'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { changeAppLanguage, resources, SUPPORTED_LOCALES } from '../src/i18n'
 import { ShelfKindTag } from '../src/ShelfKindTag'
 import { isLocalBook } from '../src/localBook'
 import { SHELF_MODAL_SHELF, shelfModalReducer } from '../src/shelfModalStack'
@@ -32,61 +31,43 @@ const totalTags = (props: TagProps) => {
   return TAG_CLASSES.reduce((sum, cls) => sum + counts[cls], 0)
 }
 
-test('书架角标 - 小说（bookKind=novel 或缺省）渲染 shelf-card-tag-novel 且文案为「小说」', async () => {
-  try {
-    await changeAppLanguage('zh-CN')
+test('书架角标 - 小说（bookKind=novel 或缺省）渲染 shelf-card-tag-novel 且文案为「小说」', () => {
+  for (const bookKind of ['novel', undefined] as const) {
+    const html = renderToStaticMarkup(React.createElement(ShelfKindTag, { bookKind }))
+    const label = bookKind === undefined ? '不带 bookKind' : `bookKind=${bookKind}`
 
-    for (const bookKind of ['novel', undefined] as const) {
-      const html = renderToStaticMarkup(React.createElement(ShelfKindTag, { bookKind }))
-      const label = bookKind === undefined ? '不带 bookKind' : `bookKind=${bookKind}`
-
-      assert.ok(html.includes('shelf-card-tag-novel'), `${label} 的书必须渲染 shelf-card-tag-novel`)
-      assert.ok(html.includes('小说'), `${label} 的书角标文案必须是「小说」`)
-      assert.ok(!html.includes('shelf-card-tag-comic'), `${label} 的书不得出现漫画角标`)
-      assert.ok(!html.includes('shelf-card-tag-audio'), `${label} 的书不得出现听书角标`)
-      assert.ok(!html.includes('shelf-card-tag-local'), `${label} 的书不得出现本地角标`)
-    }
-  } finally {
-    await changeAppLanguage('zh-CN')
+    assert.ok(html.includes('shelf-card-tag-novel'), `${label} 的书必须渲染 shelf-card-tag-novel`)
+    assert.ok(html.includes('小说'), `${label} 的书角标文案必须是「小说」`)
+    assert.ok(!html.includes('shelf-card-tag-comic'), `${label} 的书不得出现漫画角标`)
+    assert.ok(!html.includes('shelf-card-tag-audio'), `${label} 的书不得出现听书角标`)
+    assert.ok(!html.includes('shelf-card-tag-local'), `${label} 的书不得出现本地角标`)
   }
 })
 
-test('书架角标 - 本地书渲染 shelf-card-tag-local 且文案为「本地」，绝不退化成小说/漫画/听书', async () => {
-  try {
-    await changeAppLanguage('zh-CN')
+test('书架角标 - 本地书渲染 shelf-card-tag-local 且文案为「本地」，绝不退化成小说/漫画/听书', () => {
+  // 两条来源：① 服务端 book_kind='local'；② 前端按身份判出来的 local
+  for (const props of [{ bookKind: 'local' }, { bookKind: 'novel', local: true }, { local: true }] as TagProps[]) {
+    const html = renderToStaticMarkup(React.createElement(ShelfKindTag, props))
+    const label = JSON.stringify(props)
 
-    // 两条来源：① 服务端 book_kind='local'；② 前端按身份判出来的 local
-    for (const props of [{ bookKind: 'local' }, { bookKind: 'novel', local: true }, { local: true }] as TagProps[]) {
-      const html = renderToStaticMarkup(React.createElement(ShelfKindTag, props))
-      const label = JSON.stringify(props)
-
-      assert.ok(html.includes('shelf-card-tag-local'), `${label} 必须渲染 shelf-card-tag-local（本地不是小说的特例）`)
-      assert.ok(html.includes('本地'), `${label} 的角标文案必须是「本地」`)
-      assert.ok(!html.includes('shelf-card-tag-novel'), `${label} 不得再渲染小说角标（右上角只能有一个标签）`)
-      assert.ok(!html.includes('shelf-card-tag-comic'), `${label} 不得出现漫画角标`)
-      assert.ok(!html.includes('shelf-card-tag-audio'), `${label} 不得出现听书角标`)
-    }
-  } finally {
-    await changeAppLanguage('zh-CN')
+    assert.ok(html.includes('shelf-card-tag-local'), `${label} 必须渲染 shelf-card-tag-local（本地不是小说的特例）`)
+    assert.ok(html.includes('本地'), `${label} 的角标文案必须是「本地」`)
+    assert.ok(!html.includes('shelf-card-tag-novel'), `${label} 不得再渲染小说角标（右上角只能有一个标签）`)
+    assert.ok(!html.includes('shelf-card-tag-comic'), `${label} 不得出现漫画角标`)
+    assert.ok(!html.includes('shelf-card-tag-audio'), `${label} 不得出现听书角标`)
   }
 })
 
-test('书架角标 - 漫画 / 听书绝不渲染小说或本地角标（右上角不会出现两个标签）', async () => {
-  try {
-    await changeAppLanguage('zh-CN')
+test('书架角标 - 漫画 / 听书绝不渲染小说或本地角标（右上角不会出现两个标签）', () => {
+  const comic = renderToStaticMarkup(React.createElement(ShelfKindTag, { bookKind: 'comic' }))
+  assert.ok(comic.includes('shelf-card-tag-comic'), '漫画书必须渲染漫画角标')
+  assert.ok(!comic.includes('shelf-card-tag-novel'), '漫画书不得再渲染小说角标（否则右上角叠两个标签）')
+  assert.ok(!comic.includes('shelf-card-tag-local'), '漫画书不得渲染本地角标')
 
-    const comic = renderToStaticMarkup(React.createElement(ShelfKindTag, { bookKind: 'comic' }))
-    assert.ok(comic.includes('shelf-card-tag-comic'), '漫画书必须渲染漫画角标')
-    assert.ok(!comic.includes('shelf-card-tag-novel'), '漫画书不得再渲染小说角标（否则右上角叠两个标签）')
-    assert.ok(!comic.includes('shelf-card-tag-local'), '漫画书不得渲染本地角标')
-
-    const audio = renderToStaticMarkup(React.createElement(ShelfKindTag, { bookKind: 'audio' }))
-    assert.ok(audio.includes('shelf-card-tag-audio'), '听书必须渲染听书角标')
-    assert.ok(!audio.includes('shelf-card-tag-novel'), '听书不得再渲染小说角标（否则右上角叠两个标签）')
-    assert.ok(!audio.includes('shelf-card-tag-local'), '听书不得渲染本地角标')
-  } finally {
-    await changeAppLanguage('zh-CN')
-  }
+  const audio = renderToStaticMarkup(React.createElement(ShelfKindTag, { bookKind: 'audio' }))
+  assert.ok(audio.includes('shelf-card-tag-audio'), '听书必须渲染听书角标')
+  assert.ok(!audio.includes('shelf-card-tag-novel'), '听书不得再渲染小说角标（否则右上角叠两个标签）')
+  assert.ok(!audio.includes('shelf-card-tag-local'), '听书不得渲染本地角标')
 })
 
 test('书架角标 - 任一种输入都恰好只有一个类型角标（五类互斥）', () => {
@@ -103,52 +84,6 @@ test('书架角标 - 任一种输入都恰好只有一个类型角标（五类�
   for (const props of inputs) {
     assert.equal(totalTags(props), 1, `${JSON.stringify(props)} 应恰好渲染 1 个类型角标，实际 ${JSON.stringify(renderTagCounts(props))}`)
   }
-})
-
-test('书架角标 - 四种语言的本地 / 漫画 / 听书 / 小说徽标文案都正确', async () => {
-  const expected: Array<[Parameters<typeof changeAppLanguage>[0], { local: string; comic: string; audio: string; novel: string }]> = [
-    ['zh-CN', { local: '本地', comic: '漫画', audio: '听书', novel: '小说' }],
-    ['zh-TW', { local: '本機', comic: '漫畫', audio: '聽書', novel: '小說' }],
-    ['en-US', { local: 'Local', comic: 'Comic', audio: 'Audio', novel: 'Novel' }],
-    ['ja-JP', { local: 'ローカル', comic: '漫画', audio: '朗読', novel: '小説' }],
-  ]
-
-  try {
-    for (const [locale, texts] of expected) {
-      await changeAppLanguage(locale)
-      for (const [bookKind, text] of [['local', texts.local], ['comic', texts.comic], ['audio', texts.audio], ['novel', texts.novel]] as const) {
-        const html = renderToStaticMarkup(React.createElement(ShelfKindTag, { bookKind }))
-        assert.ok(html.includes(`>${text}<`), `${locale} 的 ${bookKind} 角标文案应为「${text}」`)
-      }
-    }
-  } finally {
-    await changeAppLanguage('zh-CN')
-  }
-})
-
-test('书架角标 - localTag / comicTag / audioTag / novelTag 四语言都存在且非空（不许再靠中文默认值兜底）', () => {
-  const keys = ['shelf.localTag', 'shelf.comicTag', 'shelf.audioTag', 'shelf.novelTag'] as const
-
-  for (const locale of SUPPORTED_LOCALES) {
-    for (const key of keys) {
-      const value = key.split('.').reduce<unknown>(
-        (node, part) => (node as Record<string, unknown> | undefined)?.[part],
-        resources[locale.code].translation as unknown,
-      )
-
-      assert.equal(typeof value, 'string', `${locale.code} 缺少 ${key}：会静默退化成 t() 里的中文默认值`)
-      assert.ok((value as string).trim().length > 0, `${locale.code} 的 ${key} 不得为空`)
-    }
-  }
-})
-
-test('书架角标 - localTag 的 zh-TW 必须是「本機」、en 不得含中文（四语不是复制粘贴）', () => {
-  const shelfOf = (code: string) => (resources[code].translation as Record<string, any>).shelf as Record<string, string>
-  assert.equal(shelfOf('zh-CN').localTag, '本地')
-  assert.equal(shelfOf('zh-TW').localTag, '本機')
-  assert.equal(shelfOf('en-US').localTag, 'Local')
-  assert.equal(shelfOf('ja-JP').localTag, 'ローカル')
-  assert.ok(!/[\u4e00-\u9fff]/.test(shelfOf('en-US').localTag), 'en-US.localTag 不得含中文')
 })
 
 test('书架角标 - .shelf-card-tag-local 几何与漫画 / 听书 / 小说完全一致，仅背景色为中性灰', () => {
@@ -324,5 +259,5 @@ test('阅读器目录抽屉 - 本地书整段不渲染缓存区（4 个 cache-ra
   )
   // 缓存区之外的动作（换源 / 加书架）不得被顺手隐藏
   const footerActions = tocFooter.slice(tocFooter.indexOf('<div className="drawer-footer-actions">'))
-  assert.ok(footerActions.includes('reader.switchSource') && footerActions.includes('reader.addToShelf'), '换源 / 加书架必须保持原样')
+  assert.ok(footerActions.includes('换源') && footerActions.includes('加书架') && footerActions.includes('已在书架'), '换源 / 加书架必须保持原样')
 })

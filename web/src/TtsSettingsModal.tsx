@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { api, type HttpTts, type TtsVoice } from './api'
 import { HttpTtsManagerModal } from './HttpTtsManagerModal'
 import { Icon } from './icons'
@@ -43,7 +42,6 @@ export const TtsSettingsModal: React.FC<TtsSettingsModalProps> = ({
   remainingSeconds,
   onClose,
 }) => {
-  const { t } = useTranslation()
   const [edgeVoices, setEdgeVoices] = useState<TtsVoice[]>(DEFAULT_EDGE_VOICES)
   const [localVoices, setLocalVoices] = useState<SpeechSynthesisVoice[]>([])
   const [httpTtsList, setHttpTtsList] = useState<HttpTts[]>([])
@@ -143,14 +141,14 @@ export const TtsSettingsModal: React.FC<TtsSettingsModalProps> = ({
         <header className="source-login-header reader-flat-modal-header">
           <div className="reader-flat-modal-title-wrap">
             <span className="reader-flat-modal-icon"><Icon name="volume2" /></span>
-            <h3 className="source-login-title">{t('tts.title', '听书朗读设置')}</h3>
+            <h3 className="source-login-title">听书设置</h3>
           </div>
           <button
             type="button"
             className="subtle-button close-btn reader-modal-close-btn"
             onClick={onClose}
-            title={t('common.close', '关闭')}
-            aria-label={t('common.close', '关闭')}
+            title="关闭"
+            aria-label="关闭"
           >
             <Icon name="close" />
           </button>
@@ -158,34 +156,34 @@ export const TtsSettingsModal: React.FC<TtsSettingsModalProps> = ({
 
         <div className="source-login-body tts-modal-content">
           <div className="tts-setting-section">
-            <label className="tts-section-label">{t('tts.engine', '朗读引擎')}</label>
+            <label className="tts-section-label">朗读引擎</label>
             <div className="tts-engine-grid">
               <button
                 type="button"
                 className={`tts-engine-btn ${settings.ttsEngine === 'edge' ? 'active' : ''}`}
                 onClick={() => handleEngineChange('edge')}
               >
-                <strong>{t('tts.engineEdge', '微软 Edge-TTS')}</strong>
-                <span>{t('tts.engineEdgeDesc', '高拟真云端神经网络音色')}</span>
+                <strong>Edge-TTS 云端高清</strong>
+                <span>高拟真云端神经网络音色</span>
               </button>
               <button
                 type="button"
                 className={`tts-engine-btn ${settings.ttsEngine === 'webSpeech' ? 'active' : ''}`}
                 onClick={() => handleEngineChange('webSpeech')}
               >
-                <strong>{t('tts.engineWebSpeech', '浏览器 Web Speech')}</strong>
-                <span>{t('tts.engineWebSpeechDesc', '系统本地音色·零流量秒开')}</span>
+                <strong>浏览器本地语音</strong>
+                <span>系统本地音色·零流量秒开</span>
               </button>
               <button
                 type="button"
                 className={`tts-engine-btn ${settings.ttsEngine === 'custom' ? 'active' : ''}`}
                 onClick={() => handleEngineChange('custom')}
               >
-                <strong>{t('tts.engineCustom', '自定义 HTTP 朗读')}</strong>
+                <strong>自定义 HTTP 音频服务</strong>
                 <span>
                   {settings.ttsEngine === 'custom' && settings.ttsHttpTtsId
-                    ? (httpTtsList.find(i => i.id === settings.ttsHttpTtsId)?.name || t('tts.customSelected', '已选音源'))
-                    : t('tts.engineCustomDesc', '百度、阿里云或自建 TTS')}
+                    ? (httpTtsList.find(i => i.id === settings.ttsHttpTtsId)?.name || '已选音源')
+                    : '自建 API 或第三方 TTS'}
                 </span>
               </button>
             </div>
@@ -194,13 +192,13 @@ export const TtsSettingsModal: React.FC<TtsSettingsModalProps> = ({
           {settings.ttsEngine === 'custom' && (
             <div className="tts-setting-section">
               <div className="tts-custom-header">
-                <label className="tts-section-label">{t('tts.selectHttpTts', '选择 HTTP 音源')}</label>
+                <label className="tts-section-label">选择 HTTP 音源</label>
                 <button
                   type="button"
                   className="tts-link-btn"
                   onClick={() => setManagerOpen(true)}
                 >
-                  {t('tts.addOrManagePrompt', '+ 添加或管理规则')}
+                  + 添加或管理规则
                 </button>
               </div>
 
@@ -219,7 +217,7 @@ export const TtsSettingsModal: React.FC<TtsSettingsModalProps> = ({
                       }
                     }}
                   >
-                    <option value="">{t('tts.selectHttpTtsPlaceholder', '-- 请选择 HTTP 音源 --')}</option>
+                    <option value="">-- 请选择 HTTP 音源 --</option>
                     {httpTtsList.map(tts => (
                       <option key={tts.id} value={tts.id}>
                         {tts.name} ({tts.contentType || 'audio/mpeg'})
@@ -229,7 +227,7 @@ export const TtsSettingsModal: React.FC<TtsSettingsModalProps> = ({
                 </div>
               ) : (
                 <div className="tts-custom-empty">
-                  <span>{t('tts.noCustomEnginesConfigured', '暂未添加任何 HTTP 朗读源')}</span>
+                  <span>暂未添加任何 HTTP 朗读源</span>
                 </div>
               )}
             </div>
@@ -237,7 +235,7 @@ export const TtsSettingsModal: React.FC<TtsSettingsModalProps> = ({
 
           {settings.ttsEngine === 'edge' && (
             <div className="tts-setting-section">
-              <label className="tts-section-label">{t('tts.voice', '发音人 (音色)')}</label>
+              <label className="tts-section-label">朗读音色</label>
               <select
                 className="login-ui-select"
                 value={settings.ttsVoice}
@@ -245,7 +243,7 @@ export const TtsSettingsModal: React.FC<TtsSettingsModalProps> = ({
               >
                 {edgeVoices.map(v => (
                   <option key={v.id} value={v.id}>
-                    {t(`tts.voice_${v.id}`, v.name)} ({t(`tts.locale_${v.lang}`, v.localeName)})
+                    {v.name} ({v.localeName})
                   </option>
                 ))}
               </select>
@@ -254,7 +252,7 @@ export const TtsSettingsModal: React.FC<TtsSettingsModalProps> = ({
 
           {settings.ttsEngine === 'webSpeech' && (
             <div className="tts-setting-section">
-              <label className="tts-section-label">{t('tts.systemVoice', '系统发音人')}</label>
+              <label className="tts-section-label">系统发音人</label>
               <select
                 className="login-ui-select"
                 value={settings.ttsVoice}
@@ -271,7 +269,7 @@ export const TtsSettingsModal: React.FC<TtsSettingsModalProps> = ({
 
           <div className="tts-setting-section">
             <div className="tts-slider-header">
-              <label className="tts-section-label">{t('tts.speed', '语速调节')}</label>
+              <label className="tts-section-label">朗读语速</label>
               <span className="tts-value-badge">{settings.ttsSpeed.toFixed(1)}x</span>
             </div>
             <input
@@ -299,7 +297,7 @@ export const TtsSettingsModal: React.FC<TtsSettingsModalProps> = ({
 
           <div className="tts-setting-section">
             <div className="tts-slider-header">
-              <label className="tts-section-label">{t('tts.pitch', '语调 (Pitch)')}</label>
+              <label className="tts-section-label">语调音高</label>
               <span className="tts-value-badge">{settings.ttsPitch.toFixed(2)}</span>
             </div>
             <input
@@ -315,11 +313,11 @@ export const TtsSettingsModal: React.FC<TtsSettingsModalProps> = ({
 
           <div className="tts-setting-section">
             <div className="tts-slider-header">
-              <label className="tts-section-label">{t('tts.sleepTimer', '睡眠定时器 (定时关闭)')}</label>
+              <label className="tts-section-label">睡眠定时器 (定时关闭)</label>
               {remainingSeconds !== null && remainingSeconds > 0 && (
                 <span className="tts-countdown-badge">
                   <Icon name="clock" className="tts-countdown-icon" />
-                  {t('tts.countdown', { time: formatTimerRemaining(remainingSeconds), defaultValue: `倒计时 ${formatTimerRemaining(remainingSeconds)}` })}
+                  {`倒计时: ${formatTimerRemaining(remainingSeconds)}`}
                 </span>
               )}
             </div>
@@ -329,49 +327,49 @@ export const TtsSettingsModal: React.FC<TtsSettingsModalProps> = ({
                 className={`tts-timer-btn ${sleepTimer === 'off' ? 'active' : ''}`}
                 onClick={() => onSleepTimerChange('off')}
               >
-                {t('tts.timerOff', '关闭')}
+                关闭
               </button>
               <button
                 type="button"
                 className={`tts-timer-btn ${sleepTimer === '15' ? 'active' : ''}`}
                 onClick={() => onSleepTimerChange('15')}
               >
-                {t('tts.timerMins', { count: 15, defaultValue: '15 分钟' })}
+                {`${15} 分钟`}
               </button>
               <button
                 type="button"
                 className={`tts-timer-btn ${sleepTimer === '30' ? 'active' : ''}`}
                 onClick={() => onSleepTimerChange('30')}
               >
-                {t('tts.timerMins', { count: 30, defaultValue: '30 分钟' })}
+                {`${30} 分钟`}
               </button>
               <button
                 type="button"
                 className={`tts-timer-btn ${sleepTimer === '45' ? 'active' : ''}`}
                 onClick={() => onSleepTimerChange('45')}
               >
-                {t('tts.timerMins', { count: 45, defaultValue: '45 分钟' })}
+                {`${45} 分钟`}
               </button>
               <button
                 type="button"
                 className={`tts-timer-btn ${sleepTimer === '60' ? 'active' : ''}`}
                 onClick={() => onSleepTimerChange('60')}
               >
-                {t('tts.timerMins', { count: 60, defaultValue: '60 分钟' })}
+                {`${60} 分钟`}
               </button>
               <button
                 type="button"
                 className={`tts-timer-btn ${sleepTimer === 'paragraph' ? 'active' : ''}`}
                 onClick={() => onSleepTimerChange('paragraph')}
               >
-                {t('tts.timerParagraph', '读完本段')}
+                读完本段
               </button>
               <button
                 type="button"
                 className={`tts-timer-btn ${sleepTimer === 'chapter' ? 'active' : ''}`}
                 onClick={() => onSleepTimerChange('chapter')}
               >
-                {t('tts.timerChapter', '读完本章')}
+                读完本章
               </button>
             </div>
           </div>
@@ -379,7 +377,7 @@ export const TtsSettingsModal: React.FC<TtsSettingsModalProps> = ({
           <div className="tts-setting-section">
             <div className="tts-toggle-row">
               <label className="reader-flat-switch-row">
-                <span>{t('tts.autoNextChapter', '读完本章自动连播下一章')}</span>
+                <span>读完本章自动连播下一章</span>
                 <input
                   type="checkbox"
                   className="reader-flat-switch"
@@ -391,7 +389,7 @@ export const TtsSettingsModal: React.FC<TtsSettingsModalProps> = ({
             </div>
             <div className="tts-toggle-row">
               <label className="reader-flat-switch-row">
-                <span>{t('tts.filterSpecialChars', '过滤特殊标点与多余装饰符号')}</span>
+                <span>过滤特殊标点与多余装饰符号</span>
                 <input
                   type="checkbox"
                   className="reader-flat-switch"
@@ -405,7 +403,7 @@ export const TtsSettingsModal: React.FC<TtsSettingsModalProps> = ({
         </div>
 
         <footer className="tts-settings-footer">
-          <button type="button" className="primary-button" onClick={onClose}>{t('common.done', '完成')}</button>
+          <button type="button" className="primary-button" onClick={onClose}>完成</button>
         </footer>
       </div>
     </div>

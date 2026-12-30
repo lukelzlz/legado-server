@@ -8,61 +8,6 @@ import {
   WebDavSettingsPage,
 } from '../src/WebDavSettingsPage'
 import { api, setCsrfToken } from '../src/api'
-import zhCN from '../src/i18n/locales/zh-CN.json'
-import zhTW from '../src/i18n/locales/zh-TW.json'
-import enUS from '../src/i18n/locales/en-US.json'
-import jaJP from '../src/i18n/locales/ja-JP.json'
-
-const RESOURCES: Record<string, any> = { 'zh-CN': zhCN, 'zh-TW': zhTW, 'en-US': enUS, 'ja-JP': jaJP }
-
-/** 自动缓存区块用到的**全部** i18n key（服务端与前端共享同一组语义）。 */
-const AUTO_CACHE_KEYS = [
-  'autoCacheTitle',
-  'autoCacheDesc',
-  'autoCacheNovel',
-  'autoCacheComic',
-  'autoCacheAudio',
-  'autoCacheEnable',
-  'autoCacheEvery',
-  'autoCacheHours',
-  'autoCachePerRound',
-  'autoCacheBooks',
-  'autoCacheIntervalAria',
-  'autoCacheBooksAria',
-  'autoCacheIgnoreQuota',
-  'autoCacheHint',
-  'autoCacheIntervalInvalid',
-  'autoCacheBooksInvalid',
-  'autoCacheSaved',
-] as const
-
-test('auto cache - every key exists and is non-empty in all four locales', () => {
-  const missing: string[] = []
-  for (const [locale, resource] of Object.entries(RESOURCES)) {
-    for (const key of AUTO_CACHE_KEYS) {
-      const value = resource?.webdav?.[key]
-      if (typeof value !== 'string' || value.trim().length === 0) missing.push(`${locale} webdav.${key}`)
-    }
-  }
-  assert.deepEqual(missing, [], `自动缓存的 i18n key 必须四语言齐全：\n  ${missing.join('\n  ')}`)
-})
-
-test('auto cache - Chinese copy says what the user asked for', () => {
-  // 用户原话里的关键词：自动缓存 / 小说 / 漫画 / 有声 / 忽略内存大小限制 / 每隔 N **小时** / 每轮 N 本
-  assert.equal(zhCN.webdav.autoCacheTitle, '自动缓存')
-  assert.equal(zhCN.webdav.autoCacheNovel, '小说')
-  assert.equal(zhCN.webdav.autoCacheComic, '漫画')
-  assert.equal(zhCN.webdav.autoCacheAudio, '有声')
-  assert.equal(zhCN.webdav.autoCacheIgnoreQuota, '忽略内存大小限制')
-  assert.ok(zhCN.webdav.autoCacheIntervalAria.includes('每隔'))
-  assert.ok(zhCN.webdav.autoCacheIntervalAria.includes('小时'))
-  assert.ok(zhCN.webdav.autoCacheBooksAria.includes('每轮'))
-  assert.ok(zhCN.webdav.autoCacheBooksAria.includes('本'))
-  // 其它三语言不能是中文占位（否则用户切语言后看到的还是中文）
-  assert.notEqual(enUS.webdav.autoCacheTitle, zhCN.webdav.autoCacheTitle)
-  assert.notEqual(jaJP.webdav.autoCacheTitle, zhCN.webdav.autoCacheTitle)
-  assert.notEqual(zhTW.webdav.autoCacheTitle, zhCN.webdav.autoCacheTitle)
-})
 
 test('auto cache - page renders three separate groups with two ignore-quota checkboxes', () => {
   const html = renderToStaticMarkup(React.createElement(WebDavSettingsPage))

@@ -5,7 +5,6 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import '../src/i18n'
 import { ButtonSpinner } from '../src/ButtonSpinner.tsx'
 
 /**

@@ -1582,17 +1582,6 @@ data class LocalBookImportResponse(
     val results: List<LocalBookImportItem> = emptyList(),
 )
 
-/** 语言偏好设置请求与响应 */
-@Serializable
-data class LocaleSettingRequest(
-    val locale: String,
-)
-
-@Serializable
-data class LocaleSettingResponse(
-    val locale: String?,
-)
-
 /** 自定义 HTTP TTS 规则，对齐 Legado httpTTS.json 规范 */
 @Serializable
 data class HttpTts(

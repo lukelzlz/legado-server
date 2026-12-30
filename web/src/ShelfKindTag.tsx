@@ -1,5 +1,4 @@
 import React from 'react'
-import { useTranslation } from 'react-i18next'
 
 /**
  * 书架卡片右上角**书籍类型角标的唯一产出点**：本地 / 漫画 / 听书 / 小说，四者互斥，
@@ -15,10 +14,9 @@ import { useTranslation } from 'react-i18next'
  * Node 里 import 会直接崩，渲染断言只能打在独立组件上。
  */
 export function ShelfKindTag({ bookKind, local }: { bookKind?: string; local?: boolean }) {
-  const { t } = useTranslation()
-  if (local || bookKind === 'local') return <span className="shelf-card-tag-local">{t('shelf.localTag', '本地')}</span>
-  if (bookKind === 'comic') return <span className="shelf-card-tag-comic">{t('shelf.comicTag', '漫画')}</span>
-  if (bookKind === 'audio') return <span className="shelf-card-tag-audio">{t('shelf.audioTag', '听书')}</span>
-  if (bookKind === 'video') return <span className="shelf-card-tag-video">{t('video.videoTag', '视频')}</span>
-  return <span className="shelf-card-tag-novel">{t('shelf.novelTag', '小说')}</span>
+  if (local || bookKind === 'local') return <span className="shelf-card-tag-local">本地</span>
+  if (bookKind === 'comic') return <span className="shelf-card-tag-comic">漫画</span>
+  if (bookKind === 'audio') return <span className="shelf-card-tag-audio">听书</span>
+  if (bookKind === 'video') return <span className="shelf-card-tag-video">视频</span>
+  return <span className="shelf-card-tag-novel">小说</span>
 }

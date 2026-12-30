@@ -14,7 +14,6 @@ import {
 import { AppShell } from '../src/app/AppShell'
 import { defaultReaderSettings } from '../src/readerSettings'
 import { readAllStyles } from './readAllStyles'
-import '../src/i18n'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const srcDir = path.resolve(here, '../src')
@@ -142,7 +141,7 @@ test('main.tsx decomposition - entry stays under 80 lines and new folders have z
   }
 })
 
-test('detail route & state hygiene - no detail-mode hiding hack, no App.sources pollution, Login uses getCurrentLocale', () => {
+test('detail route & state hygiene - no detail-mode hiding hack, no App.sources pollution, Login has no locale switcher', () => {
   const styles = readAllStyles()
   assert.equal(styles.includes('.shelf-page.detail-mode'), false, 'legacy .shelf-page.detail-mode hiding hack must be removed')
 
@@ -154,7 +153,8 @@ test('detail route & state hygiene - no detail-mode hiding hack, no App.sources 
   )
 
   const login = readSrc('Login.tsx')
-  assert.ok(login.includes('getCurrentLocale() === loc.code'), 'Login must compare active locale with getCurrentLocale()')
+  assert.equal(login.includes('login-lang-switch'), false, 'Login must not render removed locale switcher')
+  assert.equal(login.includes('getCurrentLocale'), false, 'Login must not reference removed getCurrentLocale')
 })
 
 test('dialog hygiene - zero native window.confirm/prompt/alert regressions across web/src/', () => {

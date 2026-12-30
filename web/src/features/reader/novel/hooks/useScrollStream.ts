@@ -10,7 +10,6 @@ import {
   type SetStateAction,
   type TouchEvent as ReactTouchEvent,
 } from 'react'
-import { useTranslation } from 'react-i18next'
 import {
   computeReadingBaselineY,
   indexChapterParagraphs,
@@ -111,7 +110,6 @@ export function useScrollStream({
   showBoundaryNotice,
   triggerBookmarkJumpTick,
 }: UseScrollStreamOptions) {
-  const { t } = useTranslation()
 
   const [scrollChapters, setScrollChapters] = useState<Map<number, IndexedChapterContent>>(() => new Map())
   const [scrollPlaceholders, setScrollPlaceholders] = useState<Set<number>>(() => new Set())
@@ -259,7 +257,7 @@ export function useScrollStream({
           setScrollStream(prev => (prev.tail === nextIdx ? { head: prev.head, tail: Math.max(prev.head, nextIdx - 1) } : prev))
           setScrollChapterErrors(prev => {
             const next = new Map(prev)
-            next.set(nextIdx, t('reader.cannotReadContent', '无法读取正文'))
+            next.set(nextIdx, '无法读取正文')
             return next
           })
           return
@@ -275,7 +273,7 @@ export function useScrollStream({
       .finally(() => {
         appendingTailRef.current = false
       })
-  }, [currentBook.chapters, loadChapterText, preloadedContentRef, scrollChapterErrors, scrollChapters, scrollPlaceholders, scrollStream.tail, settings.pageMode, t, upsertScrollChapter])
+  }, [currentBook.chapters, loadChapterText, preloadedContentRef, scrollChapterErrors, scrollChapters, scrollPlaceholders, scrollStream.tail, settings.pageMode, upsertScrollChapter])
 
   // Auto-check downstream append after layout for short chapters
   useEffect(() => {
@@ -364,7 +362,7 @@ export function useScrollStream({
     if (settings.pageMode !== 'scroll') return
     const currentHead = scrollStream.head
     if (currentHead <= 0) {
-      showBoundaryNotice(t('reader.firstChapter', '已是第一章'))
+      showBoundaryNotice('已是第一章')
       return
     }
     if (prependingPrevRef.current) return
@@ -377,7 +375,7 @@ export function useScrollStream({
     try {
       const text = await loadChapterText(targetIdx)
       if (text === null) {
-        toast.error(t('reader.cannotReadContent', '无法读取正文'))
+        toast.error('无法读取正文')
         return
       }
       const headEl = scrollSectionRefs.current.get(currentHead)
@@ -397,7 +395,7 @@ export function useScrollStream({
       prependingPrevRef.current = false
       setPrependingPrev(false)
     }
-  }, [currentBook.chapters, loadChapterText, scrollStream.head, settings.pageMode, showBoundaryNotice, t, upsertScrollChapter])
+  }, [currentBook.chapters, loadChapterText, scrollStream.head, settings.pageMode, showBoundaryNotice, upsertScrollChapter])
 
   // Pre-paint anchor adjustment after explicit prepend
   useLayoutEffect(() => {

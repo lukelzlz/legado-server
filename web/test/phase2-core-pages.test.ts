@@ -5,7 +5,6 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import '../src/i18n'
 import { ConfirmProvider } from '../src/ui/ConfirmDialog'
 import { ShelfPage, ShelfViewToggle } from '../src/features/shelf/ShelfPage'
 import { BookDetailPage, BookManageModal } from '../src/features/shelf/BookDetailPage'
@@ -223,21 +222,4 @@ test('bookmarks.css & SearchScopePickerModal - zero hardcoded colors and icon-on
   assert.equal(picker.includes('>×<'), false)
   assert.equal(picker.includes('>⌕<'), false)
   assert.ok(readSrc('BookmarksPage.tsx').includes('<Dialog'))
-})
-
-test('i18n - Phase 2 keys exist across all 4 locales', () => {
-  const required: Record<string, string[]> = {
-    shelf: ['viewMode', 'viewGrid', 'viewList', 'readingPercent', 'sourceLabel', 'quickActions', 'moreActions'],
-    library: ['clearScope'],
-    explore: ['selectSourceHint'],
-    bookmarks: ['quoteLabel', 'noteLabel'],
-  }
-  for (const locale of ['zh-CN', 'zh-TW', 'en-US', 'ja-JP']) {
-    const data = JSON.parse(readSrc(`i18n/locales/${locale}.json`)) as Record<string, Record<string, string>>
-    for (const [section, keys] of Object.entries(required)) {
-      for (const key of keys) {
-        assert.ok(data[section]?.[key]?.trim(), `${locale} missing ${section}.${key}`)
-      }
-    }
-  }
 })

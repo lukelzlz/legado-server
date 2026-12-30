@@ -68,7 +68,7 @@ test('P2 - 离线缓存入口复用文本阅读器的按钮网格与文案键', 
   const tocFooter = read('../src/features/reader/shared/TocCacheFooter.tsx')
 
   assert.ok(source.includes('<TocCacheFooter') && tocFooter.includes('cache-range-btn-grid'), '必须复用共享目录缓存按钮网格（观感一致）')
-  assert.ok(tocFooter.includes("t('reader.cacheNext50'"), '后 50 章必须复用既有文案键')
+  assert.ok(tocFooter.includes('后 50 章'), '后 50 章按钮必须保留')
   assert.ok(source.includes('requestOffline(chapters.length)'), '全本缓存必须按整本跨度投递')
   assert.ok(source.includes('span >= remaining'), '覆盖到书末才算"整本"（据此打 pinned 免死金牌）')
   assert.ok(source.includes('api.mangaPrefetch('), '离线缓存必须走服务端预取（不新造一套下载器）')
@@ -81,7 +81,7 @@ test('P2 - 缓存管理：服务端图片缓存与本机缓存分开显示', () 
   assert.ok(source.includes('api.clearImageCache('), '必须能清单书/清全部服务端缓存')
   assert.ok(source.includes('api.pinMangaBook('), '必须能切换「整本保留」')
   assert.ok(source.includes('server-cache-section'), '服务端缓存必须是独立区块')
-  assert.ok(source.includes('serverImageCacheHint'), '必须明说"与本机缓存分开统计"')
+  assert.ok(source.includes('与本机缓存分开统计'), '必须明说"与本机缓存分开统计"')
   // 本机 IndexedDB 区块不能被服务端区块挤掉（两者都要在）
   assert.ok(source.includes('getOfflineStorageStats('), '本机缓存统计必须保留')
   // 盘表漂移要提示：表里有行但盘上有残片，用户只会在"清不干净"时才发现

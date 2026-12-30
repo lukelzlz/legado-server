@@ -5,8 +5,6 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { renderToStaticMarkup } from 'react-dom/server'
-import '../src/i18n'
-import { changeAppLanguage } from '../src/i18n'
 import type { Chapter } from '../src/api'
 import { MangaReaderScreen } from '../src/MangaReaderScreen'
 import { AudiobookPlayerScreen } from '../src/AudiobookPlayerScreen'
@@ -540,14 +538,14 @@ test('目录 UI - 三端抽屉的骨架 class 完全一致（共享 ReaderDrawer
   assert.ok(sharedDrawer.includes('drawer-header-actions'), '共享 ReaderDrawer 必须有 drawer-header-actions')
   assert.ok(sharedFooter.includes('drawer-footer-actions'), '共享 TocCacheFooter 必须有 drawer-footer-actions')
   assert.ok(sharedFooter.includes('switch-source-btn'), '共享 TocCacheFooter 换源按钮必须复用 switch-source-btn')
-  assert.ok(sharedFooter.includes("t('reader.switchSource'"), '共享 TocCacheFooter 必须复用 reader.switchSource')
+  assert.ok(sharedFooter.includes('换源'), '共享 TocCacheFooter 必须保留「换源」')
 
   for (const [name, block] of [['小说', novel], ['漫画', manga], ['有声', audio]] as const) {
     assert.ok(block.includes('<ReaderDrawer'), `${name}: 必须复用共享 ReaderDrawer`)
-    assert.ok(block.includes("t('reader.tocDrawer'"), `${name}: 目录抽屉必须使用 reader.tocDrawer`)
-    assert.ok(block.includes("t('reader.totalChapters'"), `${name}: 标题必须显示共用章节数文案`)
+    assert.ok(block.includes('title="目录"'), `${name}: 目录抽屉标题必须为「目录」`)
+    assert.ok(block.includes('共 ${chapters.length} 章'), `${name}: 标题必须显示共用章节数文案`)
     assert.ok(block.includes('chapter-search'), `${name}: 必须有章节搜索`)
-    assert.ok(block.includes("t('reader.searchChapter'"), `${name}: 搜索占位文案必须复用同一个 key`)
+    assert.ok(block.includes('placeholder="搜索章节"'), `${name}: 搜索占位文案必须复用「搜索章节」`)
     assert.ok(block.includes('<VirtualChapterList'), `${name}: 必须复用同一个虚拟章节列表`)
     assert.ok(block.includes('<TocCacheFooter'), `${name}: 必须复用共享 TocCacheFooter`)
   }
@@ -567,7 +565,7 @@ test('目录 UI - 小说独有的动作没有被"对齐"掉，漫画/有声也�
 
   // 小说独有的两根"针"：固定侧边栏、加书架
   assert.ok(novelToc.includes('desktop-pin-btn'), '小说的固定目录按钮必须保留')
-  assert.ok(sharedFooter.includes("t('reader.addToShelf'"), '加书架动作必须保留')
+  assert.ok(sharedFooter.includes('加书架'), '加书架动作必须保留')
 
   // 漫画/有声不用"对齐"成小说那样去删自己的功能：目录绿点、离线状态这些都必须还在
   assert.ok(manga.includes('cachedUrlsSet={cachedChapters}'), '漫画的绿点（离线就绪）必须保留')
@@ -577,38 +575,16 @@ test('目录 UI - 小说独有的动作没有被"对齐"掉，漫画/有声也�
   assert.ok(audio.includes('audiobook-feature'), '有声底部功能条（特有的倍速/定时）必须保留')
 })
 
-/* ========================================================================== */
-/*                                   i18n                                     */
-/* ========================================================================== */
-
-test('i18n - 换源相关键四语言齐备且非空（含本 PR 唯一新增键）', () => {
-  const locales = ['zh-CN', 'zh-TW', 'en-US', 'ja-JP'] as const
-  const keys = ['reader.switchSource', 'reader.switchSourceNearestPosition', 'reader.tocDrawer', 'reader.searchChapter', 'reader.closeToc', 'source.switch', 'source.switching']
-
-  for (const locale of locales) {
-    const data = JSON.parse(read(`../src/i18n/locales/${locale}.json`))
-    for (const key of keys) {
-      const value = key.split('.').reduce<unknown>((acc, part) => (acc as Record<string, unknown> | undefined)?.[part], data)
-      assert.equal(typeof value, 'string', `${locale} 缺少 ${key}`)
-      assert.ok((value as string).trim().length > 0, `${locale} 的 ${key} 不能为空`)
-    }
-  }
-})
-
-test('i18n - 匹配不到时的提示只在"真的没匹配上"才弹（不打扰正常换源）', () => {
+test('换源回退提示 - 匹配不到时的提示只在"真的没匹配上"才弹（不打扰正常换源）', () => {
   const seen: string[] = []
   const listener = (list: { message: string }[]) => { seen.push(...list.map(item => item.message)) }
   const unsubscribe = toast.subscribe(listener)
-  void changeAppLanguage('zh-CN')
-
-  const t = (key: string, options?: Record<string, unknown>): string =>
-    String((options?.defaultValue as string | undefined) ?? key)
 
   try {
-    notifySourceSwitchFallback({ matched: true }, t as unknown as Parameters<typeof notifySourceSwitchFallback>[1])
+    notifySourceSwitchFallback({ matched: true })
     assert.equal(seen.length, 0, '标题匹配成功时绝不能弹提示')
 
-    notifySourceSwitchFallback({ matched: false }, t as unknown as Parameters<typeof notifySourceSwitchFallback>[1])
+    notifySourceSwitchFallback({ matched: false })
     assert.equal(seen.length, 1, '按序号兜底时必须弹一次提示（否则用户看不懂为什么跳到这一章）')
   } finally {
     unsubscribe()

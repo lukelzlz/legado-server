@@ -225,39 +225,6 @@
   background: linear-gradient(135deg, #f7f7f4 50%, #181c1a 50%);
 }
 
-/* Locale Switcher */
-.settings-locale-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-}
-
-.settings-locale-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-block-size: 38px;
-  padding-inline: var(--space-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--ink);
-  font-size: var(--text-sm);
-  font-weight: 550;
-  cursor: pointer;
-}
-
-.settings-locale-btn:hover {
-  border-color: var(--border-strong);
-  background: var(--surface-muted);
-}
-
-.settings-locale-btn.is-active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
-
 /* Quick links / actions row */
 .settings-action-row {
   display: flex;
@@ -737,11 +704,6 @@
   border-color: var(--accent);
   outline: 1px solid var(--accent);
   outline-offset: -1px;
-}
-
-.settings-locale-btn {
-  min-height: var(--control-h);
-  border-radius: var(--radius-sm);
 }
 
 /* BottomNavConfigurator flat preview & larger tap targets (D27) */

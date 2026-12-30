@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import type { Chapter } from '../../../api'
 
 export interface VirtualChapterListProps {
@@ -23,7 +22,6 @@ export function VirtualChapterList({
   className = '',
   autoScrollKey,
 }: VirtualChapterListProps) {
-  const { t } = useTranslation()
   const containerRef = useRef<HTMLElement | null>(null)
   const [scrollTop, setScrollTop] = useState(0)
   const [containerHeight, setContainerHeight] = useState(600)
@@ -94,7 +92,7 @@ export function VirtualChapterList({
     <nav
       ref={containerRef}
       className={`reader-chapters ${className}`.trim()}
-      aria-label={t('reader.catalog', '章节目录')}
+      aria-label="目录"
       onScroll={handleScroll}
     >
       {topSpacer > 0 && <div style={{ height: topSpacer }} aria-hidden="true" />}
@@ -107,20 +105,20 @@ export function VirtualChapterList({
             style={{ height: itemHeight }}
             className={`reader-chapter-item ${chapter.index === activeChapterIndex ? 'current' : ''} ${isCached ? 'cached' : ''}`}
             onClick={() => onSelect(chapter.index)}
-            title={`${chapter.title}${isCached ? ' ' + t('reader.cachedBadgeParens', '(已离线缓存)') : ''}`}
+            title={`${chapter.title}${isCached ? ' ' + '(已离线缓存)' : ''}`}
           >
             <span className="reader-chapter-main">
               <i />
               <span className="reader-chapter-title">{chapter.title}</span>
               {chapter.wordCount && <span className="reader-chapter-word-count">{chapter.wordCount}</span>}
-              {isCached && <span className="chapter-cached-badge" title={t('reader.cachedBadge', '已离线缓存')} />}
+              {isCached && <span className="chapter-cached-badge" title="已离线缓存" />}
             </span>
             {chapter.tag && <span className="reader-chapter-tag">{chapter.tag}</span>}
           </button>
         )
       })}
       {bottomSpacer > 0 && <div style={{ height: bottomSpacer }} aria-hidden="true" />}
-      {count === 0 && <p className="reader-status reader-empty-chapters-hint">{t('reader.noMatchingChapters', '无匹配章节')}</p>}
+      {count === 0 && <p className="reader-status reader-empty-chapters-hint">无匹配章节</p>}
     </nav>
   )
 }

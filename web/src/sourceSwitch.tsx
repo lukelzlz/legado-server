@@ -3,7 +3,6 @@
 // 少这一行会让 `renderToStaticMarkup` 抛 `ReferenceError: React is not defined`。
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useBackdropWheelForward } from './useBackdropWheel'
-import { useTranslation } from 'react-i18next'
 import { api, BookDetails, Chapter, SearchResult, SearchStreamEvent, streamSearch } from './api'
 import { Icon } from './icons'
 import { cleanAuthor, cleanTitle } from './searchFilters'
@@ -74,7 +73,6 @@ export function SourceSwitchModal({
   onSwitch,
   onClose,
 }: SourceSwitchModalProps) {
-  const { t } = useTranslation()
   useEscapeKey(true, onClose)
   const [candidates, setCandidates] = useState<SourceCandidate[]>([])
   const [searchProgress, setSearchProgress] = useState<SearchStreamEvent | null>(null)
@@ -123,7 +121,7 @@ export function SourceSwitchModal({
         )
       )
     } catch (err) {
-      const errorMsg = err instanceof Error ? err.message : t('source.unableToGetToc', '无法获取目录')
+      const errorMsg = err instanceof Error ? err.message : '无法获取目录'
       setCandidates(prev =>
         prev.map(c =>
           c.result.sourceId === candidate.result.sourceId && c.result.bookUrl === candidate.result.bookUrl
@@ -134,7 +132,7 @@ export function SourceSwitchModal({
     } finally {
       fetchingTocRef.current.delete(key)
     }
-  }, [currentChapterIndex, currentChapterTitle, t])
+  }, [currentChapterIndex, currentChapterTitle])
 
   // Initialize known alternates
   useEffect(() => {
@@ -234,7 +232,7 @@ export function SourceSwitchModal({
 
   const handleSelect = async (candidate: SourceCandidate) => {
     if (candidate.isCurrent) {
-      toast.info(t('source.alreadyCurrentSource', '当前已是该书源'))
+      toast.info('当前已是该书源')
       return
     }
 
@@ -257,11 +255,11 @@ export function SourceSwitchModal({
         targetChapterIndex: targetIndex,
       })
 
-      const targetTitle = chapters[targetIndex]?.title || t('reader.chapterIndex', { index: targetIndex + 1, defaultValue: `第 ${targetIndex + 1} 章` })
-      toast.success(t('source.switchSourceSuccess', { source: candidate.result.sourceId, title: targetTitle, defaultValue: `已切换至【${candidate.result.sourceId}】，定位至：${targetTitle}` }))
+      const targetTitle = chapters[targetIndex]?.title || `第 ${targetIndex + 1} 章`
+      toast.success(`已切换至【${candidate.result.sourceId}】，定位至：${targetTitle}`)
       onClose()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('source.switchSourceFailed', '切换书源失败'))
+      toast.error(err instanceof Error ? err.message : '切换书源失败')
     } finally {
       setSwitchingSourceId(null)
     }
@@ -294,18 +292,18 @@ export function SourceSwitchModal({
         onClick={e => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label={t('source.switchSourceForBook', { name: bookName, defaultValue: `切换书源: ${bookName}` })}
+        aria-label={`切换书源: ${bookName}`}
       >
         <header className="source-switch-header">
           <div>
             <div className="source-switch-kicker">
               <Icon name="compass" />
-              <span>{t('source.switchSourceTitle', '切换书源')}</span>
+              <span>切换书源</span>
             </div>
             <h2>{bookName}</h2>
-            <small title={currentSourceId}>{author ? `${t('library.author', '作者')}: ${author}` : t('library.unknownAuthor', '未知作者')} · {t('source.currentSourceBadge', '当前书源')}：{formatSourceLabel(currentSourceId)}</small>
+            <small title={currentSourceId}>{author ? `${'作者'}: ${author}` : '未知作者'} · 当前书源：{formatSourceLabel(currentSourceId)}</small>
           </div>
-          <button type="button" className="subtle-button close-btn reader-modal-close-btn" onClick={onClose} aria-label={t('common.close', '关闭')}>
+          <button type="button" className="subtle-button close-btn reader-modal-close-btn" onClick={onClose} aria-label="关闭">
             <Icon name="close" />
           </button>
         </header>
@@ -315,15 +313,15 @@ export function SourceSwitchModal({
           <div className="search-banner-text">
             <span>
               {searching ? (
-                <>{t('source.searchingSourcesForBook', { name: bookName, defaultValue: `正在全源检索《${bookName}》...` })}</>
+                <>{`正在全源检索《${bookName}》...`}</>
               ) : (
-                <>{t('source.searchSourcesCompleted', { count: candidates.length, defaultValue: `全源检索完成，共找到 ${candidates.length} 个书源` })}</>
+                <>{`全源检索完成，共找到 ${candidates.length} 个书源`}</>
               )}
             </span>
             <small>
               {searchProgress
-                ? t('source.scannedSourcesProgress', { completed: searchProgress.completedSources, total: searchProgress.totalSources, defaultValue: `已扫描 ${searchProgress.completedSources} / ${searchProgress.totalSources} 个书源` })
-                : t('source.preparingSearch', '准备检索...')}
+                ? `已扫描 ${searchProgress.completedSources} / ${searchProgress.totalSources} 个书源`
+                : '准备检索...'}
             </small>
           </div>
           {searching && (
@@ -344,15 +342,15 @@ export function SourceSwitchModal({
             const isError = c.status === 'error'
             const isCurrent = c.isCurrent
 
-            let metaText = t('source.clickToFetchTocAndSwitch', '点击拉取目录并切换')
+            let metaText = '点击拉取目录并切换'
             if (isCurrent) {
-              metaText = t('source.currentReadingSource', '当前正在阅读的书源')
+              metaText = '当前正在阅读的书源'
             } else if (isLoading) {
-              metaText = t('source.extractingTocAndChapters', '正在提取目录与章节...')
+              metaText = '正在提取目录与章节...'
             } else if (isError) {
-              metaText = c.error || t('source.unableToGetToc', '获取目录失败')
+              metaText = c.error || '无法获取目录'
             } else if (c.status === 'loaded') {
-              metaText = t('source.totalChaptersAndLatest', { count: c.totalChapters ?? 0, latest: c.latestChapter || t('common.none', '无'), defaultValue: `共 ${c.totalChapters ?? 0} 章 · 最新：${c.latestChapter || '无'}` })
+              metaText = `共 ${c.totalChapters ?? 0} 章 · 最新: ${c.latestChapter || '无'}`
             }
 
             return (
@@ -363,9 +361,9 @@ export function SourceSwitchModal({
                 <div className="candidate-main">
                   <div className="candidate-title-row">
                     <strong title={c.result.sourceId}>{formatSourceLabel(c.result.sourceId)}</strong>
-                    {isCurrent && <span className="source-badge current">{t('source.currentSourceBadge', '当前书源')}</span>}
+                    {isCurrent && <span className="source-badge current">当前书源</span>}
                     {c.isKnownAlternate && !isCurrent && (
-                      <span className="source-badge alternate">{t('source.candidateBadge', '已收录候选')}</span>
+                      <span className="source-badge alternate">已收录候选</span>
                     )}
                   </div>
                   <p className="candidate-meta" title={c.result.sourceId}>
@@ -373,14 +371,14 @@ export function SourceSwitchModal({
                   </p>
                   {c.matchedChapterTitle && !isCurrent && (
                     <small className="candidate-match">
-                      {t('source.smartMatchedPosition', { index: (c.matchedChapterIndex ?? 0) + 1, title: c.matchedChapterTitle, defaultValue: `智能定位至：第 ${(c.matchedChapterIndex ?? 0) + 1} 章 · ${c.matchedChapterTitle}` })}
+                      {`智能匹配到第 ${(c.matchedChapterIndex ?? 0) + 1} 章`}
                     </small>
                   )}
                 </div>
 
                 <div className="candidate-action">
                   {isCurrent ? (
-                    <span className="current-indicator">{t('source.inUse', '使用中')}</span>
+                    <span className="current-indicator">使用中</span>
                   ) : (
                     <button
                       type="button"
@@ -390,7 +388,7 @@ export function SourceSwitchModal({
                       onClick={() => void handleSelect(c)}
                     >
                       {isSwitching && <ButtonSpinner size={12} />}
-                      {isSwitching ? t('source.switching', '切换中...') : t('source.switch', '切换')}
+                      {isSwitching ? '切换中...' : '切换'}
                     </button>
                   )}
                 </div>
@@ -401,7 +399,7 @@ export function SourceSwitchModal({
           {sortedCandidates.length === 0 && !searching && (
             <div className="source-switch-empty">
               <Icon name="book" />
-              <p>{t('source.noMatchingBookFound', { name: bookName, defaultValue: `未在其他书源中发现匹配的《${bookName}》` })}</p>
+              <p>{`未在其他书源中发现匹配的《${bookName}》`}</p>
             </div>
           )}
         </div>
@@ -512,12 +510,9 @@ export async function switchBookSource(
  * 标题完全匹配不到时会**静默**停在章节序号处——用户只看到"怎么跳到这一章了"。
  * 这里补一句提示，把"为什么是这个位置"讲清楚。找到匹配时不打扰（正常流程）。
  */
-export function notifySourceSwitchFallback(
-  remapped: { matched: boolean },
-  t: (key: string, options?: Record<string, unknown>) => string,
-): void {
+export function notifySourceSwitchFallback(remapped: { matched: boolean }): void {
   if (remapped.matched) return
-  toast.info(t('reader.switchSourceNearestPosition', { defaultValue: '新书源目录没有同名章节，已定位到最接近的位置' }))
+  toast.info('新书源目录没有同名章节，已定位到最接近的位置')
 }
 
 /** 供 `remapChapterAfterSourceSwitch` 复用的再导出，避免调用方多引一个模块。 */

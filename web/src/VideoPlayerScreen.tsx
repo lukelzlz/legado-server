@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { useTranslation } from 'react-i18next'
 import Hls from 'hls.js'
 import { api } from './api'
 import { Icon } from './icons'
@@ -112,7 +111,6 @@ function parseDanmaku(raw: string): DanmakuItem[] {
 }
 
 export function VideoPlayerScreen({ openBook, startIndex, onClose, theme }: VideoPlayerScreenProps) {
-  const { t } = useTranslation()
   const [activeBook] = useState<OpenBook>(openBook)
   const chapters = activeBook.chapters
   const [chapterIndex, setChapterIndex] = useState(() => {
@@ -217,7 +215,7 @@ export function VideoPlayerScreen({ openBook, startIndex, onClose, theme }: Vide
     const target = chapters[chapterIndex]
     if (!target || target.isVolume) {
       setSource(null)
-      setError(t('video.noChapters', '本书没有可播放的剧集'))
+      setError('本书没有可播放的章节')
       setLoading(false)
       return
     }
@@ -239,7 +237,7 @@ export function VideoPlayerScreen({ openBook, startIndex, onClose, theme }: Vide
       .then(res => {
         if (controller.signal.aborted) return
         if (res.error || !res.streamUrl) {
-          setError(res.error || t('video.noStream', '未找到可播放的视频地址，请检查该书源的正文规则'))
+          setError(res.error || '未找到可播放的视频地址，请检查该书源的正文规则')
           setLoading(false)
           return
         }
@@ -248,11 +246,11 @@ export function VideoPlayerScreen({ openBook, startIndex, onClose, theme }: Vide
       })
       .catch(err => {
         if (controller.signal.aborted) return
-        setError(`${t('video.resolveFailed', '视频地址解析失败')}：${err?.message || err}`)
+        setError(`${'视频地址解析失败'}：${err?.message || err}`)
         setLoading(false)
       })
     return () => controller.abort()
-  }, [activeBook, chapters, chapterIndex, reloadSeq, openBook.progress, t])
+  }, [activeBook, chapters, chapterIndex, reloadSeq, openBook.progress])
 
   // 拉取弹幕
   useEffect(() => {
@@ -280,7 +278,7 @@ export function VideoPlayerScreen({ openBook, startIndex, onClose, theme }: Vide
       const hls = new Hls({ enableWorker: true })
       hlsRef.current = hls
       hls.on(Hls.Events.ERROR, (_event, data) => {
-        if (data.fatal) setError(`${t('video.playFailed', '视频加载失败')}：${data.details || data.type}`)
+        if (data.fatal) setError(`${'视频加载失败'}：${data.details || data.type}`)
       })
       hls.loadSource(source.streamUrl)
       hls.attachMedia(video)
@@ -298,9 +296,9 @@ export function VideoPlayerScreen({ openBook, startIndex, onClose, theme }: Vide
     }
     const onError = () => {
       if (source.type === 'mpd') {
-        setError(t('video.dashUnsupported', '该线路为 DASH/MPD 格式，当前浏览器暂不支持，请换一个线路或浏览器'))
+        setError('该线路为 DASH/MPD 格式，当前浏览器暂不支持，请换一个线路或浏览器')
       } else if (!Hls.isSupported() && isHls) {
-        setError(t('video.hlsUnsupported', '当前浏览器不支持 HLS 播放，请换用 Safari 或其他线路'))
+        setError('当前浏览器不支持 HLS 播放，请换用 Safari 或其他线路')
       }
     }
     video.addEventListener('loadedmetadata', onLoaded)
@@ -314,7 +312,7 @@ export function VideoPlayerScreen({ openBook, startIndex, onClose, theme }: Vide
       video.load()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source, t])
+  }, [source])
 
   // 弹幕刷新节拍 / 全屏底部进度条
   useEffect(() => {
@@ -355,11 +353,11 @@ export function VideoPlayerScreen({ openBook, startIndex, onClose, theme }: Vide
       } catch { /* ignore */ }
     }
     if (!entered) {
-      showTip(t('video.fullscreenUnsupported', '当前浏览器不支持全屏，请用播放器自带全屏按钮'))
+      showTip('当前浏览器不支持页面全屏，请用播放器自带的全屏按钮')
       return
     }
     try { await (screen.orientation as unknown as { lock?: (o: string) => Promise<void> })?.lock?.('landscape') } catch { /* ignore */ }
-  }, [showTip, t])
+  }, [showTip])
 
   const toggleFullScreen = useCallback(() => {
     const doc = document as FullscreenDocument
@@ -450,34 +448,34 @@ export function VideoPlayerScreen({ openBook, startIndex, onClose, theme }: Vide
     <main className={`video-workspace theme-${theme}`}>
       <header className="reader-header video-header">
         <div className="reader-header-left">
-          <button type="button" className="reader-icon-button" aria-label={t('audiobook.back', '返回')} title={t('audiobook.back', '返回')} onClick={handleClose}>
+          <button type="button" className="reader-icon-button" aria-label="返回" title="返回" onClick={handleClose}>
             <Icon name="arrowLeft" />
           </button>
-          <button type="button" className="reader-icon-button" aria-label={t('reader.catalog', '目录')} title={t('reader.catalog', '目录')} onClick={() => setTocOpen(true)}>
+          <button type="button" className="reader-icon-button" aria-label="目录" title="目录" onClick={() => setTocOpen(true)}>
             <Icon name="list" />
           </button>
         </div>
         <strong className="reader-header-title" title={activeBook.details.name}>{activeBook.details.name}</strong>
         <div className="reader-header-actions">
-          <button type="button" className="reader-icon-button" aria-label={t('video.settings', '播放设置')} title={t('video.settings', '播放设置')} onClick={() => setSettingsOpen(true)}>
+          <button type="button" className="reader-icon-button" aria-label="播放设置" title="播放设置" onClick={() => setSettingsOpen(true)}>
             <Icon name="settings" />
           </button>
-          <button type="button" className="reader-icon-button" aria-label={t('common.more', '更多')} title={t('common.more', '更多')} onClick={() => setMenuOpen(v => !v)}>
+          <button type="button" className="reader-icon-button" aria-label="更多" title="更多" onClick={() => setMenuOpen(v => !v)}>
             <Icon name="more" />
           </button>
           {menuOpen && (
             <div className="video-more-menu" onClick={() => setMenuOpen(false)}>
               <button type="button" disabled={!source?.url} onClick={() => {
-                if (source?.url) void navigator.clipboard?.writeText(source.url).then(() => showTip(t('video.urlCopied', '已复制播放地址'))).catch(() => undefined)
-              }}>{t('video.copyUrl', '复制播放地址')}</button>
+                if (source?.url) void navigator.clipboard?.writeText(source.url).then(() => showTip('已复制播放地址')).catch(() => undefined)
+              }}>复制播放地址</button>
               <button type="button" disabled={!source?.url} onClick={() => {
                 if (source?.url) window.open(source.url, '_blank', 'noopener,noreferrer')
-              }}>{t('video.openExternal', '用其他播放器打开')}</button>
+              }}>用其他播放器打开</button>
               <button type="button" disabled={!source} onClick={() => {
                 const v = videoRef.current as (HTMLVideoElement & { requestPictureInPicture?: () => Promise<unknown> }) | null
-                void v?.requestPictureInPicture?.().catch(() => showTip(t('video.pipUnsupported', '当前浏览器不支持画中画')))
-              }}>{t('video.pip', '悬浮小窗播放')}</button>
-              <button type="button" onClick={() => setReloadSeq(n => n + 1)}>{t('audiobook.retry', '重新加载')}</button>
+                void v?.requestPictureInPicture?.().catch(() => showTip('当前浏览器不支持画中画'))
+              }}>悬浮小窗播放</button>
+              <button type="button" onClick={() => setReloadSeq(n => n + 1)}>重试</button>
             </div>
           )}
         </div>
@@ -497,7 +495,7 @@ export function VideoPlayerScreen({ openBook, startIndex, onClose, theme }: Vide
             <div className="video-placeholder">
               <div className="reader-loading-badge">
                 <span className="reader-loading-spinner-ring" />
-                {t('video.loading', '正在解析视频地址')}
+                正在解析视频地址
               </div>
             </div>
           )}
@@ -505,8 +503,8 @@ export function VideoPlayerScreen({ openBook, startIndex, onClose, theme }: Vide
             <div className="video-placeholder video-error-box" role="alert">
               <p className="reader-error">{error}</p>
               <div className="manga-error-actions">
-                <button type="button" className="subtle-button" onClick={() => setReloadSeq(n => n + 1)}>{t('audiobook.retry', '重试')}</button>
-                <button type="button" className="subtle-button" onClick={nextEpisode}>{t('video.nextEpisode', '下一集')}</button>
+                <button type="button" className="subtle-button" onClick={() => setReloadSeq(n => n + 1)}>重试</button>
+                <button type="button" className="subtle-button" onClick={nextEpisode}>下一集</button>
               </div>
             </div>
           )}
@@ -542,19 +540,19 @@ export function VideoPlayerScreen({ openBook, startIndex, onClose, theme }: Vide
           {infoTip && <div className="video-tip">{infoTip}</div>}
           {isFullScreen && !locked && (
             <div className="video-fullscreen-toolbar">
-              <button type="button" className="video-tool-btn" onClick={prevEpisode} title={t('reader.prevChapter', '上一章')}><Icon name="skipBack" /></button>
-              <button type="button" className="video-tool-btn" onClick={cycleSpeed} title={t('video.speed', '倍速')}>{speed}x</button>
+              <button type="button" className="video-tool-btn" onClick={prevEpisode} title="上一章"><Icon name="skipBack" /></button>
+              <button type="button" className="video-tool-btn" onClick={cycleSpeed} title="倍速">{speed}x</button>
               {danmakus.length > 0 && (
-                <button type="button" className="video-tool-btn" onClick={() => updateConfig({ danmakuShow: !config.danmakuShow })} title={t('video.danmaku', '弹幕')}>
+                <button type="button" className="video-tool-btn" onClick={() => updateConfig({ danmakuShow: !config.danmakuShow })} title="弹幕">
                   <Icon name={config.danmakuShow ? 'eye' : 'eyeOff'} />
                 </button>
               )}
-              <button type="button" className="video-tool-btn" onClick={() => setLocked(true)} title={t('video.lockScreen', '锁屏')}><Icon name="lock" /></button>
-              <button type="button" className="video-tool-btn" onClick={toggleFullScreen} title={t('video.exitFullscreen', '退出全屏')}><Icon name="close" /></button>
+              <button type="button" className="video-tool-btn" onClick={() => setLocked(true)} title="锁屏"><Icon name="lock" /></button>
+              <button type="button" className="video-tool-btn" onClick={toggleFullScreen} title="退出全屏"><Icon name="close" /></button>
             </div>
           )}
           {isFullScreen && locked && (
-            <button type="button" className="video-unlock-btn" onClick={() => setLocked(false)} title={t('video.unlockScreen', '解锁')}>
+            <button type="button" className="video-unlock-btn" onClick={() => setLocked(false)} title="解锁">
               <Icon name="lock" />
             </button>
           )}
@@ -582,7 +580,7 @@ export function VideoPlayerScreen({ openBook, startIndex, onClose, theme }: Vide
                   <>
                     <div className={`video-info-intro ${introOpen ? 'expanded' : ''}`}>{activeBook.details.intro}</div>
                     <button type="button" className="video-intro-toggle" onClick={() => setIntroOpen(v => !v)}>
-                      {introOpen ? t('video.collapseIntro', '收起简介') : t('video.expandIntro', '展开简介')}
+                      {introOpen ? '收起简介' : '展开简介'}
                     </button>
                   </>
                 )}
@@ -615,19 +613,19 @@ export function VideoPlayerScreen({ openBook, startIndex, onClose, theme }: Vide
                     >{c.title}</button>
                   ))}
                 </div>
-                <button type="button" className="video-toc-trigger" onClick={() => setTocOpen(true)} title={t('reader.catalog', '目录')}>
-                  <Icon name="list" /> <span>{t('reader.catalog', '目录')}</span>
+                <button type="button" className="video-toc-trigger" onClick={() => setTocOpen(true)} title="目录">
+                  <Icon name="list" /> <span>目录</span>
                 </button>
               </div>
               <div className="video-control-row">
                 <button type="button" className="subtle-button" disabled={episodeIndexInList <= 0 && volumeIdx <= 0} onClick={prevEpisode}>
-                  <Icon name="arrowLeft" /> {t('video.prevEpisode', '上一集')}
+                  <Icon name="arrowLeft" /> 上一集
                 </button>
                 <span className="video-chapter-title" title={chapter?.title ?? ''}>{chapter?.title ?? ''}</span>
-                <button type="button" className="subtle-button" disabled={!source} onClick={cycleSpeed} title={t('video.speed', '倍速')}>{speed}x</button>
-                <button type="button" className="subtle-button" onClick={toggleFullScreen} title={t('video.fullscreen', '全屏')}><Icon name="share" /> {t('video.fullscreen', '全屏')}</button>
+                <button type="button" className="subtle-button" disabled={!source} onClick={cycleSpeed} title="倍速">{speed}x</button>
+                <button type="button" className="subtle-button" onClick={toggleFullScreen} title="全屏"><Icon name="share" /> 全屏</button>
                 <button type="button" className="subtle-button" disabled={episodeIndexInList < 0 || episodeIndexInList >= episodes.length - 1} onClick={nextEpisode}>
-                  {t('video.nextEpisode', '下一集')} <Icon name="arrowRight" />
+                  下一集 <Icon name="arrowRight" />
                 </button>
               </div>
             </section>
@@ -639,30 +637,30 @@ export function VideoPlayerScreen({ openBook, startIndex, onClose, theme }: Vide
         <div className="drawer-overlay" onClick={() => setSettingsOpen(false)}>
           <section className="video-settings-dialog" onClick={e => e.stopPropagation()}>
             <header className="drawer-header">
-              <div className="drawer-title">{t('video.settings', '播放设置')}</div>
-              <button type="button" className="reader-icon-button" aria-label={t('common.close', '关闭')} onClick={() => setSettingsOpen(false)}><Icon name="close" /></button>
+              <div className="drawer-title">播放设置</div>
+              <button type="button" className="reader-icon-button" aria-label="关闭" onClick={() => setSettingsOpen(false)}><Icon name="close" /></button>
             </header>
             <label className="video-setting-row">
-              <span>{t('video.autoPlay', '自动播放')}</span>
+              <span>自动播放</span>
               <input type="checkbox" checked={config.autoPlay} onChange={e => updateConfig({ autoPlay: e.target.checked })} />
             </label>
             <label className="video-setting-row">
-              <span>{t('video.startFull', '直接全屏（需开启自动播放）')}</span>
+              <span>直接全屏（需开启自动播放）</span>
               <input type="checkbox" disabled={!config.autoPlay} checked={config.startFull} onChange={e => updateConfig({ startFull: e.target.checked })} />
             </label>
             <label className="video-setting-row">
-              <span>{t('video.fullBottomProgressBar', '全屏底部进度条')}</span>
+              <span>全屏底部进度条</span>
               <input type="checkbox" checked={config.fullBottomProgressBar} onChange={e => updateConfig({ fullBottomProgressBar: e.target.checked })} />
             </label>
             <label className="video-setting-row">
-              <span>{t('video.longPressSpeed', '长按倍速')}</span>
+              <span>长按倍速</span>
               <select value={config.longPressSpeed} onChange={e => updateConfig({ longPressSpeed: Number(e.target.value) })}>
                 {[2, 3, 4, 5].map(v => <option key={v} value={v}>{v}x</option>)}
               </select>
             </label>
             {danmakus.length > 0 && (
               <label className="video-setting-row">
-                <span>{t('video.danmaku', '弹幕')}</span>
+                <span>弹幕</span>
                 <input type="checkbox" checked={config.danmakuShow} onChange={e => updateConfig({ danmakuShow: e.target.checked })} />
               </label>
             )}
@@ -674,15 +672,15 @@ export function VideoPlayerScreen({ openBook, startIndex, onClose, theme }: Vide
         <div className="drawer-overlay" onClick={() => setTocOpen(false)}>
           <aside className="drawer-panel" onClick={e => e.stopPropagation()}>
             <header className="drawer-header">
-              <div className="drawer-title">{t('reader.catalog', '目录')} ({episodes.length})</div>
+              <div className="drawer-title">目录 ({episodes.length})</div>
               <div className="drawer-header-actions">
-                <button type="button" className="reader-icon-button" aria-label={t('common.close', '关闭')} onClick={() => setTocOpen(false)}>
+                <button type="button" className="reader-icon-button" aria-label="关闭" onClick={() => setTocOpen(false)}>
                   <Icon name="close" />
                 </button>
               </div>
             </header>
             <div className="chapter-search">
-              <input value={chapterQuery} onChange={e => setChapterQuery(e.target.value)} placeholder={t('video.searchChapters', '搜索章节')} />
+              <input value={chapterQuery} onChange={e => setChapterQuery(e.target.value)} placeholder="搜索章节" />
             </div>
             <VirtualChapterList
               chapters={filteredChapters}

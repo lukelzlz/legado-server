@@ -733,41 +733,6 @@
   color: var(--accent-ink);
 }
 
-.menu-lang-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-}
-
-.menu-lang-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: space-between;
-  min-block-size: var(--control-h);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--surface-muted);
-  color: var(--ink);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.menu-lang-btn.selected {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 600;
-}
-
-.menu-lang-btn .theme-check-icon {
-  position: static;
-  width: 14px;
-  height: 14px;
-  color: var(--accent-ink);
-}
-
 /* Flat Login Screen (A25, A26) */
 .login-shell {
   min-block-size: 100dvh;
@@ -841,44 +806,10 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: var(--space-2);
   padding-block-start: var(--space-3);
   border-block-start: 1px solid var(--border-subtle);
-}
-
-.login-lang-switch {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.login-lang-btn {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: var(--control-h-sm);
-  padding: 0 var(--space-2);
-  border: 1px solid transparent;
-  border-radius: var(--radius-xs);
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.login-lang-btn:hover {
-  color: var(--ink);
-  background: var(--surface-muted);
-  border-color: var(--border-subtle);
-}
-
-.login-lang-btn.active {
-  color: var(--accent-ink);
-  font-weight: 600;
-  border-color: color-mix(in oklab, var(--accent) 45%, var(--border-subtle));
-  background: var(--accent-soft);
 }
 
 .login-theme-switch {

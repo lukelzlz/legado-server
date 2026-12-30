@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
-import { useTranslation } from 'react-i18next'
 import {
   isAtBottomBoundary,
   isAtTopBoundary,
@@ -55,7 +54,6 @@ export function useReaderGestures({
   onPrependPrevChapter,
   onAppendDownstream,
 }: UseReaderGesturesOptions) {
-  const { t } = useTranslation()
   const [boundaryMessage, setBoundaryMessage] = useState('')
   const boundaryTimerRef = useRef<number | null>(null)
   const pointerStartRef = useRef<{ x: number; y: number; target: EventTarget | null } | null>(null)
@@ -115,7 +113,7 @@ export function useReaderGestures({
             if (scrollStreamTail < totalChapters - 1) {
               onAppendDownstream(scrollStreamTail + 1)
             } else {
-              showBoundaryNotice(t('reader.lastChapter', '已是最后一章'))
+              showBoundaryNotice('已是最后一章')
             }
           } else {
             scrollport.scrollBy({ top: scrollport.clientHeight * 0.85, behavior: 'smooth' })
@@ -147,7 +145,6 @@ export function useReaderGestures({
     scrollStreamTail,
     scrollWindowRef,
     showBoundaryNotice,
-    t,
     totalChapters,
   ])
 
@@ -198,7 +195,7 @@ export function useReaderGestures({
           if (scrollStreamTail < totalChapters - 1) {
             onAppendDownstream(scrollStreamTail + 1)
           } else {
-            showBoundaryNotice(t('reader.lastChapter', '已是最后一章'))
+            showBoundaryNotice('已是最后一章')
           }
         } else {
           scrollport.scrollBy({ top: scrollport.clientHeight * 0.85, behavior: 'smooth' })
@@ -220,7 +217,6 @@ export function useReaderGestures({
     scrollStreamTail,
     scrollWindowRef,
     showBoundaryNotice,
-    t,
     totalChapters,
   ])
 

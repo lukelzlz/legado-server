@@ -1,6 +1,5 @@
 import React from 'react'
 import { createPortal } from 'react-dom'
-import { useTranslation } from 'react-i18next'
 import type { ReaderTheme } from '../../readerSettings'
 import { useEscapeKey } from '../../ui/useEscapeKey'
 
@@ -16,7 +15,6 @@ export function RemoveBookConfirmModal({
   onClose: () => void
   onConfirm: () => void
 }) {
-  const { t } = useTranslation()
   useEscapeKey(true, onClose)
   const content = (
     <div className={`modal-backdrop top-layer-modal-backdrop theme-${theme}`} onClick={onClose}>
@@ -25,17 +23,17 @@ export function RemoveBookConfirmModal({
         onClick={event => event.stopPropagation()}
         role="alertdialog"
         aria-modal="true"
-        aria-label={t('shelf.removeFromShelf', '移出书架')}
+        aria-label="移出书架"
       >
         <header className="book-remove-confirm-header">
-          <h3>{t('shelf.removeFromShelf', '移出书架')}</h3>
+          <h3>移出书架</h3>
         </header>
         <p className="book-remove-confirm-message">
-          {t('shelf.removeFromShelfConfirmDetailed', '移出“{{name}}”将清除书架、阅读进度和缓存封面，确定继续吗？', { name: itemName })}
+          {`移出“${itemName}”将清除书架、阅读进度和缓存封面，确定继续吗？`}
         </p>
         <footer className="book-remove-confirm-actions">
-          <button type="button" className="subtle-button" onClick={onClose}>{t('common.cancel', '取消')}</button>
-          <button type="button" className="danger-button" onClick={onConfirm}>{t('shelf.removeFromShelf', '移出书架')}</button>
+          <button type="button" className="subtle-button" onClick={onClose}>取消</button>
+          <button type="button" className="danger-button" onClick={onConfirm}>移出书架</button>
         </footer>
       </div>
     </div>

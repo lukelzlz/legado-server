@@ -305,7 +305,6 @@ async function main() {
       let result: unknown
       switch (key) {
         case 'GET /api/auth/session': result = { authenticated: true, csrfToken: 'synthetic-token' }; break
-        case 'GET /api/settings/locale': result = { locale: 'zh-CN' }; break
         case 'GET /api/bookshelf': result = [book]; break
         case 'GET /api/sources':
         case 'GET /api/bookshelf/groups':

@@ -1,5 +1,4 @@
 import React, { useState, type ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
 import { ButtonSpinner } from '../../../ButtonSpinner'
 import { Icon } from '../../../icons'
 
@@ -113,18 +112,17 @@ export function TocCacheFooter({
   onSwitchSource,
   onToggleShelf,
 }: TocCacheFooterProps) {
-  const { t } = useTranslation()
   const [customRangeOpen, setCustomRangeOpen] = useState(false)
   const [customRangeStart, setCustomRangeStart] = useState(1)
   const [customRangeEnd, setCustomRangeEnd] = useState(50)
 
   const disabled = rangeDisabled || requestingRange !== null
   const primaryLabel = cacheTarget === 'server'
-    ? t('reader.prefetchAllToServer', '缓存全本至服务端')
-    : t('reader.downloadToDevice', '下载到本设备 (离线脱机)')
+    ? '缓存全本至服务端'
+    : '下载到本设备 (离线脱机)'
   const primaryTitle = cacheTarget === 'server'
-    ? t('reader.prefetchAllToServerTitle', '在服务端预取全本内容，阅读或播放时优先命中服务端缓存')
-    : t('reader.downloadToDeviceTitle', '将已缓存章节下载到手机或电脑本地，断网脱机可读')
+    ? '在服务端预取全本内容，阅读或播放时优先命中服务端缓存'
+    : '将已缓存章节下载到手机或电脑本地，断网脱机可读'
 
   return (
     <footer className="drawer-footer">
@@ -135,16 +133,16 @@ export function TocCacheFooter({
               percent={serverPercent}
               done={serverDone}
               planned={serverPlanned}
-              serverCachingLabel={t('reader.serverCaching', '正在服务端缓存')}
-              unitLabel={t('reader.cacheCustomUnit', '章')}
-              cancelLabel={t('reader.cancelCache', '取消缓存')}
+              serverCachingLabel="正在服务端缓存"
+              unitLabel="章"
+              cancelLabel="取消缓存"
               onCancel={onCancelServerCache}
             />
           ) : localSyncing ? (
             <div className="drawer-cache-progress">
               <div className="cache-progress-text">
-                <span>{t('reader.localDownloading', '正在下载到本设备 (PWA)')}</span>
-                <strong>{localSyncCurrent} / {localSyncTotal} {t('reader.cacheCustomUnit', '章')}</strong>
+                <span>正在下载到本设备 (PWA)</span>
+                <strong>{localSyncCurrent} / {localSyncTotal} 章</strong>
               </div>
               <div className="cache-progress-bar-track">
                 <div
@@ -157,7 +155,7 @@ export function TocCacheFooter({
                 className="cache-cancel-btn"
                 onClick={onCancelLocalSync}
               >
-                {t('reader.cancelLocalDownload', '取消本地下载')}
+                取消本地下载
               </button>
             </div>
           ) : (
@@ -179,49 +177,49 @@ export function TocCacheFooter({
                   className="cache-range-btn"
                   disabled={disabled || (totalChapters > 0 && totalChapters <= 50)}
                   aria-busy={requestingRange === 'next50'}
-                  title={t('reader.cacheNext50Title', '缓存当前章节后续 50 章')}
+                  title="缓存当前章节后续 50 章"
                   onClick={onCacheNext50}
                 >
                   {requestingRange === 'next50' && <ButtonSpinner size={12} />}
-                  {t('reader.cacheNext50', '后 50 章')}
+                  后 50 章
                 </button>
                 <button
                   type="button"
                   className="cache-range-btn"
                   disabled={disabled || (totalChapters > 0 && totalChapters <= 100)}
                   aria-busy={requestingRange === 'next100'}
-                  title={t('reader.cacheNext100Title', '缓存当前章节后续 100 章')}
+                  title="缓存当前章节后续 100 章"
                   onClick={onCacheNext100}
                 >
                   {requestingRange === 'next100' && <ButtonSpinner size={12} />}
-                  {t('reader.cacheNext100', '后 100 章')}
+                  后 100 章
                 </button>
                 <button
                   type="button"
                   className="cache-range-btn"
                   disabled={disabled}
                   aria-busy={requestingRange === 'all'}
-                  title={allButtonTitle ?? t('reader.cacheAllTitle', '缓存全本小说')}
+                  title={allButtonTitle ?? '缓存全本小说'}
                   onClick={onCacheAll}
                 >
                   {requestingRange === 'all' && <ButtonSpinner size={12} />}
-                  {t('reader.cacheAll', '全本缓存')}
+                  全本缓存
                 </button>
                 <button
                   type="button"
                   className="cache-range-btn"
                   disabled={disabled}
-                  title={t('reader.cacheCustomTitle', '自定义章节范围')}
+                  title="自定义章节范围"
                   onClick={() => setCustomRangeOpen(prev => !prev)}
                 >
-                  {t('reader.cacheCustom', '自定义...')}
+                  自定义...
                 </button>
               </div>
 
               {customRangeOpen && (
                 <div className="cache-custom-range-box">
                   <div className="range-inputs">
-                    <span>{t('reader.cacheCustomFrom', '第')}</span>
+                    <span>第</span>
                     <input
                       type="number"
                       min={1}
@@ -229,7 +227,7 @@ export function TocCacheFooter({
                       value={customRangeStart}
                       onChange={e => setCustomRangeStart(Number(e.target.value))}
                     />
-                    <span>{t('reader.cacheCustomTo', '至')}</span>
+                    <span>至</span>
                     <input
                       type="number"
                       min={customRangeStart}
@@ -237,7 +235,7 @@ export function TocCacheFooter({
                       value={customRangeEnd}
                       onChange={e => setCustomRangeEnd(Number(e.target.value))}
                     />
-                    <span>{t('reader.cacheCustomUnit', '章')}</span>
+                    <span>章</span>
                   </div>
                   <button
                     type="button"
@@ -250,7 +248,7 @@ export function TocCacheFooter({
                     }}
                   >
                     {requestingRange === 'custom' && <ButtonSpinner size={12} />}
-                    {t('reader.startCache', '开始缓存')}
+                    开始缓存
                   </button>
                 </div>
               )}
@@ -270,8 +268,8 @@ export function TocCacheFooter({
                   type="button"
                   className="cache-manage-btn"
                   onClick={onOpenManageCache}
-                  title={t('reader.manageOfflineCache', '管理本设备离线缓存')}
-                  aria-label={t('reader.manageOfflineCache', '管理本设备离线缓存')}
+                  title="管理本设备离线缓存"
+                  aria-label="管理本设备离线缓存"
                 >
                   <Icon name="database" />
                 </button>
@@ -294,14 +292,14 @@ export function TocCacheFooter({
           className="shelf-button switch-source-btn"
           onClick={onSwitchSource}
         >
-          <Icon name="compass" />{t('reader.switchSource', '换源')}
+          <Icon name="compass" />换源
         </button>
         <button
           type="button"
           className="shelf-button"
           onClick={onToggleShelf}
         >
-          <Icon name={inShelf ? 'check' : 'plus'} />{inShelf ? t('reader.inShelf', '已在书架') : t('reader.addToShelf', '加书架')}
+          <Icon name={inShelf ? 'check' : 'plus'} />{inShelf ? '已在书架' : '加书架'}
         </button>
       </div>
     </footer>

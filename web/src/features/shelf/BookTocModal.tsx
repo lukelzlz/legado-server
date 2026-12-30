@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useTranslation } from 'react-i18next'
 import { api, type BookshelfItem, type Chapter } from '../../api'
 import type { ReaderTheme } from '../../readerSettings'
 import { Icon } from '../../icons'
@@ -19,7 +18,6 @@ export function BookTocModal({
   onClose: () => void
   onPick: (chapter: Chapter) => void
 }) {
-  const { t } = useTranslation()
   useEscapeKey(true, onClose)
   const [chapters, setChapters] = useState<Chapter[]>([])
   const [loading, setLoading] = useState(true)
@@ -73,15 +71,15 @@ export function BookTocModal({
         onClick={event => event.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label={t('reader.toc', '目录')}
+        aria-label="目录"
       >
         <header className="book-toc-header">
           <div className="book-toc-title-block">
-            <h3>{t('reader.toc', '目录')}</h3>
+            <h3>目录</h3>
             <small>
               {loading
-                ? t('source.readingToc', '正在读取目录...')
-                : t('reader.totalChapters', { count: chapters.length, defaultValue: '共 {{count}} 章' })}
+                ? '正在读取目录...'
+                : `共 ${chapters.length} 章`}
             </small>
           </div>
           <div className="book-toc-search">
@@ -89,11 +87,11 @@ export function BookTocModal({
             <input
               value={query}
               onChange={event => setQuery(event.target.value)}
-              placeholder={t('reader.searchChapter', '搜索章节')}
-              aria-label={t('reader.searchChapter', '搜索章节')}
+              placeholder="搜索章节"
+              aria-label="搜索章节"
             />
           </div>
-          <button type="button" className="subtle-button close-btn" onClick={onClose} aria-label={t('common.close', '关闭')}>
+          <button type="button" className="subtle-button close-btn" onClick={onClose} aria-label="关闭">
             <Icon name="close" />
           </button>
         </header>
@@ -102,13 +100,13 @@ export function BookTocModal({
             <div className="book-toc-state"><ButtonSpinner /></div>
           ) : failed ? (
             <div className="book-toc-state">
-              <span>{t('source.failedToLoadToc', '目录读取失败')}</span>
-              <button type="button" className="subtle-button" onClick={retryLoad}>{t('common.retry', '重试')}</button>
+              <span>目录读取失败</span>
+              <button type="button" className="subtle-button" onClick={retryLoad}>重试</button>
             </div>
           ) : chapters.length === 0 ? (
-            <div className="book-toc-state">{t('reader.emptyChaptersHint', '没有拿到这本书的章节列表，通常是书源规则或目录缓存出了问题。返回书架重试一次，仍不行就换一个书源。')}</div>
+            <div className="book-toc-state">没有拿到这本书的章节列表，通常是书源规则或目录缓存出了问题。返回书架重试一次，仍不行就换一个书源。</div>
           ) : visibleChapters.length === 0 ? (
-            <div className="book-toc-state">{t('reader.noMatchingChapters', '无匹配章节')}</div>
+            <div className="book-toc-state">无匹配章节</div>
           ) : visibleChapters.map(({ chapter, position }) => {
             const current = position === currentIndex
             return (

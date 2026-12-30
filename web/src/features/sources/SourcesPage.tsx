@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { api, type NetworkImportPreview, type SourceGroupSummary, type SourceSummary, UNGROUPED_SOURCE_GROUP } from '../../api'
 import { Icon } from '../../icons'
 import { ButtonSpinner } from '../../ButtonSpinner'
@@ -16,7 +15,6 @@ import { EmptyState } from '../../ui/EmptyState'
 type SourceStatusFilter = 'all' | 'enabled' | 'disabled' | 'login'
 
 export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected: SourceSummary | null; onSelect: (source: SourceSummary | null) => void; onSourcesChange: () => void }) {
-  const { t } = useTranslation()
   const confirm = useConfirm()
   const [sources, setSources] = useState<SourceSummary[]>([])
   /** 服务端聚合的分组概览（名字 + 总数 + 已启用数），供「分组管理」面板使用。 */
@@ -49,9 +47,9 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
       // 分组概览由服务端聚合（含「已启用」数）；它只服务于「分组管理」面板，失败不该影响书源列表
       void api.sourceGroups().then(setGroupSummaries).catch(() => undefined)
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : t('source.cannotLoad', '无法载入书源'))
+      setNotice(error instanceof Error ? error.message : '无法载入书源')
     }
-  }, [query, t])
+  }, [query])
 
   const reloadAndNotify = useCallback(() => {
     void load()
@@ -120,10 +118,10 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
     setBusyBatch(true)
     try {
       const resp = await api.batchSources('enable', Array.from(selectedIds))
-      toast.success(t('source.batchEnableSuccess', '已批量启用 {{count}} 个书源', { count: resp.affected }))
+      toast.success(`已批量启用 ${resp.affected} 个书源`)
       await load()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('source.enableFailed', '启用失败'))
+      toast.error(err instanceof Error ? err.message : '启用失败')
     } finally {
       setBusyBatch(false)
     }
@@ -134,11 +132,11 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
     setBusyBatch(true)
     try {
       const resp = await api.batchSources('disable', Array.from(selectedIds))
-      toast.success(t('source.batchDisableSuccess', '已批量停用 {{count}} 个书源', { count: resp.affected }))
+      toast.success(`已批量停用 ${resp.affected} 个书源`)
       await load()
       onSourcesChange()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('source.disableFailed', '停用失败'))
+      toast.error(err instanceof Error ? err.message : '停用失败')
     } finally {
       setBusyBatch(false)
     }
@@ -147,16 +145,18 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
   const handleBatchDelete = async () => {
     if (selectedIds.size === 0) return
     const selectedSources = sources.filter(s => selectedIds.has(s.id))
-    const namesSummary = selectedSources.slice(0, 3).map(s => s.name).join('、') + (selectedSources.length > 3 ? t('source.etcCount', ' 等共 {{count}} 项', { count: selectedSources.length }) : '')
+    const namesSummary = selectedSources.slice(0, 3).map(s => s.name).join('、') + (selectedSources.length > 3 ? ` 等共 ${selectedSources.length} 项` : '')
     const ok = await confirm({
-      message: t('source.batchDeleteConfirm', '确定要彻底删除选中的 {{count}} 个书源吗？\n（{{names}}）\n删除后不可恢复！', { count: selectedIds.size, names: namesSummary }),
+      message: `确定要彻底删除选中的 ${selectedIds.size} 个书源吗？
+（${namesSummary}）
+删除后不可恢复！`,
       tone: 'danger',
     })
     if (!ok) return
     setBusyBatch(true)
     try {
       const resp = await api.batchSources('delete', Array.from(selectedIds))
-      toast.success(t('source.batchDeleteSuccess', '已删除 {{count}} 个书源', { count: resp.affected }))
+      toast.success(`已删除 ${resp.affected} 个书源`)
       setSelectedIds(new Set())
       if (selected && selectedIds.has(selected.id)) {
         onSelect(null)
@@ -164,7 +164,7 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
       await load()
       onSourcesChange()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('source.deleteFailed', '删除失败'))
+      toast.error(err instanceof Error ? err.message : '删除失败')
     } finally {
       setBusyBatch(false)
     }
@@ -187,9 +187,9 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
       a.click()
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
-      toast.success(t('source.exportSuccess', '已成功导出 {{count}} 个书源', { count: parsedList.length }))
+      toast.success(`已成功导出 ${parsedList.length} 个书源`)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('source.exportFailed', '导出失败'))
+      toast.error(err instanceof Error ? err.message : '导出失败')
     } finally {
       setBusyBatch(false)
     }
@@ -211,9 +211,9 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
       setLocalImportLabel(file.name)
       setShowNetworkImport(true)
     } catch (error) {
-      const message = error instanceof Error ? error.message : t('source.invalidFormat', '书源格式无效')
+      const message = error instanceof Error ? error.message : '书源格式无效'
       toast.error(message)
-      setNotice(t('source.importFailedPrefix', '导入失败：{{reason}}', { reason: message }))
+      setNotice(`导入失败：${message}`)
     } finally {
       setImporting(false)
     }
@@ -222,7 +222,7 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
   const remove = async () => {
     if (!selected) return
     const ok = await confirm({
-      message: t('source.deleteSingleConfirm', '删除“{{name}}”？', { name: selected.name }),
+      message: `删除“${selected.name}”？`,
       tone: 'danger',
     })
     if (!ok) return
@@ -232,7 +232,7 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
       await load()
       onSourcesChange()
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : t('source.deleteFailed', '删除失败'))
+      setNotice(error instanceof Error ? error.message : '删除失败')
     }
   }
 
@@ -241,39 +241,39 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
       <aside className="source-sidebar">
         <div className="source-sidebar-heading">
           <div className="source-sidebar-title-row">
-            <span>{t('header.sources', '书源')}</span>
+            <span>书源</span>
             <small>{sources.length}</small>
           </div>
           <div className="source-sidebar-top-actions">
             <button
               type="button"
               className="subtle-button icon-button health-probe-btn"
-              title={t('source.healthCheck', '书源连通性体检')}
+              title="健康检查"
               onClick={() => setShowHealthModal(true)}
             >
               <Icon name="activity" />
-              <span>{t('source.healthCheck', '体检')}</span>
+              <span>健康检查</span>
             </button>
             <button
               type="button"
               className={`subtle-button batch-mode-btn ${isBatchMode ? 'active-batch-btn' : ''}`}
-              title={t('source.batchManageTooltip', '批量启用 / 停用 / 导出 / 删除书源')}
+              title="批量启用 / 停用 / 导出 / 删除书源"
               onClick={() => {
                 setIsBatchMode(prev => !prev)
                 setSelectedIds(new Set())
               }}
             >
               <Icon name="list" />
-              <span>{isBatchMode ? t('source.batchExit', '退出批量') : t('source.batchManage', '批量管理')}</span>
+              <span>{isBatchMode ? '退出批量' : '批量管理'}</span>
             </button>
             <button
               type="button"
               className="subtle-button group-manager-btn"
-              title={t('source.groupManager', '书源分组管理')}
+              title="分组管理"
               onClick={() => setShowGroupManager(true)}
             >
               <Icon name="folder" />
-              <span>{t('source.groupManager', '分组管理')}</span>
+              <span>分组管理</span>
             </button>
           </div>
         </div>
@@ -284,27 +284,27 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
               className="source-group-select"
               value={groupFilter}
               onChange={e => setGroupFilter(e.target.value)}
-              aria-label={t('source.groupManager', '按分组筛选书源')}
+              aria-label="分组管理"
             >
-              <option value="">{t('search.scopeAll', '全部分组')} ({sources.length})</option>
+              <option value="">全部书源 ({sources.length})</option>
               {allGroups.map(g => (
                 <option key={g} value={g}>
                   {g} ({sources.filter(s => s.group === g).length})
                 </option>
               ))}
               <option value={UNGROUPED_SOURCE_GROUP}>
-                {t('search.scopeUngrouped', '未分组')} ({sources.filter(s => !s.group).length})
+                未分组 ({sources.filter(s => !s.group).length})
               </option>
             </select>
           </div>
         )}
 
-        <div className="source-status-pills" role="group" aria-label={t('source.headerTitle', '书源管理')}>
+        <div className="source-status-pills" role="group" aria-label="书源管理">
           {([
-            { id: 'all' as const, label: t('source.filterAll', '全部') },
-            { id: 'enabled' as const, label: t('source.filterEnabled', '已启用') },
-            { id: 'disabled' as const, label: t('source.filterDisabled', '已停用') },
-            { id: 'login' as const, label: t('source.filterLogin', '需登录') },
+            { id: 'all' as const, label: '全部' },
+            { id: 'enabled' as const, label: '已启用' },
+            { id: 'disabled' as const, label: '已停用' },
+            { id: 'login' as const, label: '需登录' },
           ]).map(item => (
             <button
               key={item.id}
@@ -320,12 +320,12 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
 
         <div className="source-filter">
           <Icon name="search" />
-          <input placeholder={t('source.filterSourcesPlaceholder', '筛选书源')} value={query} onChange={event => setQuery(event.target.value)} />
+          <input placeholder="筛选书源（名称 / 地址 / 分组）" value={query} onChange={event => setQuery(event.target.value)} />
         </div>
 
         <label className={`import-button ${importing ? 'disabled' : ''}`}>
           <Icon name="upload" />
-          {importing ? t('common.loading', '导入中...') : t('source.importJson', '导入 JSON')}
+          {importing ? '加载中...' : '导入 JSON'}
           <input
             type="file"
             accept="application/json,.json,text/plain,.txt,*"
@@ -345,7 +345,7 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
           onClick={() => setShowNetworkImport(true)}
         >
           <Icon name="cloudDownload" />
-          {t('source.networkImport', '网络导入')}
+          网络导入
         </button>
 
         {notice && <p className="sidebar-notice">{notice}</p>}
@@ -355,7 +355,7 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
             <EmptyState
               compact
               icon={<Icon name="search" />}
-              title={t('source.emptyFilteredSources', '没有符合当前筛选条件的书源')}
+              title="没有符合当前筛选条件的书源"
             />
           )}
           {filteredSources.map(source => {
@@ -379,10 +379,10 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
                   <div className="source-list-item-content">
                     <div className="source-list-item-title">
                       <span>{source.name}</span>
-                      {!source.enabled && <span className="source-disabled-badge">{t('common.disabled', '已停用')}</span>}
-                      {source.hasLogin && <span className="source-login-badge" title={t('source.supportLoginAuth', '支持登录鉴权')}>{t('source.loginBadge', '登录')}</span>}
+                      {!source.enabled && <span className="source-disabled-badge">已停用</span>}
+                      {source.hasLogin && <span className="source-login-badge" title="支持登录鉴权">登录</span>}
                     </div>
-                    <small>{source.group || (source.isJsSource ? t('source.jsSource', 'JS 书源') : t('source.normalSource', '书源'))}</small>
+                    <small>{source.group || (source.isJsSource ? 'JS 书源' : '书源')}</small>
                   </div>
                 </div>
               )
@@ -397,10 +397,10 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
               >
                 <div className="source-list-item-title">
                   <span>{source.name}</span>
-                  {!source.enabled && <span className="source-disabled-badge">{t('common.disabled', '已停用')}</span>}
-                  {source.hasLogin && <span className="source-login-badge" title={t('source.supportLoginAuth', '支持登录鉴权')}>{t('source.loginBadge', '登录')}</span>}
+                  {!source.enabled && <span className="source-disabled-badge">已停用</span>}
+                  {source.hasLogin && <span className="source-login-badge" title="支持登录鉴权">登录</span>}
                 </div>
-                <small>{source.group || (source.isJsSource ? t('source.jsSource', 'JS 书源') : t('source.normalSource', '书源'))}</small>
+                <small>{source.group || (source.isJsSource ? 'JS 书源' : '书源')}</small>
               </button>
             )
           })}
@@ -409,13 +409,13 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
 
       <section className="sources-content">
         <PageHeader
-          leading={<span className="section-kicker">{t('login.brand', '阅读服务器')}</span>}
-          title={t('source.headerTitle', '书源管理')}
-          subtitle={t('source.headerSubtitle', '导入、校验与维护你的阅读来源。')}
+          leading={<span className="section-kicker">阅读服务器</span>}
+          title="书源管理"
+          subtitle="导入、校验与维护你的阅读来源。"
           actions={
             selected ? (
               <button type="button" className="danger-button" onClick={() => void remove()}>
-                {t('source.deleteSource', '删除书源')}
+                删除书源
               </button>
             ) : undefined
           }
@@ -429,20 +429,20 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
 
       {/* Floating Batch Action Bar */}
       {isBatchMode && (
-        <aside className="source-batch-bar" aria-label={t('source.batchToolbarAria', '书源批量操作工具栏')}>
+        <aside className="source-batch-bar" aria-label="书源批量操作工具栏">
           <div className="batch-bar-left">
             <span className="batch-bar-count">
-              {t('common.selected', '已选')} <strong>{selectedIds.size}</strong> / {filteredSources.length}
+              已选 <strong>{selectedIds.size}</strong> / {filteredSources.length}
             </span>
             <div className="batch-select-helpers">
               <button type="button" className="subtle-button compact" onClick={handleSelectAll}>
-                {t('shelf.selectAll', '全选')}
+                全选
               </button>
               <button type="button" className="subtle-button compact" onClick={handleClearAll}>
-                {t('source.deselectAll', '全不选')}
+                全不选
               </button>
               <button type="button" className="subtle-button compact" onClick={handleInvertSelection}>
-                {t('common.invertSelect', '反选')}
+                反选
               </button>
             </div>
           </div>
@@ -453,7 +453,7 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
               disabled={selectedIds.size === 0 || busyBatch}
               onClick={() => void handleBatchEnable()}
             >
-              {t('source.batchEnable', '批量启用')}
+              批量启用
             </button>
             <button
               type="button"
@@ -461,7 +461,7 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
               disabled={selectedIds.size === 0 || busyBatch}
               onClick={() => void handleBatchDisable()}
             >
-              {t('source.batchDisable', '批量停用')}
+              批量停用
             </button>
             <button
               type="button"
@@ -469,7 +469,7 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
               disabled={selectedIds.size === 0 || busyBatch}
               onClick={() => void handleBatchExport()}
             >
-              {t('source.batchExport', '导出选中')}
+              导出选中
             </button>
             <button
               type="button"
@@ -477,7 +477,7 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
               disabled={selectedIds.size === 0 || busyBatch}
               onClick={() => void handleBatchDelete()}
             >
-              {t('source.batchDelete', '批量删除')}
+              批量删除
             </button>
             <button
               type="button"
@@ -487,7 +487,7 @@ export function SourcesPage({ selected, onSelect, onSourcesChange }: { selected:
                 setSelectedIds(new Set())
               }}
             >
-              {t('common.ok', '完成')}
+              确定
             </button>
           </div>
         </aside>

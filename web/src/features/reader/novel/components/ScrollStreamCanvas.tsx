@@ -3,7 +3,6 @@ import React, {
   type RefObject,
   type TouchEvent as ReactTouchEvent,
 } from 'react'
-import { useTranslation } from 'react-i18next'
 import type { Chapter } from '../../../../api'
 import { ButtonSpinner } from '../../../../ButtonSpinner'
 import { scrollSectionKey, TOP_PULL_PREPEND_THRESHOLD_PX } from '../../../../readerScrollStream'
@@ -83,9 +82,8 @@ export function ScrollStreamCanvas({
   onOpenIllustration,
   onIllustrationSettled,
 }: ScrollStreamCanvasProps) {
-  const { t } = useTranslation()
-  const viewIllustrationLabel = t('reader.viewIllustration', '查看插图')
-  const illustrationFailedLabel = t('reader.illustrationFailed', '插图加载失败')
+  const viewIllustrationLabel = '查看插图'
+  const illustrationFailedLabel = '插图加载失败'
 
   return (
     <div
@@ -93,7 +91,7 @@ export function ScrollStreamCanvas({
       className="reading-scroll-window"
       tabIndex={0}
       role="region"
-      aria-label={t('reader.readingContent', '正文')}
+      aria-label="阅读正文"
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}
       onTouchStart={onTouchStart}
@@ -115,21 +113,15 @@ export function ScrollStreamCanvas({
             {prependingPrev ? (
               <>
                 <ButtonSpinner size={12} />
-                <span className="prepend-label">{t('reader.loadingPrevChapter', '正在加载上一章...')}</span>
+                <span className="prepend-label">正在加载上一章...</span>
               </>
             ) : (
               <>
                 <i className="reader-stream-prepend-arrow" aria-hidden="true">↑</i>
                 <span className="prepend-label">
                   {topPullDistance >= Math.round(TOP_PULL_PREPEND_THRESHOLD_PX * 0.5)
-                    ? t('reader.releaseToLoadPrevChapter', {
-                      title: chapters[scrollStream.head - 1]?.title || '',
-                      defaultValue: `松开加载上一章：${chapters[scrollStream.head - 1]?.title || ''}`,
-                    })
-                    : t('reader.pullToLoadPrevChapter', {
-                      title: chapters[scrollStream.head - 1]?.title || '',
-                      defaultValue: `下拉或点击加载上一章：${chapters[scrollStream.head - 1]?.title || ''}`,
-                    })}
+                    ? `松开加载上一章：${chapters[scrollStream.head - 1]?.title || ''}`
+                    : `下拉或点击加载上一章：${chapters[scrollStream.head - 1]?.title || ''}`}
                 </span>
               </>
             )}
@@ -245,30 +237,27 @@ export function ScrollStreamCanvas({
         <div className="reader-stream-error-card" role="alert">
           <div className="reader-stream-error-text">
             <strong>
-              {t('reader.streamChapterLoadFailed', {
-                title: chapters[nextFailedChapterIndex]?.title || '',
-                defaultValue: `《${chapters[nextFailedChapterIndex]?.title || ''}》正文加载失败`,
-              })}
+              {`《${chapters[nextFailedChapterIndex]?.title || ''}》正文加载失败`}
             </strong>
             <small>{scrollChapterErrors.get(nextFailedChapterIndex)}</small>
           </div>
           <div className="reader-stream-error-actions">
             <button type="button" className="subtle-button" onClick={onOpenSwitchSource}>
-              {t('reader.switchSource', '换源')}
+              换源
             </button>
             <button type="button" className="primary-button" onClick={() => onRetryDownstream(nextFailedChapterIndex)}>
-              {t('reader.retryLoadChapter', '重新加载')}
+              重新加载
             </button>
           </div>
         </div>
       ) : !scrollTailLoaded ? (
         <div className="reader-stream-bottom-loader" role="status">
           <span className="reader-loading-spinner-ring" />
-          <span>{t('reader.loadingNextChapter', '正在加载下一章...')}</span>
+          <span>正在加载下一章...</span>
         </div>
       ) : scrollStream.tail >= chapters.length - 1 ? (
         <div className="reader-stream-end-notice" role="status">
-          <span>{t('reader.lastChapterNotice', '— 全书完 · 已读至最后一章 —')}</span>
+          <span>— 全书完 · 已读至最后一章 —</span>
         </div>
       ) : null}
     </div>

@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { api, SourceSummary, UNGROUPED_SOURCE_GROUP } from './api'
 import { Icon } from './icons'
 import { useEscapeKey } from './ui/useEscapeKey'
@@ -44,7 +43,6 @@ export function SearchScopePickerModal({
   onApply,
   onClose,
 }: SearchScopePickerModalProps) {
-  const { t } = useTranslation()
   const [draftGroups, setDraftGroups] = useState<string[]>(selectedGroups)
   const [draftSourceIds, setDraftSourceIds] = useState<string[]>(selectedSourceIds)
   const [query, setQuery] = useState('')
@@ -64,13 +62,13 @@ export function SearchScopePickerModal({
       .catch(err => {
         if (controller.signal.aborted) return
         setItems([])
-        setError(err instanceof Error ? err.message : t('search.scopePickerLoadFailed', '书源查询失败'))
+        setError(err instanceof Error ? err.message : '书源查询失败')
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [query, retry, t])
+  }, [query, retry])
 
   useEscapeKey(true, onClose)
 
@@ -100,7 +98,7 @@ export function SearchScopePickerModal({
       setDraftGroups(next.groups)
       setDraftSourceIds(next.sourceIds)
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('search.scopePickerLoadFailed', '书源查询失败'))
+      setError(err instanceof Error ? err.message : '书源查询失败')
     } finally {
       setPendingSourceId(null)
     }
@@ -117,23 +115,23 @@ export function SearchScopePickerModal({
         className="search-scope-picker"
         role="dialog"
         aria-modal="true"
-        aria-label={t('search.scopePickerTitle', '选择搜索范围')}
+        aria-label="选择搜索范围"
         onClick={event => event.stopPropagation()}
       >
         <header className="search-scope-picker-header">
           <div>
-            <span className="section-kicker">{t('search.scopeLabel', '搜索范围')}</span>
-            <h2>{t('search.scopePickerTitle', '选择搜索范围')}</h2>
-            <p>{t('search.scopePickerDesc', '可选择一个或多个书源，并与外部分组组合搜索')}</p>
+            <span className="section-kicker">搜索范围</span>
+            <h2>选择搜索范围</h2>
+            <p>可选择一个或多个书源，并与外部分组组合搜索</p>
           </div>
-          <button type="button" className="subtle-button close-btn" onClick={onClose} aria-label={t('common.close', '关闭')}><Icon name="close" /></button>
+          <button type="button" className="subtle-button close-btn" onClick={onClose} aria-label="关闭"><Icon name="close" /></button>
         </header>
 
         <div className="search-scope-picker-body">
           <section className="search-scope-picker-section search-scope-picker-sources">
             <div className="search-scope-picker-section-title">
-              <strong>{t('search.scopePickerSources', '选择单个书源')}</strong>
-              <small>{t('search.scopePickerSourcesHint', '不输入关键词时显示全部书源')}</small>
+              <strong>选择单个书源</strong>
+              <small>不输入关键词时显示全部书源</small>
             </div>
             <label className="search-scope-picker-search">
               <Icon name="search" />
@@ -142,31 +140,31 @@ export function SearchScopePickerModal({
                 autoFocus
                 value={query}
                 onChange={event => setQuery(event.target.value)}
-                placeholder={t('search.scopePickerSearchPlaceholder', '输入书源名称、地址或分组名称')}
-                aria-label={t('search.scopePickerSearchPlaceholder', '输入书源名称、地址或分组名称')}
+                placeholder="输入书源名称、地址或分组名称"
+                aria-label="输入书源名称、地址或分组名称"
               />
               {query.length > 0 && (
                 <button
                   type="button"
                   className="search-scope-picker-search-clear"
                   onClick={() => setQuery('')}
-                  aria-label={t('common.clear', '清空')}
-                  title={t('common.clear', '清空')}
+                  aria-label="清空"
+                  title="清空"
                 >
                   <Icon name="close" width={14} height={14} />
                 </button>
               )}
             </label>
             <div className="search-scope-picker-source-list" aria-live="polite">
-              {loading && <p className="search-scope-picker-empty">{t('common.loading', '加载中...')}</p>}
+              {loading && <p className="search-scope-picker-empty">加载中...</p>}
               {!loading && error && (
                 <div className="search-scope-picker-error">
                   <span>{error}</span>
-                  <button type="button" className="subtle-button compact" onClick={() => setRetry(value => value + 1)}>{t('common.retry', '重试')}</button>
+                  <button type="button" className="subtle-button compact" onClick={() => setRetry(value => value + 1)}>重试</button>
                 </div>
               )}
               {!loading && !error && items.length === 0 && (
-                <p className="search-scope-picker-empty">{t('search.scopePickerNoSources', '没有匹配的书源')}</p>
+                <p className="search-scope-picker-empty">没有匹配的书源</p>
               )}
               {!loading && !error && items.map(item => {
                 const checked = selectedSet.has(item.id) || selectedGroupForSource(item, draftGroups) !== undefined
@@ -175,7 +173,7 @@ export function SearchScopePickerModal({
                     <input type="checkbox" checked={checked} disabled={pendingSourceId !== null} onChange={() => void toggleSource(item)} />
                     <span className="search-scope-picker-source-info">
                       <strong>{item.name}</strong>
-                      <small><span className="search-scope-picker-source-group">{item.group || t('search.scopeUngrouped', '未分组')}</span><span className="search-scope-picker-source-url">{item.url}</span></small>
+                      <small><span className="search-scope-picker-source-group">{item.group || '未分组'}</span><span className="search-scope-picker-source-url">{item.url}</span></small>
                     </span>
                   </label>
                 )
@@ -186,12 +184,12 @@ export function SearchScopePickerModal({
 
         <footer className="search-scope-picker-footer">
           <span>
-            {t('search.scopePickerSelected', '已选 {{groups}} 个分组 + {{sources}} 个书源', { groups: draftGroups.length, sources: draftSourceIds.length })}
+            {`已选 ${draftGroups.length} 个分组 + ${draftSourceIds.length} 个书源`}
           </span>
           <div>
-            <button type="button" className="subtle-button" disabled={pendingSourceId !== null} onClick={clear}>{t('common.clear', '清空')}</button>
-            <button type="button" className="subtle-button" onClick={onClose}>{t('common.cancel', '取消')}</button>
-            <button type="button" className="primary-button" disabled={pendingSourceId !== null} onClick={() => { onApply(draftGroups, draftSourceIds); onClose() }}>{t('common.apply', '应用范围')}</button>
+            <button type="button" className="subtle-button" disabled={pendingSourceId !== null} onClick={clear}>清空</button>
+            <button type="button" className="subtle-button" onClick={onClose}>取消</button>
+            <button type="button" className="primary-button" disabled={pendingSourceId !== null} onClick={() => { onApply(draftGroups, draftSourceIds); onClose() }}>应用</button>
           </div>
         </footer>
       </div>

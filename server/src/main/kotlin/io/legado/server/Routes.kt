@@ -42,6 +42,14 @@ import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
+suspend fun ApplicationCall.respondApiError(
+    status: HttpStatusCode,
+    code: String,
+    message: String = "",
+) {
+    respond(status, ApiError(code = code, message = message.ifBlank { code }))
+}
+
 /**
  * 本地书籍的**单文件体积上限**（上传入口与 WebDAV 入口共用）。
  *
@@ -246,24 +254,6 @@ fun Route.apiRoutes(
     }
 
     route("/api") {
-        route("/settings") {
-            get("/locale") {
-                val locale = database.getSetting("locale")
-                call.respond(LocaleSettingResponse(locale = locale))
-            }
-            put("/locale") {
-                if (auth.requireSession(call, csrfRequired = true) == null) return@put
-                val req = runCatching { call.receive<LocaleSettingRequest>() }.getOrNull()
-                val normalized = ServerMessages.normalizeLocale(req?.locale)
-                if (normalized == null) {
-                    call.respondApiError(HttpStatusCode.BadRequest, "invalid_locale", "不支持的语言代码")
-                    return@put
-                }
-                database.setSetting("locale", normalized)
-                call.application.log.info("server locale setting updated to: {}", normalized)
-                call.respond(LocaleSettingResponse(locale = normalized))
-            }
-        }
         /*
          * 自动缓存（文件页 / WebDAV 设置页里的「自动缓存」区块）。
          *
@@ -285,8 +275,7 @@ fun Route.apiRoutes(
                     return@put
                 }
                 val saved = runCatching { applyAutoCacheSettingsUpdate(database, request) }.getOrElse { error ->
-                    // 错误码刻意不在四语字典里：字典里的通用码会盖掉真正可据以行动的原因
-                    // （用户要看到的是「间隔需在 1~1440 分钟之间」而不是「设置无效」）。
+                    // 直接透传具体可据以行动的原因（如「间隔需在 1~1440 分钟之间」）。
                     call.respondApiError(
                         HttpStatusCode.BadRequest,
                         "invalid_auto_cache_setting",

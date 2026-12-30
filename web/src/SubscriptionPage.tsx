@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { useTranslation } from 'react-i18next'
 import { api, rssBrowserId, type RssSourceSummary, type SourceSubscription } from './api'
 import { ButtonSpinner } from './ButtonSpinner'
 import { Icon } from './icons'
@@ -56,7 +55,6 @@ const messageOf = (error: unknown, fallback: string) => error instanceof Error ?
  * 页面上的一键导入链接由代理层拦下，交给 `useOnlineImport` 按类型导入。
  */
 function RssSourceSection({ onSourcesChange, reloadKey }: { onSourcesChange: () => void; reloadKey: number }) {
-  const { t } = useTranslation()
   const confirm = useConfirm()
   const [items, setItems] = useState<RssSourceSummary[]>([])
   const [url, setUrl] = useState('')
@@ -65,8 +63,8 @@ function RssSourceSection({ onSourcesChange, reloadKey }: { onSourcesChange: () 
   const fileRef = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
-    try { setItems(await api.rssSources()) } catch (error) { notify(messageOf(error, t('rss.cannotLoad', '无法载入订阅源')), 'error') }
-  }, [t])
+    try { setItems(await api.rssSources()) } catch (error) { notify(messageOf(error, '无法载入订阅源'), 'error') }
+  }, [])
   useEffect(() => { void load() }, [load, reloadKey])
 
   const onlineImport = useOnlineImport({
@@ -85,28 +83,26 @@ function RssSourceSection({ onSourcesChange, reloadKey }: { onSourcesChange: () 
     try {
       const result = await api.importRssSources(await file.text())
       const errors = result.errors?.length ?? 0
-      notify(t('rss.importSummary', '订阅源导入完成：新增 {{imported}}，更新 {{updated}}，失败 {{failed}}', {
-        imported: result.imported || 0, updated: result.updated || 0, failed: errors,
-      }), errors > 0 && !(result.imported || result.updated) ? 'error' : 'success')
+      notify(`订阅源导入完成：新增 ${result.imported || 0}，更新 ${result.updated || 0}，失败 ${errors}`, errors > 0 && !(result.imported || result.updated) ? 'error' : 'success')
       await load()
     } catch (error) {
-      notify(messageOf(error, t('rss.importFailed', '导入订阅源失败')), 'error')
+      notify(messageOf(error, '导入订阅源失败'), 'error')
     } finally {
       if (fileRef.current) fileRef.current.value = ''
     }
   }
 
   const open = (item: RssSourceSummary) => {
-    if (!item.openUrl) { notify(t('rss.noOpenUrl', '该订阅源没有可打开的网页地址'), 'error'); return }
+    if (!item.openUrl) { notify('该订阅源没有可打开的网页地址', 'error'); return }
     setOpened(item)
   }
   const toggle = async (item: RssSourceSummary) => {
-    try { await api.setRssSourceEnabled(item.id, !(item.enabled ?? true)); await load() } catch (error) { notify(messageOf(error, t('subscription.updateFailed', '更新失败')), 'error') }
+    try { await api.setRssSourceEnabled(item.id, !(item.enabled ?? true)); await load() } catch (error) { notify(messageOf(error, '更新失败'), 'error') }
   }
   const remove = async (item: RssSourceSummary) => {
-    const ok = await confirm({ message: t('rss.deleteConfirm', '删除订阅源“{{name}}”？', { name: item.name }), tone: 'danger' })
+    const ok = await confirm({ message: `删除订阅源“${item.name}”？`, tone: 'danger' })
     if (!ok) return
-    try { await api.removeRssSource(item.id); await load() } catch (error) { notify(messageOf(error, t('subscription.deleteFailed', '删除失败')), 'error') }
+    try { await api.removeRssSource(item.id); await load() } catch (error) { notify(messageOf(error, '删除失败'), 'error') }
   }
 
   const visible = managing ? items : items.filter(item => item.enabled ?? true)
@@ -115,28 +111,28 @@ function RssSourceSection({ onSourcesChange, reloadKey }: { onSourcesChange: () 
     <section className="subscription-panel rss-source-section">
       <header>
         <div>
-          <span className="section-kicker">{t('rss.kicker', '网页入口')}</span>
-          <h2>{t('rss.title', '订阅源')}</h2>
-          <p>{t('rss.desc', '点开即在内置浏览器中打开订阅源的页面；页面上的「一键导入」按钮可直接导入书源、订阅源、替换规则与朗读引擎。')}</p>
+          <span className="section-kicker">网页入口</span>
+          <h2>订阅源</h2>
+          <p>点开即在内置浏览器中打开订阅源的页面；页面上的「一键导入」按钮可直接导入书源、订阅源、替换规则与朗读引擎。</p>
         </div>
         {items.length > 0 && (
           <button type="button" className="subtle-button" onClick={() => setManaging(value => !value)}>
-            {managing ? t('rss.manageDone', '完成') : t('rss.manage', '管理')}
+            {managing ? '完成' : '管理'}
           </button>
         )}
       </header>
       <form onSubmit={importUrl}>
-        <input value={url} onChange={event => setUrl(event.target.value)} placeholder={t('rss.urlPlaceholder', '订阅源 JSON 地址')} inputMode="url" />
+        <input value={url} onChange={event => setUrl(event.target.value)} placeholder="订阅源 JSON 地址" inputMode="url" />
         <div className="rss-source-import-actions">
           <button type="submit" className={`primary-button ${onlineImport.busy ? 'is-loading' : ''}`} disabled={onlineImport.busy || !url.trim()} aria-busy={onlineImport.busy}>
-            {onlineImport.busy && <ButtonSpinner size={12} />}{t('rss.importUrl', '网络导入')}
+            {onlineImport.busy && <ButtonSpinner size={12} />}网络导入
           </button>
-          <button type="button" className="subtle-button" onClick={() => fileRef.current?.click()}>{t('rss.importFile', '导入文件')}</button>
+          <button type="button" className="subtle-button" onClick={() => fileRef.current?.click()}>导入文件</button>
         </div>
         <input ref={fileRef} type="file" accept=".json,application/json,text/plain" hidden onChange={event => void importFile(event.target.files?.[0])} />
       </form>
       {visible.length === 0 ? (
-        <p className="rss-source-empty">{items.length === 0 ? t('rss.empty', '还没有订阅源。') : t('rss.allDisabled', '订阅源均已停用，点「管理」可重新启用。')}</p>
+        <p className="rss-source-empty">{items.length === 0 ? '还没有订阅源。' : '订阅源均已停用，点「管理」可重新启用。'}</p>
       ) : (
         <div className="rss-source-grid">
           {visible.map(item => {
@@ -149,8 +145,8 @@ function RssSourceSection({ onSourcesChange, reloadKey }: { onSourcesChange: () 
                 </button>
                 {managing && (
                   <div className="rss-source-manage">
-                    <button type="button" className="subtle-button" onClick={() => void toggle(item)}>{enabled ? t('common.enabled', '已启用') : t('common.disabled', '已停用')}</button>
-                    <button type="button" className="shelf-remove" aria-label={t('rss.delete', '删除订阅源')} onClick={() => void remove(item)}><Icon name="close" /></button>
+                    <button type="button" className="subtle-button" onClick={() => void toggle(item)}>{enabled ? '已启用' : '已停用'}</button>
+                    <button type="button" className="shelf-remove" aria-label="删除订阅源" onClick={() => void remove(item)}><Icon name="close" /></button>
                   </div>
                 )}
               </article>
@@ -181,7 +177,6 @@ const EMPTY_DRAFT: Draft = { url: '', name: '', type: 0, autoUpdate: false, upda
  * 「导入」走预览 / 确认；开启自动更新的条目由服务端按间隔直接更新。
  */
 function RuleSubscriptionSection({ onSourcesChange, onRssChange }: { onSourcesChange: () => void; onRssChange: () => void }) {
-  const { t } = useTranslation()
   const confirm = useConfirm()
   const [items, setItems] = useState<SourceSubscription[]>([])
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT)
@@ -190,11 +185,11 @@ function RuleSubscriptionSection({ onSourcesChange, onRssChange }: { onSourcesCh
   const importingRef = useRef<number | null>(null)
 
   const typeLabel = (type: number | undefined) =>
-    type === 1 ? t('onlineImport.kindRssSource', '订阅源') : type === 2 ? t('onlineImport.kindReplaceRule', '替换规则') : t('onlineImport.kindBookSource', '书源')
+    type === 1 ? '订阅源' : type === 2 ? '替换规则' : '书源'
 
   const load = useCallback(async () => {
-    try { setItems(await api.subscriptions()) } catch (error) { notify(messageOf(error, t('subscription.cannotLoad', '无法载入订阅')), 'error') }
-  }, [t])
+    try { setItems(await api.subscriptions()) } catch (error) { notify(messageOf(error, '无法载入订阅'), 'error') }
+  }, [])
   useEffect(() => { void load() }, [load])
 
   const refreshTargets = (kind: string) => { if (kind === 'rssSource') onRssChange(); else onSourcesChange() }
@@ -216,10 +211,10 @@ function RuleSubscriptionSection({ onSourcesChange, onRssChange }: { onSourcesCh
     try {
       await api.saveSubscription({ ...draft, url: draft.url.trim(), name: draft.name.trim(), updateInterval: draft.autoUpdate ? draft.updateInterval : 0 })
       setDraft(EMPTY_DRAFT)
-      notify(t('subscription.saved', '订阅已保存'), 'success')
+      notify('订阅已保存', 'success')
       await load()
     } catch (error) {
-      notify(messageOf(error, t('subscription.saveFailed', '保存订阅失败')), 'error')
+      notify(messageOf(error, '保存订阅失败'), 'error')
     } finally { setBusy(null) }
   }
 
@@ -237,10 +232,10 @@ function RuleSubscriptionSection({ onSourcesChange, onRssChange }: { onSourcesCh
     setBusy('all')
     try {
       const result = await api.updateSubscriptions()
-      notify(t('subscription.syncAllSummary', '全部更新完成：成功 {{updated}}，失败 {{failed}}', { updated: result.updated, failed: result.failed }), result.failed > 0 ? 'error' : 'success')
+      notify(`全部更新完成：成功 ${result.updated}，失败 ${result.failed}`, result.failed > 0 ? 'error' : 'success')
       onSourcesChange(); onRssChange(); await load()
     } catch (error) {
-      notify(messageOf(error, t('subscription.syncFailed', '更新失败')), 'error')
+      notify(messageOf(error, '更新失败'), 'error')
     } finally { setBusy(null) }
   }
 
@@ -249,68 +244,68 @@ function RuleSubscriptionSection({ onSourcesChange, onRssChange }: { onSourcesCh
     try {
       await api.saveSubscription({ url: item.url, enabled: !item.enabled, name: item.name, type: item.type, autoUpdate: item.autoUpdate, updateInterval: item.updateInterval })
       await load()
-    } catch (error) { notify(messageOf(error, t('subscription.updateFailed', '更新失败')), 'error') } finally { setBusy(null) }
+    } catch (error) { notify(messageOf(error, '更新失败'), 'error') } finally { setBusy(null) }
   }
 
   const remove = async (item: SourceSubscription) => {
-    const ok = await confirm({ message: t('subscription.deleteConfirm', '删除订阅“{{url}}”？已导入的内容会保留。', { url: item.name || item.url }), tone: 'danger' })
+    const ok = await confirm({ message: `删除订阅“${item.name || item.url}”？已导入的内容会保留。`, tone: 'danger' })
     if (!ok) return
     setBusy(item.id)
-    try { await api.removeSubscription(item.id); await load() } catch (error) { notify(messageOf(error, t('subscription.deleteFailed', '删除失败')), 'error') } finally { setBusy(null) }
+    try { await api.removeSubscription(item.id); await load() } catch (error) { notify(messageOf(error, '删除失败'), 'error') } finally { setBusy(null) }
   }
 
   const status = (item: SourceSubscription) => {
-    if (item.lastError) return t('subscription.lastErrorPrefix', '最近失败：{{error}}', { error: item.lastError })
-    if (item.lastSuccessAt) return t('subscription.lastSyncPrefix', '最近更新：{{time}}，处理 {{count}} 条', { time: new Date(item.lastSuccessAt).toLocaleString(), count: item.lastImported })
-    return t('subscription.notSyncedYet', '尚未更新')
+    if (item.lastError) return `最近失败：${item.lastError}`
+    if (item.lastSuccessAt) return `最近更新：${new Date(item.lastSuccessAt).toLocaleString()}，处理 ${item.lastImported} 条`
+    return '尚未更新'
   }
 
   return (
     <section className="subscription-panel">
       <header>
         <div>
-          <span className="section-kicker">{t('subscription.autoUpdateKicker', '规则订阅')}</span>
-          <h2>{t('subscription.subscriptionTitle', '规则订阅')}</h2>
-          <p>{t('subscription.subscriptionDesc', '订阅书源、订阅源或替换规则的地址。「导入」会先预览再确认；开启自动更新后由服务端按间隔直接更新。')}</p>
+          <span className="section-kicker">规则订阅</span>
+          <h2>规则订阅</h2>
+          <p>订阅书源、订阅源或替换规则的地址。「导入」会先预览再确认；开启自动更新后由服务端按间隔直接更新。</p>
         </div>
         <button type="button" className={`subtle-button ${busy === 'all' ? 'is-loading' : ''}`} onClick={() => void updateAll()} disabled={busy !== null || items.length === 0} aria-busy={busy === 'all'}>
-          {busy === 'all' && <ButtonSpinner size={12} />}{busy === 'all' ? t('subscription.syncing', '更新中...') : t('subscription.syncAll', '全部更新')}
+          {busy === 'all' && <ButtonSpinner size={12} />}{busy === 'all' ? '更新中...' : '全部更新'}
         </button>
       </header>
       <form className="rule-sub-form" onSubmit={save}>
-        <select aria-label={t('subscription.typeLabel', '订阅类型')} value={draft.type} onChange={event => setDraft({ ...draft, type: Number(event.target.value) })}>
+        <select aria-label="订阅类型" value={draft.type} onChange={event => setDraft({ ...draft, type: Number(event.target.value) })}>
           <option value={0}>{typeLabel(0)}</option>
           <option value={1}>{typeLabel(1)}</option>
           <option value={2}>{typeLabel(2)}</option>
         </select>
-        <input className="rule-sub-name" value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} placeholder={t('subscription.namePlaceholder', '名称（可选）')} />
+        <input className="rule-sub-name" value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} placeholder="名称（可选）" />
         <input value={draft.url} onChange={event => setDraft({ ...draft, url: event.target.value })} placeholder="https://example.com/sources.json" inputMode="url" />
         <label className="rule-sub-auto">
           <input type="checkbox" checked={draft.autoUpdate} onChange={event => setDraft({ ...draft, autoUpdate: event.target.checked })} />
-          {t('subscription.autoUpdate', '自动更新')}
+          自动更新
         </label>
         {draft.autoUpdate && (
           <label className="rule-sub-interval">
             <input type="number" min={1} max={8760} value={draft.updateInterval} onChange={event => setDraft({ ...draft, updateInterval: Math.max(1, Number(event.target.value) || 1) })} />
-            {t('subscription.intervalHours', '小时')}
+            小时
           </label>
         )}
         <button className={`primary-button ${busy === 'save' ? 'is-loading' : ''}`} disabled={busy !== null || !draft.url.trim()} aria-busy={busy === 'save'}>
-          {busy === 'save' && <ButtonSpinner size={12} />}{t('subscription.addSubscription', '保存订阅')}
+          {busy === 'save' && <ButtonSpinner size={12} />}保存订阅
         </button>
       </form>
       <div className="subscription-list">
-        {items.length === 0 ? <p>{t('subscription.emptySubscriptions', '还没有订阅。')}</p> : items.map(item => (
+        {items.length === 0 ? <p>还没有订阅。</p> : items.map(item => (
           <article key={item.id}>
             <div className="subscription-list-info">
               <strong><span className="rule-sub-type">{typeLabel(item.type)}</span>{item.name || item.url}</strong>
-              <small className={item.lastError ? 'is-error' : ''}>{item.name ? `${item.url} · ` : ''}{item.autoUpdate ? t('subscription.autoEvery', '每 {{hours}} 小时自动更新', { hours: item.updateInterval ?? 0 }) : t('subscription.manualOnly', '仅手动导入')} · {status(item)}</small>
+              <small className={item.lastError ? 'is-error' : ''}>{item.name ? `${item.url} · ` : ''}{item.autoUpdate ? `每 ${item.updateInterval ?? 0} 小时自动更新` : '仅手动导入'} · {status(item)}</small>
             </div>
             <div className="subscription-actions">
-              <button type="button" className="subtle-button" onClick={() => importNow(item)} disabled={busy !== null || onlineImport.busy}>{t('subscription.syncNow', '导入')}</button>
-              <button type="button" className="subtle-button" onClick={() => edit(item)} disabled={busy !== null}>{t('subscription.edit', '编辑')}</button>
-              <button type="button" className="subtle-button" onClick={() => void toggle(item)} disabled={busy !== null}>{item.enabled ? t('common.enabled', '已启用') : t('common.disabled', '已停用')}</button>
-              <button type="button" className="shelf-remove" aria-label={t('subscription.deleteSubscription', '删除订阅')} onClick={() => void remove(item)} disabled={busy !== null}><Icon name="close" /></button>
+              <button type="button" className="subtle-button" onClick={() => importNow(item)} disabled={busy !== null || onlineImport.busy}>导入</button>
+              <button type="button" className="subtle-button" onClick={() => edit(item)} disabled={busy !== null}>编辑</button>
+              <button type="button" className="subtle-button" onClick={() => void toggle(item)} disabled={busy !== null}>{item.enabled ? '已启用' : '已停用'}</button>
+              <button type="button" className="shelf-remove" aria-label="删除订阅" onClick={() => void remove(item)} disabled={busy !== null}><Icon name="close" /></button>
             </div>
           </article>
         ))}
@@ -321,13 +316,12 @@ function RuleSubscriptionSection({ onSourcesChange, onRssChange }: { onSourcesCh
 }
 
 export function SubscriptionPage({ onSourcesChange }: { onSourcesChange: () => void }) {
-  const { t } = useTranslation()
   const [rssReloadKey, setRssReloadKey] = useState(0)
   return (
     <main className="subscription-page">
       <PageHeader
-        title={t('subscription.pageTitle', '订阅')}
-        subtitle={t('subscription.subscriptionPageDesc', '管理订阅源与规则订阅，与开源阅读的「订阅」页一致。')}
+        title="订阅"
+        subtitle="管理订阅源与规则订阅，与开源阅读的「订阅」页一致。"
       />
       <RssSourceSection onSourcesChange={onSourcesChange} reloadKey={rssReloadKey} />
       <RuleSubscriptionSection onSourcesChange={onSourcesChange} onRssChange={() => setRssReloadKey(key => key + 1)} />

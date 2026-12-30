@@ -3,7 +3,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useBackdropWheelForward } from './useBackdropWheel'
 import { createPortal } from 'react-dom'
-import { useTranslation } from 'react-i18next'
 import { api, LocalSearchHit, LocalSearchMode } from './api'
 import { BookCover } from './BookCover'
 import { ButtonSpinner } from './ButtonSpinner'
@@ -68,7 +67,6 @@ export function GlobalSearchModal({
   onPick,
   onClose,
 }: GlobalSearchModalProps) {
-  const { t } = useTranslation()
   /** 阅读器里只给一个模式时不做成"只有一个 tab"的怪样子，但仍然保留同一套状态。 */
   const available = useMemo<LocalSearchMode[]>(
     () => (modes.length > 0 ? modes : ['shelf']),
@@ -184,7 +182,7 @@ export function GlobalSearchModal({
           setItems([])
           setTruncated(false)
           setSearched(true)
-          setError(err instanceof Error ? err.message : t('search.failed', '搜索失败'))
+          setError(err instanceof Error ? err.message : '搜索失败')
         })
         .finally(() => {
           if (!controller.signal.aborted) setLoading(false)
@@ -195,18 +193,18 @@ export function GlobalSearchModal({
       controller.abort()
       setLoading(false)
     }
-  }, [query, mode, sourceId, bookUrl, t, retryTick])
+  }, [query, mode, sourceId, bookUrl, retryTick])
 
   const modeLabel = (value: LocalSearchMode): string => {
-    if (value === 'shelf') return t('search.shelf', '书架')
-    if (value === 'toc') return t('search.toc', '目录')
-    return t('search.content', '正文')
+    if (value === 'shelf') return '书架'
+    if (value === 'toc') return '目录'
+    return '正文'
   }
 
   const hintOf = (value: LocalSearchMode): string => {
-    if (value === 'shelf') return t('search.hintShelf', '在书架里按书名或作者查找')
-    if (value === 'toc') return t('search.hintToc', '在已获取到目录的书里按章节名查找')
-    return t('search.hintContent', '在已缓存的正文里查找（只包含下载/阅读过的章节）')
+    if (value === 'shelf') return '在书架里按书名或作者查找'
+    if (value === 'toc') return '在已获取到目录的书里按章节名查找'
+    return '在已缓存的正文里查找（只包含缓存过的章节）'
   }
 
   const pick = (hit: LocalSearchHit) => {
@@ -217,7 +215,7 @@ export function GlobalSearchModal({
   const chapterLabel = (hit: LocalSearchHit): string => {
     if (hit.chapterTitle) return hit.chapterTitle
     if (typeof hit.chapterIndex === 'number') {
-      return t('reader.chapterIndex', { count: hit.chapterIndex + 1, defaultValue: `第 ${hit.chapterIndex + 1} 章` })
+      return `第 ${hit.chapterIndex + 1} 章`
     }
     return ''
   }
@@ -237,22 +235,22 @@ export function GlobalSearchModal({
         className="global-search-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label={t('search.title', '搜索')}
+        aria-label="搜索"
         onClick={event => event.stopPropagation()}
       >
         <header className="global-search-header">
           <div className="global-search-title">
             <Icon name="search" />
-            <h2>{t('search.title', '搜索')}</h2>
-            {scope && <small className="global-search-scope">{t('search.scopeCurrentBook', '仅当前书籍')}</small>}
+            <h2>搜索</h2>
+            {scope && <small className="global-search-scope">仅当前书籍</small>}
           </div>
-          <button type="button" className="subtle-button close-btn" onClick={onClose} aria-label={t('common.close', '关闭')}>
+          <button type="button" className="subtle-button close-btn" onClick={onClose} aria-label="关闭">
             <Icon name="close" />
           </button>
         </header>
 
         {available.length > 1 && (
-          <nav className="global-search-tabs" aria-label={t('search.title', '搜索')}>
+          <nav className="global-search-tabs" aria-label="搜索">
             {available.map(value => (
               <button
                 key={value}
@@ -272,7 +270,7 @@ export function GlobalSearchModal({
             ref={inputRef}
             value={query}
             onChange={event => setQuery(event.target.value)}
-            placeholder={t('search.modalPlaceholder', '输入关键词…')}
+            placeholder="输入书名、作者或章节关键字…"
             aria-label={hintOf(mode)}
           />
           {loading && <ButtonSpinner size={14} />}
@@ -281,7 +279,7 @@ export function GlobalSearchModal({
               type="button"
               className="subtle-button global-search-clear"
               onClick={() => setQuery('')}
-              aria-label={t('common.clear', '清空')}
+              aria-label="清空"
             >
               <Icon name="close" />
             </button>
@@ -291,18 +289,18 @@ export function GlobalSearchModal({
         <p className="global-search-hint">{hintOf(mode)}</p>
 
         <div className="global-search-results" ref={resultsRef}>
-          {loading && items.length === 0 && <p className="reader-status">{t('search.loading', '正在搜索…')}</p>}
+          {loading && items.length === 0 && <p className="reader-status">正在搜索…</p>}
           {!loading && error && (
             <div className="global-search-error">
               <p className="reader-error">{error}</p>
               {/* 出错时给个「重试」，省得用户改一个字再改回去 */}
               <button type="button" className="subtle-button" onClick={() => setRetryTick(value => value + 1)}>
-                {t('common.retry', '重试')}
+                重试
               </button>
             </div>
           )}
           {!loading && !error && searched && items.length === 0 && (
-            <p className="reader-status">{t('search.empty', '没有找到匹配的内容')}</p>
+            <p className="reader-status">没有找到匹配的内容</p>
           )}
           {items.map((hit, index) => (
             <button
@@ -318,12 +316,12 @@ export function GlobalSearchModal({
                   </span>
                   <span className="global-search-body">
                     <strong className="global-search-book-name">{hit.bookName}</strong>
-                    <small className="global-search-book-author">{hit.bookAuthor || t('common.unknownAuthor', '佚名')}</small>
+                    <small className="global-search-book-author">{hit.bookAuthor || '未知作者'}</small>
                   </span>
                 </>
               ) : (
                 <span className="global-search-body">
-                  <strong className="global-search-book-name">{hit.bookName || t('common.unknownBook', '未知书籍')}</strong>
+                  <strong className="global-search-book-name">{hit.bookName || '未知书名'}</strong>
                   <span className="global-search-chapter">{chapterLabel(hit)}</span>
                   {hit.kind === 'content' && hit.snippet && (
                     <span className="global-search-snippet">{highlightSnippet(hit.snippet, query)}</span>
@@ -335,7 +333,7 @@ export function GlobalSearchModal({
           ))}
           {truncated && (
             <p className="global-search-truncated">
-              {t('search.truncated', '结果过多，只显示了一部分，请细化关键词')}
+              结果过多，只显示了一部分，请细化关键词
             </p>
           )}
         </div>

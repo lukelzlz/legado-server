@@ -1,6 +1,5 @@
 import React, { FormEvent, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useTranslation } from 'react-i18next'
 import { api, type BookGroup } from '../../api'
 import type { ReaderTheme } from '../../readerSettings'
 import { Icon } from '../../icons'
@@ -24,7 +23,6 @@ export function GroupManageModal({
   onClose: () => void
   onGroupsChanged: () => Promise<void>
 }) {
-  const { t } = useTranslation()
   const confirm = useConfirm()
   useEscapeKey(true, onClose)
   // 遮罩上的滚轮转发给分组列表（弹窗固定高度、内容多时靠内部滚动）
@@ -48,9 +46,9 @@ export function GroupManageModal({
       await api.createBookGroup(trimmed)
       setNewGroupName('')
       await onGroupsChanged()
-      toast.success(t('shelf.groupCreated', '分组「{{name}}」创建成功', { name: trimmed }))
+      toast.success(`分组「${trimmed}」创建成功`)
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('shelf.createGroupFailed', '创建分组失败'))
+      setError(err instanceof Error ? err.message : '创建分组失败')
     } finally {
       setAdding(false)
     }
@@ -68,9 +66,9 @@ export function GroupManageModal({
       await api.renameBookGroup(group.name, trimmed)
       setEditingId(null)
       await onGroupsChanged()
-      toast.success(t('shelf.groupRenamed', '分组已重命名为「{{name}}」', { name: trimmed }))
+      toast.success(`分组已重命名为「${trimmed}」`)
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('shelf.renameGroupFailed', '重命名失败'))
+      setError(err instanceof Error ? err.message : '重命名失败')
     } finally {
       setBusy(false)
     }
@@ -84,10 +82,10 @@ export function GroupManageModal({
       await api.updateBookGroupPrivacy(group.name, next)
       await onGroupsChanged()
       toast.success(next
-        ? t('shelf.groupSetPrivateEntry', '已隐藏分组入口「{{name}}」（书籍仍保留在书架）', { name: group.name })
-        : t('shelf.groupSetPublicEntry', '已恢复显示分组入口「{{name}}」', { name: group.name }))
+        ? `已隐藏分组入口「${group.name}」（书籍仍保留在书架）`
+        : `已恢复显示分组入口「${group.name}」`)
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('shelf.togglePrivacyFailed', '更新分组隐藏状态失败'))
+      setError(err instanceof Error ? err.message : '更新分组隐藏状态失败')
     } finally {
       setBusy(false)
     }
@@ -95,8 +93,8 @@ export function GroupManageModal({
 
   const handleDelete = async (group: BookGroup) => {
     const confirmMsg = group.bookCount > 0
-      ? t('shelf.deleteGroupConfirmWithCount', '确定删除分组「{{name}}」吗？组内 {{count}} 本书籍将自动归入“未分组”，书籍不会被删除。', { name: group.name, count: group.bookCount })
-      : t('shelf.deleteGroupConfirm', '确定删除分组「{{name}}」吗？', { name: group.name })
+      ? `确定删除分组「${group.name}」吗？组内 ${group.bookCount} 本书籍将自动归入“未分组”，书籍不会被删除。`
+      : `确定删除分组「${group.name}」吗？`
     const ok = await confirm({ message: confirmMsg, tone: 'danger' })
     if (!ok) return
     setBusy(true)
@@ -104,9 +102,9 @@ export function GroupManageModal({
     try {
       await api.deleteBookGroup(group.name)
       await onGroupsChanged()
-      toast.info(t('shelf.groupDeleted', '已删除分组「{{name}}」', { name: group.name }))
+      toast.info(`已删除分组「${group.name}」`)
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('shelf.deleteGroupFailed', '删除失败'))
+      setError(err instanceof Error ? err.message : '删除失败')
     } finally {
       setBusy(false)
     }
@@ -124,7 +122,7 @@ export function GroupManageModal({
       await api.reorderBookGroups(reordered.map(g => g.name))
       await onGroupsChanged()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('shelf.reorderGroupFailed', '调整排序失败'))
+      toast.error(err instanceof Error ? err.message : '调整排序失败')
     } finally {
       setBusy(false)
     }
@@ -132,13 +130,13 @@ export function GroupManageModal({
 
   const content = (
     <div ref={groupBackdropRef} className={`modal-backdrop top-layer-modal-backdrop${theme ? ` theme-${theme}` : ''}`} onClick={onClose}>
-      <div className="group-manage-modal" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={t('shelf.manageGroups', '管理书架分组')}>
+      <div className="group-manage-modal" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="分组管理">
         <header className="group-manage-header">
           <div>
-            <span className="section-kicker">{t('shelf.groupManageKicker', '书架分类')}</span>
-            <h2>{t('shelf.groupManageTitle', '书架分组管理')}</h2>
+            <span className="section-kicker">书架分类</span>
+            <h2>书架分组管理</h2>
           </div>
-          <button type="button" className="subtle-button close-btn" onClick={onClose} aria-label={t('common.close', '关闭')}><Icon name="close" /></button>
+          <button type="button" className="subtle-button close-btn" onClick={onClose} aria-label="关闭"><Icon name="close" /></button>
         </header>
 
         <div className="group-manage-body" ref={groupScrollRef}>
@@ -147,19 +145,19 @@ export function GroupManageModal({
               type="text"
               value={newGroupName}
               onChange={e => setNewGroupName(e.target.value)}
-              placeholder={t('shelf.groupNamePlaceholder', '输入新分组名称...')}
+              placeholder="输入新分组名称..."
               maxLength={20}
               disabled={adding || busy}
             />
             <button type="submit" className="primary-button" disabled={!newGroupName.trim() || adding || busy}>
-              {adding ? t('shelf.creatingGroup', '创建中...') : t('shelf.createGroup', '新建分组')}
+              {adding ? '创建中...' : '新建分组'}
             </button>
           </form>
 
           {error && <p className="form-error">{error}</p>}
 
           <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--muted)' }}>
-            {t('shelf.groupHideScopeHint', '隐藏分组仅隐藏书架顶部的分组入口，不会隐藏书籍本身；如需隐藏书籍，请使用「隐私空间」。')}
+            隐藏分组仅隐藏书架顶部的分组入口，不会隐藏书籍本身；如需隐藏书籍，请使用「隐私空间」。
           </p>
 
           <div className="group-list">
@@ -167,17 +165,17 @@ export function GroupManageModal({
               <div className="group-item-row">
                 <div className="group-item-info">
                   <span className="group-item-name">
-                    {hideAllGroupTab && <span className="group-private-badge" title={t('shelf.hiddenGroupBadge', '隐藏入口')}><Icon name="eyeOff" /></span>}
-                    {t('common.all', '全部')}
+                    {hideAllGroupTab && <span className="group-private-badge" title="隐藏入口"><Icon name="eyeOff" /></span>}
+                    全部
                   </span>
-                  <span className="group-item-count">{t('shelf.builtinGroup', '内置分组')}</span>
+                  <span className="group-item-count">内置分组</span>
                 </div>
                 <div className="group-item-actions">
                   <button
                     type="button"
                     className={`subtle-button ${hideAllGroupTab ? 'active' : ''}`}
                     onClick={() => onToggleHideAllGroupTab(!hideAllGroupTab)}
-                    title={hideAllGroupTab ? t('shelf.showGroupEntry', '显示分组入口') : t('shelf.hideGroupEntry', '隐藏分组入口')}
+                    title={hideAllGroupTab ? '显示分组入口' : '隐藏分组入口'}
                   >
                     <Icon name={hideAllGroupTab ? 'eyeOff' : 'eye'} />
                   </button>
@@ -185,7 +183,7 @@ export function GroupManageModal({
               </div>
             )}
             {groups.length === 0 ? (
-              <p className="group-list-empty">{t('shelf.groupEmptyTip', '暂无自定义分组，创建后可自由归类书籍')}</p>
+              <p className="group-list-empty">暂无自定义分组，创建后可自由归类书籍</p>
             ) : (
               groups.map((group, idx) => (
                 <div key={group.id} className="group-item-row">
@@ -202,10 +200,10 @@ export function GroupManageModal({
                           if (e.key === 'Escape') setEditingId(null)
                         }}
                       />
-                      <button type="button" className="subtle-button confirm-btn" onClick={() => void handleRename(group)} disabled={busy} title={t('common.save', '保存')}>
+                      <button type="button" className="subtle-button confirm-btn" onClick={() => void handleRename(group)} disabled={busy} title="保存">
                         <Icon name="check" />
                       </button>
-                      <button type="button" className="subtle-button" onClick={() => setEditingId(null)} title={t('common.cancel', '取消')}>
+                      <button type="button" className="subtle-button" onClick={() => setEditingId(null)} title="取消">
                         <Icon name="close" />
                       </button>
                     </div>
@@ -213,10 +211,10 @@ export function GroupManageModal({
                     <>
                       <div className="group-item-info">
                         <span className="group-item-name">
-                          {group.isPrivate && <span className="group-private-badge" title={t('shelf.hiddenGroupBadge', '隐藏入口')}><Icon name="eyeOff" /></span>}
+                          {group.isPrivate && <span className="group-private-badge" title="隐藏入口"><Icon name="eyeOff" /></span>}
                           {group.name}
                         </span>
-                        <span className="group-item-count">{t('shelf.booksInGroup', '{{count}} 本', { count: group.bookCount })}</span>
+                        <span className="group-item-count">{`${group.bookCount} 本书`}</span>
                       </div>
                       <div className="group-item-actions">
                         <button
@@ -224,7 +222,7 @@ export function GroupManageModal({
                           className={`subtle-button ${group.isPrivate ? 'active' : ''}`}
                           disabled={busy}
                           onClick={() => void handleTogglePrivacy(group)}
-                          title={group.isPrivate ? t('shelf.showGroupEntry', '显示分组入口') : t('shelf.hideGroupEntry', '隐藏分组入口（不隐藏书籍）')}
+                          title={group.isPrivate ? '显示分组入口' : '隐藏分组入口（不隐藏书籍）'}
                         >
                           <Icon name={group.isPrivate ? 'eyeOff' : 'eye'} />
                         </button>
@@ -233,7 +231,7 @@ export function GroupManageModal({
                           className="subtle-button"
                           disabled={idx === 0 || busy}
                           onClick={() => void handleMove(idx, 'up')}
-                          title={t('shelf.moveUp', '上移')}
+                          title="上移"
                         >
                           ↑
                         </button>
@@ -242,7 +240,7 @@ export function GroupManageModal({
                           className="subtle-button"
                           disabled={idx === groups.length - 1 || busy}
                           onClick={() => void handleMove(idx, 'down')}
-                          title={t('shelf.moveDown', '下移')}
+                          title="下移"
                         >
                           ↓
                         </button>
@@ -253,7 +251,7 @@ export function GroupManageModal({
                             setEditingId(group.id)
                             setEditingName(group.name)
                           }}
-                          title={t('shelf.rename', '重命名')}
+                          title="重命名"
                         >
                           <Icon name="edit" />
                         </button>
@@ -261,7 +259,7 @@ export function GroupManageModal({
                           type="button"
                           className="subtle-button danger-icon-btn"
                           onClick={() => void handleDelete(group)}
-                          title={t('shelf.deleteGroup', '删除分组')}
+                          title="删除分组"
                         >
                           <Icon name="close" />
                         </button>
@@ -275,7 +273,7 @@ export function GroupManageModal({
         </div>
 
         <footer className="group-manage-footer">
-          <button type="button" className="subtle-button" onClick={onClose}>{t('common.done', '完成')}</button>
+          <button type="button" className="subtle-button" onClick={onClose}>完成</button>
         </footer>
       </div>
     </div>

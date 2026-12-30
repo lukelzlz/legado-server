@@ -1,8 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { useTranslation } from 'react-i18next'
-import { api } from '../api'
 import { APP_THEMES, type AppPage, type AppTheme } from '../AppHeader'
-import { SUPPORTED_LOCALES, type SupportedLocale, changeAppLanguage, getCurrentLocale } from '../i18n'
 import { Icon, type IconName } from '../icons'
 import { Logo } from '../Logo'
 import { checkForAppUpdate, promptPwaInstall, subscribePwaInstall } from '../PwaManager'
@@ -25,23 +22,22 @@ const SIDEBAR_COLLAPSED_STORAGE_KEY = 'legado.sidebarCollapsed.v1'
 interface NavItemMeta {
   id: NavPageId
   icon: IconName
-  labelKey: string
-  fallbackLabel: string
-  titleKey?: string
+  label: string
+  title?: string
 }
 
 const READING_NAV_ITEMS: readonly NavItemMeta[] = [
-  { id: 'shelf', icon: 'book', labelKey: 'header.shelf', fallbackLabel: '书架' },
-  { id: 'library', icon: 'search', labelKey: 'header.library', fallbackLabel: '书库' },
-  { id: 'explore', icon: 'compass', labelKey: 'header.explore', fallbackLabel: '发现' },
-  { id: 'bookmarks', icon: 'bookmark', labelKey: 'header.bookmarks', fallbackLabel: '书签' },
+  { id: 'shelf', icon: 'book', label: '书架' },
+  { id: 'library', icon: 'search', label: '书库' },
+  { id: 'explore', icon: 'compass', label: '发现' },
+  { id: 'bookmarks', icon: 'bookmark', label: '书签' },
 ]
 
 const MANAGE_NAV_ITEMS: readonly NavItemMeta[] = [
-  { id: 'sources', icon: 'grid', labelKey: 'header.sources', fallbackLabel: '书源' },
-  { id: 'subscriptions', icon: 'list', labelKey: 'header.subscriptions', fallbackLabel: '订阅' },
-  { id: 'rules', icon: 'sliders', labelKey: 'header.rules', fallbackLabel: '规则' },
-  { id: 'webdav', icon: 'settings', labelKey: 'header.settings', fallbackLabel: '数据与设置', titleKey: 'header.webdavTitle' },
+  { id: 'sources', icon: 'grid', label: '书源' },
+  { id: 'subscriptions', icon: 'list', label: '订阅' },
+  { id: 'rules', icon: 'sliders', label: '规则' },
+  { id: 'webdav', icon: 'settings', label: '数据与设置', title: 'WebDAV 文件服务' },
 ]
 
 const NAV_META_MAP: ReadonlyMap<NavPageId, NavItemMeta> = new Map(
@@ -97,7 +93,6 @@ export function AppShell({
   onLogout,
   children,
 }: AppShellProps) {
-  const { t, i18n } = useTranslation()
   const confirm = useConfirm()
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => readSidebarCollapsed(initialSidebarCollapsed))
   const [sidebarExplicitlyExpanded, setSidebarExplicitlyExpanded] = useState(false)
@@ -185,17 +180,6 @@ export function AppShell({
     onSettingsChange({ ...settings, theme })
   }
 
-  const handleLanguageChange = async (locale: SupportedLocale) => {
-    await changeAppLanguage(locale)
-    try {
-      await api.setLocale(locale)
-    } catch {
-      // Ignore server sync failure
-    }
-    const loc = SUPPORTED_LOCALES.find(l => l.code === locale)
-    toast.success(i18n.t('toast.localeSwitched', { lng: locale, lang: loc?.nativeName || locale }))
-  }
-
   const handlePwaInstall = async () => {
     setMoreOpen(false)
     await promptPwaInstall()
@@ -208,7 +192,7 @@ export function AppShell({
       if (res.hasUpdate) toast.success(res.message)
       else toast.info(res.message)
     } catch {
-      toast.error(t('toast.checkUpdateFailed', '检查更新失败'))
+      toast.error('检查更新失败')
     } finally {
       setCheckingUpdate(false)
     }
@@ -216,10 +200,10 @@ export function AppShell({
 
   const handleLogout = async () => {
     const ok = await confirm({
-      title: t('header.logout', '退出登录'),
-      message: t('header.logoutConfirm', '确定要退出登录吗？'),
-      confirmText: t('header.logout', '退出登录'),
-      cancelText: t('common.cancel', '取消'),
+      title: '退出登录',
+      message: '确定要退出登录吗？',
+      confirmText: '退出登录',
+      cancelText: '取消',
       tone: 'danger',
       theme: settings.theme,
     })
@@ -231,12 +215,11 @@ export function AppShell({
 
   const overflowActive = overflowPages.some(id => isNavActive(page, id))
   const bottomHasMore = bottomItems.includes('more')
-  const currentLocale = getCurrentLocale()
 
   const renderSidebarItem = (item: NavItemMeta) => {
     const active = isNavActive(page, item.id)
-    const label = t(item.labelKey, item.fallbackLabel)
-    const title = item.titleKey ? t(item.titleKey, label) : label
+    const label = item.label
+    const title = item.title ?? label
     return (
       <button
         key={item.id}
@@ -251,7 +234,7 @@ export function AppShell({
           {item.id === 'library' && searching && (
             <span
               className="app-nav-pulse"
-              title={t('header.searchingInBackground', '后台正在搜索...')}
+              title="后台正在搜索..."
             />
           )}
         </span>
@@ -265,37 +248,37 @@ export function AppShell({
       {/* Desktop / Tablet Collapsible Sidebar */}
       <aside
         className={`app-sidebar${sidebarCollapsed ? ' is-collapsed' : sidebarExplicitlyExpanded ? ' is-expanded-tablet' : ''}`}
-        aria-label={t('header.mainNav', '主导航')}
+        aria-label="主导航"
       >
         <div className="app-sidebar__header">
           <button
             type="button"
             className="app-sidebar__brand"
             onClick={() => handleNavigate('shelf')}
-            aria-label={t('login.brand', '阅读服务器')}
+            aria-label="阅读服务器"
           >
             <Logo size={24} />
-            <span className="app-sidebar__brand-text">{t('login.brand', '阅读服务器')}</span>
+            <span className="app-sidebar__brand-text">阅读服务器</span>
           </button>
           <button
             type="button"
             className="app-sidebar__collapse-btn"
             onClick={toggleSidebar}
-            aria-label={sidebarCollapsed ? t('header.expandSidebar', '展开侧栏') : t('header.collapseSidebar', '收起侧栏')}
-            title={sidebarCollapsed ? t('header.expandSidebar', '展开侧栏') : t('header.collapseSidebar', '收起侧栏')}
+            aria-label={sidebarCollapsed ? '展开侧栏' : '收起侧栏'}
+            title={sidebarCollapsed ? '展开侧栏' : '收起侧栏'}
             aria-expanded={!sidebarCollapsed}
           >
             <Icon name="sidebar" width={18} height={18} />
           </button>
         </div>
 
-        <nav className="app-sidebar__nav" aria-label={t('header.mainNav', '主导航')}>
-          <div className="app-sidebar__group" role="group" aria-label={t('header.groupReading', '阅读')}>
-            <div className="app-sidebar__group-label">{t('header.groupReading', '阅读')}</div>
+        <nav className="app-sidebar__nav" aria-label="主导航">
+          <div className="app-sidebar__group" role="group" aria-label="阅读">
+            <div className="app-sidebar__group-label">阅读</div>
             {READING_NAV_ITEMS.map(renderSidebarItem)}
           </div>
-          <div className="app-sidebar__group" role="group" aria-label={t('header.groupManage', '管理')}>
-            <div className="app-sidebar__group-label">{t('header.groupManage', '管理')}</div>
+          <div className="app-sidebar__group" role="group" aria-label="管理">
+            <div className="app-sidebar__group-label">管理</div>
             {MANAGE_NAV_ITEMS.map(renderSidebarItem)}
           </div>
         </nav>
@@ -306,18 +289,18 @@ export function AppShell({
               type="button"
               className="app-sidebar__footer-btn app-sidebar__footer-btn--menu"
               onClick={() => setMoreOpen(true)}
-              aria-label={t('header.functionMenu', '功能菜单')}
-              title={t('header.functionMenu', '功能菜单')}
+              aria-label="功能菜单"
+              title="功能菜单"
             >
               <Icon name="palette" width={18} height={18} />
-              <span className="app-sidebar__footer-label">{t('header.themeSection', '全站主题')}</span>
+              <span className="app-sidebar__footer-label">全站主题</span>
             </button>
             <button
               type="button"
               className="app-sidebar__footer-btn is-danger"
               onClick={() => void handleLogout()}
-              aria-label={t('header.logout', '退出登录')}
-              title={t('header.logout', '退出登录')}
+              aria-label="退出登录"
+              title="退出登录"
             >
               <Icon name="logOut" width={18} height={18} />
             </button>
@@ -333,17 +316,17 @@ export function AppShell({
             type="button"
             className="app-mobile-topbar__brand"
             onClick={() => handleNavigate('shelf')}
-            aria-label={t('login.brand', '阅读服务器')}
+            aria-label="阅读服务器"
           >
             <Logo size={22} />
-            <strong>{t('login.brand', '阅读服务器')}</strong>
+            <strong>阅读服务器</strong>
           </button>
           <div className="app-mobile-topbar__actions">
             {!bottomHasMore && (
               <button
                 type="button"
                 className={`header-menu-btn${moreOpen ? ' active' : ''}`}
-                aria-label={moreOpen ? t('header.closeMenu', '关闭功能菜单') : t('header.openMenu', '打开功能菜单')}
+                aria-label={moreOpen ? '关闭功能菜单' : '打开功能菜单'}
                 aria-expanded={moreOpen}
                 aria-haspopup="dialog"
                 onClick={() => setMoreOpen(prev => !prev)}
@@ -360,10 +343,10 @@ export function AppShell({
       </div>
 
       {/* Mobile Configurable Bottom Tab Bar (< 720px, 2–6 tabs) */}
-      <nav className="app-bottom-nav" aria-label={t('header.mainNav', '主导航')}>
+      <nav className="app-bottom-nav" aria-label="主导航">
         {bottomItems.map(itemId => {
           if (itemId === 'more') {
-            const label = t('header.more', '更多')
+            const label = '更多'
             return (
               <button
                 key="more"
@@ -383,7 +366,7 @@ export function AppShell({
           const meta = NAV_META_MAP.get(itemId)
           if (!meta) return null
           const active = isNavActive(page, itemId)
-          const label = t(meta.labelKey, meta.fallbackLabel)
+          const label = meta.label
           return (
             <button
               key={itemId}
@@ -397,7 +380,7 @@ export function AppShell({
                 {itemId === 'library' && searching && (
                   <span
                     className="app-nav-pulse"
-                    title={t('header.searchingInBackground', '后台正在搜索...')}
+                    title="后台正在搜索..."
                   />
                 )}
               </span>
@@ -412,13 +395,13 @@ export function AppShell({
         open={moreOpen}
         onClose={() => setMoreOpen(false)}
         side={drawerSide}
-        title={t('header.functionMenu', '功能菜单')}
+        title="功能菜单"
         theme={settings.theme}
       >
         <div className="app-more-drawer">
           {overflowPages.length > 0 && (
             <div className="app-more-section">
-              <div className="app-more-section__label">{t('header.more', '更多')}</div>
+              <div className="app-more-section__label">更多</div>
               <div className="app-more-pages">
                 {overflowPages.map(id => {
                   const meta = NAV_META_MAP.get(id)
@@ -433,7 +416,7 @@ export function AppShell({
                       onClick={() => handleNavigate(id)}
                     >
                       <Icon name={meta.icon} width={18} height={18} />
-                      <span>{t(meta.labelKey, meta.fallbackLabel)}</span>
+                      <span>{meta.label}</span>
                     </button>
                   )
                 })}
@@ -442,8 +425,8 @@ export function AppShell({
           )}
 
           <div className="app-more-section">
-            <div className="app-more-section__label">{t('header.themeSection', '全站主题')}</div>
-            <div className="menu-theme-grid" role="radiogroup" aria-label={t('header.themeSection', '全站主题')}>
+            <div className="app-more-section__label">全站主题</div>
+            <div className="menu-theme-grid" role="radiogroup" aria-label="全站主题">
               {APP_THEMES.map(themeItem => {
                 const isSelected = settings.theme === themeItem.id
                 return (
@@ -456,31 +439,7 @@ export function AppShell({
                     onClick={() => handleThemeChange(themeItem.id)}
                   >
                     <span className={`theme-swatch theme-swatch-${themeItem.id}`} />
-                    <span className="theme-name">{t(themeItem.key, themeItem.name)}</span>
-                    {isSelected && <Icon name="check" className="theme-check-icon" />}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          <div className="app-more-divider" />
-
-          <div className="app-more-section">
-            <div className="app-more-section__label">{t('header.language', '语言')}</div>
-            <div className="menu-lang-grid" role="radiogroup" aria-label={t('header.language', '语言')}>
-              {SUPPORTED_LOCALES.map(loc => {
-                const isSelected = currentLocale === loc.code
-                return (
-                  <button
-                    key={loc.code}
-                    type="button"
-                    className={`menu-lang-btn${isSelected ? ' selected' : ''}`}
-                    role="radio"
-                    aria-checked={isSelected}
-                    onClick={() => void handleLanguageChange(loc.code)}
-                  >
-                    <span>{loc.nativeName}</span>
+                    <span className="theme-name">{themeItem.name}</span>
                     {isSelected && <Icon name="check" className="theme-check-icon" />}
                   </button>
                 )
@@ -498,7 +457,7 @@ export function AppShell({
                 onClick={() => void handlePwaInstall()}
               >
                 <Icon name="download" />
-                <span>{t('header.installPwa', '安装桌面端应用')}</span>
+                <span>安装桌面端应用</span>
               </button>
             )}
             <button
@@ -508,7 +467,7 @@ export function AppShell({
               onClick={() => void handleCheckUpdate()}
             >
               <Icon name="refresh" />
-              <span>{checkingUpdate ? t('header.checkingUpdate', '检查更新中...') : t('header.checkUpdate', '检查系统更新')}</span>
+              <span>{checkingUpdate ? '检查更新中...' : '检查系统更新'}</span>
             </button>
             {onOpenOfflineCache && (
               <button
@@ -520,16 +479,16 @@ export function AppShell({
                 }}
               >
                 <Icon name="database" />
-                <span>{t('header.offlineCache', '本地离线缓存管理')}</span>
+                <span>本地离线缓存管理</span>
               </button>
             )}
             <a
               href="/simple/"
               className="menu-link-btn"
-              title={t('header.kindleTitle', '切换到 Kindle / 墨水屏极简阅读器')}
+              title="切换到 Kindle / 墨水屏极简阅读器"
             >
               <Icon name="externalLink" />
-              <span>{t('header.kindle', 'Kindle / 墨水屏版')}</span>
+              <span>Kindle / 墨水屏版</span>
             </a>
           </div>
 
@@ -541,7 +500,7 @@ export function AppShell({
             onClick={() => void handleLogout()}
           >
             <Icon name="logOut" />
-            <span>{t('header.logout', '退出登录')}</span>
+            <span>退出登录</span>
           </button>
         </div>
       </Drawer>

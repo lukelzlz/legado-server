@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { api, type Chapter } from '../../../../api'
 import { downloadChaptersToOffline, getOfflineChaptersSet } from '../../../../offlineStorage'
 import { toast } from '../../../../Toast'
@@ -13,7 +12,6 @@ export interface UseBookCacheSyncOptions {
 }
 
 export function useBookCacheSync({ currentBook, bookName, chapterIndex }: UseBookCacheSyncOptions) {
-  const { t } = useTranslation()
   const confirmDialog = useConfirm()
 
   const [inShelf, setInShelf] = useState(true)
@@ -49,17 +47,9 @@ export function useBookCacheSync({ currentBook, bookName, chapterIndex }: UseBoo
         setInShelf(true)
         setCacheStatus(prev => {
           if (prev.state === 'caching' && item.cacheState === 'ready') {
-            toast.success(t('reader.cacheCompleteToast', {
-              name: bookName,
-              count: item.cachedChapters,
-              defaultValue: `《${bookName}》离线缓存完成（共 ${item.cachedChapters} 章）`,
-            }))
+            toast.success(`《${bookName}》离线缓存完成（共 ${item.cachedChapters} 章）`)
           } else if (prev.state === 'caching' && item.cacheState === 'failed') {
-            toast.warning(t('reader.cacheInterruptedToast', {
-              name: bookName,
-              error: item.cacheError || t('reader.someChaptersFailed', '部分章节未下载'),
-              defaultValue: `《${bookName}》缓存中断：${item.cacheError || '部分章节未下载'}`,
-            }))
+            toast.warning(`《${bookName}》缓存中断：${item.cacheError || '部分章节未下载'}`)
           }
           return {
             state: item.cacheState,
@@ -74,7 +64,7 @@ export function useBookCacheSync({ currentBook, bookName, chapterIndex }: UseBoo
     } catch {
       // ignore
     }
-  }, [bookName, currentBook.bookUrl, currentBook.chapters.length, currentBook.details.sourceId, t])
+  }, [bookName, currentBook.bookUrl, currentBook.chapters.length, currentBook.details.sourceId])
 
   useEffect(() => {
     void syncCacheStatus()
@@ -89,16 +79,13 @@ export function useBookCacheSync({ currentBook, bookName, chapterIndex }: UseBoo
   const toggleShelf = useCallback(async () => {
     if (inShelf) {
       const ok = await confirmDialog({
-        message: t('shelf.removeFromShelfConfirm', {
-          name: bookName,
-          defaultValue: `移出“${bookName}”将清除书架、阅读进度和缓存封面，确定继续吗？`,
-        }),
+        message: `确定将《${bookName}》从书架移除吗？本地缓存与阅读进度将一并清除。`,
         tone: 'danger',
       })
       if (!ok) return
       await api.removeFromBookshelf(currentBook.details.sourceId, currentBook.bookUrl)
       setInShelf(false)
-      toast.info(t('reader.removedFromShelfToast', { name: bookName, defaultValue: `《${bookName}》已移出书架` }))
+      toast.info(`《${bookName}》已移出书架`)
       return
     }
     const fallbackCover = currentBook.details.coverUrl
@@ -114,8 +101,8 @@ export function useBookCacheSync({ currentBook, bookName, chapterIndex }: UseBoo
       intro: currentBook.details.intro,
     })
     setInShelf(true)
-    toast.success(t('reader.addedToShelfToast', { name: bookName, defaultValue: `《${bookName}》已加入书架` }))
-  }, [bookName, confirmDialog, currentBook, inShelf, t])
+    toast.success(`《${bookName}》已加入书架`)
+  }, [bookName, confirmDialog, currentBook, inShelf])
 
   const handleCacheRange = useCallback(async (
     mode: 'next50' | 'next100' | 'all' | 'custom',
@@ -150,24 +137,20 @@ export function useBookCacheSync({ currentBook, bookName, chapterIndex }: UseBoo
       })
       toast.success(
         mode === 'all'
-          ? t('shelf.addedToCacheQueueAll', '已加入全本离线缓存队列')
+          ? '已加入全本离线缓存队列'
           : mode === 'next50'
-            ? t('shelf.startedCacheNext50', '已开始缓存后续 50 章')
+            ? '已开始缓存后续 50 章'
             : mode === 'next100'
-              ? t('shelf.startedCacheNext100', '已开始缓存后续 100 章')
-              : t('shelf.startedCacheRange', {
-                start: s + 1,
-                end: (e ?? 0) + 1,
-                defaultValue: `已开始缓存第 ${s + 1} ~ ${(e ?? 0) + 1} 章`,
-              }),
+              ? '已开始缓存后续 100 章'
+              : `已开始缓存第 ${s + 1} 至 ${(e ?? 0) + 1} 章`,
       )
       setCacheStatus(prev => ({ ...prev, state: 'caching', error: undefined }))
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('shelf.cannotStartCache', '发起缓存失败'))
+      toast.error(err instanceof Error ? err.message : '无法开始缓存')
     } finally {
       setRequestingRange(null)
     }
-  }, [chapterIndex, currentBook.bookUrl, currentBook.chapters.length, currentBook.details.sourceId, t])
+  }, [chapterIndex, currentBook.bookUrl, currentBook.chapters.length, currentBook.details.sourceId])
 
   const handleSyncToLocal = useCallback(async (rangeChapters?: Chapter[]) => {
     const targetChapters = rangeChapters || currentBook.chapters.slice(chapterIndex, chapterIndex + 50)
@@ -190,24 +173,20 @@ export function useBookCacheSync({ currentBook, bookName, chapterIndex }: UseBoo
         controller.signal,
       )
       if (!controller.signal.aborted) {
-        toast.success(t('reader.offlineSyncSuccess', {
-          success: res.successful,
-          skipped: targetChapters.length - res.failed - res.successful,
-          defaultValue: `离线同步完成：成功 ${res.successful} 章，跳过/已缓存 ${targetChapters.length - res.failed - res.successful} 章`,
-        }))
+        toast.success(`离线同步完成：成功 ${res.successful} 章，跳过/已缓存 ${targetChapters.length - res.failed - res.successful} 章`)
         const offlineSet = await getOfflineChaptersSet(currentBook.details.sourceId, currentBook.bookUrl)
         setCachedChapterUrls(offlineSet)
       }
     } catch {
       if (!controller.signal.aborted) {
-        toast.error(t('reader.offlineSyncInterrupted', '离线同步中断'))
+        toast.error('离线同步中断')
       }
     } finally {
       if (!controller.signal.aborted) {
         setLocalSyncing(false)
       }
     }
-  }, [chapterIndex, currentBook.bookUrl, currentBook.chapters, currentBook.details.sourceId, t])
+  }, [chapterIndex, currentBook.bookUrl, currentBook.chapters, currentBook.details.sourceId])
 
   const cancelLocalSync = useCallback(() => {
     localSyncAbortRef.current?.abort()
@@ -217,12 +196,12 @@ export function useBookCacheSync({ currentBook, bookName, chapterIndex }: UseBoo
   const handleCancelCache = useCallback(async () => {
     try {
       await api.cancelBookCache(currentBook.details.sourceId, currentBook.bookUrl)
-      setCacheStatus(prev => ({ ...prev, state: 'failed', error: t('reader.cancelledCache', '已取消缓存') }))
-      toast.info(t('reader.cancelledCacheToast', { name: bookName, defaultValue: `已取消《${bookName}》的离线缓存` }))
+      setCacheStatus(prev => ({ ...prev, state: 'failed', error: '已取消缓存' }))
+      toast.info(`已取消《${bookName}》的离线缓存`)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('reader.cancelCacheFailed', '无法取消缓存'))
+      toast.error(err instanceof Error ? err.message : '无法取消缓存')
     }
-  }, [bookName, currentBook.bookUrl, currentBook.details.sourceId, t])
+  }, [bookName, currentBook.bookUrl, currentBook.details.sourceId])
 
   const cachePercent = Math.min(
     100,

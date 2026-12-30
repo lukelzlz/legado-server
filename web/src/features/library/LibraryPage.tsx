@@ -1,5 +1,4 @@
 import React, { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { api, type SourceGroupSummary, type SourceSummary } from '../../api'
 import type { OpenBook } from '../../ReaderScreen'
 import { defaultSearchFilters, filterSearchGroups, isExactMatch, isPopularMatch, type SearchFilters, type SearchGroup, type SortMode } from '../../searchFilters'
@@ -15,7 +14,6 @@ import { HighlightText } from './HighlightText'
 import { BookDetailModal } from './BookDetailModal'
 
 export function LibraryPage({ sources, onOpen }: { sources: SourceSummary[]; onOpen: (book: OpenBook, index: number) => void }) {
-  const { t } = useTranslation()
   const search = useSearchStore()
   const [sourceGroups, setSourceGroups] = useState<SourceGroupSummary[]>([])
   const [showScopePicker, setShowScopePicker] = useState(false)
@@ -44,9 +42,9 @@ export function LibraryPage({ sources, onOpen }: { sources: SourceSummary[]; onO
   return (
     <main className="library-page">
       <section className="library-hero">
-        <span className="section-kicker">{t('library.heroKicker', '在线书库')}</span>
-        <h1>{t('library.heroTitle', '找一本书，安静地读下去。')}</h1>
-        <p>{t('library.heroSubtitle', '从已配置的书源搜索并继续上次阅读。')}</p>
+        <span className="section-kicker">在线书库</span>
+        <h1>找一本书，安静地读下去。</h1>
+        <p>从已配置的书源搜索并继续上次阅读。</p>
         <SearchBox
           keyword={search.keyword}
           loading={search.loading}
@@ -92,45 +90,45 @@ export function LibraryPage({ sources, onOpen }: { sources: SourceSummary[]; onO
         {(search.loading || search.stopped) && (
           <p className="library-search-status">
             {search.stopped
-              ? t('library.searchStatusStopped', { count: groups.length, defaultValue: `已停止，已获得 ${groups.length} 本书。` })
-              : t('library.searchStatusRunning', { count: groups.length, completed, total, defaultValue: `已获得 ${groups.length} 本书，已检查 ${completed} / ${total} 个书源` }) +
-                (failures || empty ? t('library.searchStatusFailures', { failed: failures, empty, defaultValue: `，失败 ${failures} 个、无结果 ${empty} 个` }) : '') + '。'}
+              ? `已停止，已获得 ${groups.length} 本书。`
+              : `已获得 ${groups.length} 本书，已检查 ${completed} / ${total} 个书源` +
+                (failures || empty ? `，失败 ${failures} 个、无结果 ${empty} 个` : '') + '。'}
           </p>
         )}
       </section>
       {search.message && <p className="form-error library-message">{search.message}</p>}
       {groups.length > 0 && (
         <>
-          <section className="library-result-filters" aria-label={t('library.filterResults', '筛选搜索结果')}>
+          <section className="library-result-filters" aria-label="筛选搜索结果">
             <label>
               <Icon name="search" />
               <input
                 value={search.filters.query}
                 onChange={event => search.setFilters(current => ({ ...current, query: event.target.value }))}
-                placeholder={t('library.filterPlaceholder', '筛选书名或作者')}
+                placeholder="筛选书名或作者"
               />
             </label>
             <label>
-              {t('library.sortLabel', '排序')}
+              排序
               <select
                 value={search.filters.sortMode}
                 onChange={event => search.setFilters(current => ({ ...current, sortMode: event.target.value as SortMode }))}
               >
-                <option value="smart">{t('library.sortSmart', '智能推荐')}</option>
-                <option value="sources">{t('library.sortSources', '书源最多')}</option>
-                <option value="exact">{t('library.sortExact', '精准优先')}</option>
-                <option value="name">{t('library.sortName', '书名 A-Z')}</option>
+                <option value="smart">智能推荐</option>
+                <option value="sources">书源最多</option>
+                <option value="exact">精准优先</option>
+                <option value="name">书名 A-Z</option>
               </select>
             </label>
             <label>
-              {t('header.sources', '书源')}
+              书源
               <select
                 value={search.filters.minimumSources}
                 onChange={event => search.setFilters(current => ({ ...current, minimumSources: Number(event.target.value) as SearchFilters['minimumSources'] }))}
               >
-                <option value={1}>{t('common.all', '全部')}</option>
-                <option value={2}>{t('library.minSources2', '2 个及以上')}</option>
-                <option value={3}>{t('library.minSources3', '3 个及以上')}</option>
+                <option value={1}>全部</option>
+                <option value={2}>2 个及以上</option>
+                <option value={3}>3 个及以上</option>
               </select>
             </label>
             <label>
@@ -139,7 +137,7 @@ export function LibraryPage({ sources, onOpen }: { sources: SourceSummary[]; onO
                 checked={search.filters.withIntro}
                 onChange={event => search.setFilters(current => ({ ...current, withIntro: event.target.checked }))}
               />
-              {t('library.withIntro', '有简介')}
+              有简介
             </label>
             <label>
               <input
@@ -147,13 +145,13 @@ export function LibraryPage({ sources, onOpen }: { sources: SourceSummary[]; onO
                 checked={search.filters.withCover}
                 onChange={event => search.setFilters(current => ({ ...current, withCover: event.target.checked }))}
               />
-              {t('library.withCover', '有封面')}
+              有封面
             </label>
           </section>
           <section className="library-results">
             <header>
-              <h2>{t('library.searchResults', '搜索结果')}</h2>
-              <small>{t('shelf.booksInGroup', '{{count}} 本书', { count: visibleGroups.length })}{hasFilters && ` / ${groups.length}`}</small>
+              <h2>搜索结果</h2>
+              <small>{`${visibleGroups.length} 本书`}{hasFilters && ` / ${groups.length}`}</small>
             </header>
             <div className="library-results-grid">
               {visibleGroups.map(group => {
@@ -171,12 +169,12 @@ export function LibraryPage({ sources, onOpen }: { sources: SourceSummary[]; onO
                     <span className="result-main-info">
                       <div className="result-title-row">
                         <strong><HighlightText text={group.name} keyword={search.keyword} /></strong>
-                        {isExact && <span className="result-badge result-badge-exact">{t('library.exactMatch', '精准匹配')}</span>}
-                        {isPopular && <span className="result-badge result-badge-popular">{t('library.sourcesBadge', '{{count}} 源', { count: group.sources.length })}</span>}
+                        {isExact && <span className="result-badge result-badge-exact">精准匹配</span>}
+                        {isPopular && <span className="result-badge result-badge-popular">{`${group.sources.length} 源`}</span>}
                       </div>
                       <small>
-                        <HighlightText text={group.author || t('common.unknownAuthor', '未知作者')} keyword={search.keyword} />
-                        {!isPopular && ` · ${t('library.sourcesCount', '{{count}} 个书源', { count: group.sources.length })}`}
+                        <HighlightText text={group.author || '未知作者'} keyword={search.keyword} />
+                        {!isPopular && ` · ${`${group.sources.length} 个书源`}`}
                       </small>
                     </span>
                     <Icon name="arrowRight" />
@@ -184,7 +182,7 @@ export function LibraryPage({ sources, onOpen }: { sources: SourceSummary[]; onO
                 )
               })}
             </div>
-            {visibleGroups.length === 0 && <EmptyState compact icon={<Icon name="search" />} title={t('library.filterEmpty', '没有符合当前筛选条件的书籍。')} className="library-filter-empty" />}
+            {visibleGroups.length === 0 && <EmptyState compact icon={<Icon name="search" />} title="没有符合当前筛选条件的书籍。" className="library-filter-empty" />}
           </section>
         </>
       )}

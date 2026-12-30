@@ -1,5 +1,4 @@
 import React from 'react'
-import { useTranslation } from 'react-i18next'
 import { SourceGroupSummary, SourceSummary, UNGROUPED_SOURCE_GROUP } from './api'
 import { Icon } from './icons'
 
@@ -45,33 +44,30 @@ export function SearchScopeBar({
   onSelectGroup,
   onSelectSource,
 }: SearchScopeBarProps) {
-  const { t } = useTranslation()
   const effectiveGroups = selectedGroups ?? (selectedGroup ? [selectedGroup] : [])
   const effectiveSourceIds = selectedSourceIds ?? (selectedSourceId ? [selectedSourceId] : [])
   const groupSet = new Set(effectiveGroups)
   const allSelected = effectiveGroups.length === 0 && effectiveSourceIds.length === 0
   const hasCustomScope = effectiveGroups.length > 0 || effectiveSourceIds.length > 0
   const pickerLabel = effectiveGroups.length > 0 && effectiveSourceIds.length > 0
-    ? t('search.scopeMixed', '{{groups}} 个分组 + {{sources}} 个书源', { groups: effectiveGroups.length, sources: effectiveSourceIds.length })
+    ? `${effectiveGroups.length} 个分组 + ${effectiveSourceIds.length} 个书源`
     : effectiveGroups.length > 0
-      ? t('search.scopeSelectedGroupNames', '已选分组：{{groups}}', {
-          groups: effectiveGroups.map(group => group === UNGROUPED_SOURCE_GROUP ? t('search.scopeUngrouped', '未分组') : group).join('、'),
-        })
+      ? `已选分组：${effectiveGroups.map(group => group === UNGROUPED_SOURCE_GROUP ? '未分组' : group).join('、')}`
       : effectiveSourceIds.length > 0
-        ? t('search.scopeSelectedSources', '已选 {{count}} 个书源', { count: effectiveSourceIds.length })
-        : t('search.scopePickSources', '选择书源')
+        ? `已选 ${effectiveSourceIds.length} 个书源`
+        : '选择书源'
 
   const toggleGroup = onToggleGroup ?? onSelectGroup ?? (() => undefined)
 
   return (
-    <div className="library-scope-bar" role="tablist" aria-label={t('search.scopeLabel')}>
-      <span className="library-scope-label">{t('search.scopeLabel')}</span>
+    <div className="library-scope-bar" role="tablist" aria-label="搜索范围">
+      <span className="library-scope-label">搜索范围</span>
       {onOpenPicker && (
         <button
           type="button"
           className={`scope-picker-trigger ${hasCustomScope ? 'active' : ''}`}
           onClick={onOpenPicker}
-          aria-label={t('search.scopePickerAria', '打开搜索范围选择器')}
+          aria-label="打开搜索范围选择器"
           title={pickerLabel}
         >
           <Icon name="sliders" width={13} height={13} />
@@ -85,9 +81,9 @@ export function SearchScopeBar({
         aria-selected={allSelected}
         className={`scope-tab ${allSelected ? 'active' : ''}`}
         onClick={onSelectAll}
-        title={t('search.scopeAllTitle')}
+        title="不限定分组，搜索全部已启用的书源"
       >
-        {t('search.scopeAll')}
+        全部书源
       </button>
       {groups.map(group => (
         <button
@@ -97,7 +93,7 @@ export function SearchScopeBar({
           aria-selected={groupSet.has(group.name)}
           className={`scope-tab ${groupSet.has(group.name) ? 'active' : ''}`}
           onClick={() => toggleGroup(group.name)}
-          title={t('search.scopeGroupTitle', { total: group.sourceCount, enabled: group.enabledCount, defaultValue: `分组内共 ${group.sourceCount} 个书源，其中 ${group.enabledCount} 个已启用（只有已启用的会参与搜索）` })}
+          title={`分组内共 ${group.sourceCount} 个书源，其中 ${group.enabledCount} 个已启用（只有已启用的会参与搜索）`}
         >
           {group.name}
           <small>{group.enabledCount}</small>
@@ -109,19 +105,19 @@ export function SearchScopeBar({
         aria-selected={groupSet.has(UNGROUPED_SOURCE_GROUP)}
         className={`scope-tab ${groupSet.has(UNGROUPED_SOURCE_GROUP) ? 'active' : ''}`}
         onClick={() => toggleGroup(UNGROUPED_SOURCE_GROUP)}
-        title={t('search.scopeUngroupedTitle')}
+        title="只搜索还没有归入任何分组的书源"
       >
-        {t('search.scopeUngrouped')}
+        未分组
       </button>
       {!onOpenPicker && sources && onSelectSource ? (
         <label className="library-scope-single">
-          {t('search.scopeSingle')}
+          指定单个书源
           <select
             value={selectedSourceId}
             onChange={event => onSelectSource(event.target.value)}
-            aria-label={t('search.singleSourceAria')}
+            aria-label="指定单个书源搜索"
           >
-            <option value="">{t('search.unlimited')}</option>
+            <option value="">不限</option>
             {sources.map(source => (
               <option key={source.id} value={source.id}>{source.name}</option>
             ))}

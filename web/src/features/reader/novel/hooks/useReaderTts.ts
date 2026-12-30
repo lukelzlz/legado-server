@@ -8,7 +8,6 @@ import {
   type MutableRefObject,
   type SetStateAction,
 } from 'react'
-import { useTranslation } from 'react-i18next'
 import type { Chapter } from '../../../../api'
 import { imageCandidates } from '../../../../imageUrls'
 import { stripIllustrations } from '../../../../inlineIllustrations'
@@ -91,7 +90,6 @@ export function useReaderTts({
   changeChapter,
   preloadNextChapter,
 }: UseReaderTtsOptions) {
-  const { t } = useTranslation()
 
   const [ttsActive, setTtsActive] = useState(false)
   const [ttsPlayState, setTtsPlayState] = useState<TtsPlayState>('idle')
@@ -154,7 +152,7 @@ export function useReaderTts({
     if (idx < 0) idx = 0
     if (idx >= ttsData.chunks.length) {
       if (sleepTimer === 'chapter') {
-        toast.info(t('reader.chapterFinishedSleep', '已读完本章，睡眠定时已触发'))
+        toast.info('已读完本章，睡眠定时已触发')
         stopTts()
         return
       }
@@ -192,7 +190,7 @@ export function useReaderTts({
         if (sleepTimer === 'paragraph') {
           const nextChunk = ttsData.chunks[nextIdx]
           if (!nextChunk || nextChunk.paragraphIndex !== chunk.paragraphIndex) {
-            toast.info(t('reader.paragraphFinishedSleep', '当前段落已读完，睡眠定时已触发'))
+            toast.info('当前段落已读完，睡眠定时已触发')
             stopTts()
             return
           }
@@ -201,7 +199,7 @@ export function useReaderTts({
       },
       err => {
         if (isPlayInterruptedError(err)) return
-        toast.warning(err.message || t('reader.ttsInterrupted', '朗读中断'))
+        toast.warning(err.message || '朗读中断')
         setTtsPlayState('paused')
       },
       mode,
@@ -239,7 +237,6 @@ export function useReaderTts({
     sleepTimer,
     stopTts,
     streamAdvanceRef,
-    t,
     ttsData,
   ])
 
@@ -375,7 +372,7 @@ export function useReaderTts({
       setRemainingSeconds(prev => {
         if (prev === null || prev <= 1) {
           window.clearInterval(timer)
-          toast.info(t('reader.sleepTimerEnded', '睡眠定时时间到，已停止朗读'))
+          toast.info('睡眠定时时间到，已停止朗读')
           stopTts()
           return 0
         }
@@ -383,7 +380,7 @@ export function useReaderTts({
       })
     }, 1000)
     return () => window.clearInterval(timer)
-  }, [sleepTimer, stopTts, t])
+  }, [sleepTimer, stopTts])
 
   // MediaSession API integration
   useEffect(() => {
@@ -391,7 +388,7 @@ export function useReaderTts({
     try {
       const artworkSrc = imageCandidates(currentBook.details.coverUrl)[0]
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: chapter?.title || t('reader.listen', '正文朗读'),
+        title: chapter?.title || '朗读',
         artist: currentBook.details.author || currentBook.details.name,
         album: bookName,
         artwork: artworkSrc ? [{ src: artworkSrc }] : undefined,
@@ -417,7 +414,6 @@ export function useReaderTts({
     pauseTts,
     handlePrevChunk,
     handleNextChunk,
-    t,
   ])
 
   // Wake Lock API integration

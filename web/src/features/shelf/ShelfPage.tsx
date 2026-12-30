@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { api, type BookGroup, type BookshelfItem, type LocalSearchHit } from '../../api'
 import type { ReaderTheme } from '../../readerSettings'
 import { isLocalBook } from '../../localBook'
@@ -37,27 +36,26 @@ export function ShelfViewToggle({
   value: ShelfViewMode
   onChange: (mode: ShelfViewMode) => void
 }) {
-  const { t } = useTranslation()
   return (
     <SegmentedControl<ShelfViewMode>
       className="shelf-view-toggle"
       size="sm"
       role="radiogroup"
-      ariaLabel={t('shelf.viewMode', '视图模式')}
+      ariaLabel="视图模式"
       value={value}
       onChange={onChange}
       options={[
         {
           value: 'grid',
-          label: t('shelf.viewGrid', '网格视图'),
+          label: '网格视图',
           icon: <Icon name="grid" />,
-          ariaLabel: t('shelf.viewGrid', '网格视图'),
+          ariaLabel: '网格视图',
         },
         {
           value: 'list',
-          label: t('shelf.viewList', '列表视图'),
+          label: '列表视图',
           icon: <Icon name="list" />,
-          ariaLabel: t('shelf.viewList', '列表视图'),
+          ariaLabel: '列表视图',
         },
       ]}
     />
@@ -65,7 +63,6 @@ export function ShelfViewToggle({
 }
 
 export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jump?: BookmarkJumpTarget) => void; theme: ReaderTheme }) {
-  const { t } = useTranslation()
   const confirm = useConfirm()
   const [items, setItems] = useState<BookshelfItem[]>([])
   const [groups, setGroups] = useState<BookGroup[]>([])
@@ -117,16 +114,16 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
         const key = `${curr.sourceId}\u0000${curr.bookUrl}`
         const prevState = previousStateRef.current.get(key)
         if (prevState === 'caching' && curr.cacheState === 'ready') {
-          toast.success(t('shelf.allCachedDone', '《{{name}}》全本离线缓存完成（共 {{count}} 章）', { name: curr.name, count: curr.cachedChapters }))
+          toast.success(`《${curr.name}》全本离线缓存完成（共 ${curr.cachedChapters} 章）`)
         }
         previousStateRef.current.set(key, curr.cacheState)
       })
       setItems(list)
       setGroups(groupList)
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : t('shelf.cannotLoad', '无法载入书架'))
+      setMessage(error instanceof Error ? error.message : '无法载入书架')
     }
-  }, [t])
+  }, [])
 
   useEffect(() => {
     void load()
@@ -153,7 +150,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
         }
         if (status.updated > 0) {
           const names = status.updates.slice(0, 3).map(u => `《${u.name}》+${u.newChapters} 章`).join('、')
-          toast.success(t('shelf.updateFound', '发现更新：{{names}}', { names }))
+          toast.success(`发现更新：${names}`)
         }
       } catch {
         // 轮询失败不打断书架使用
@@ -163,13 +160,13 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
       if (!cancelled && res.started) timer = setTimeout(() => { void poll() }, 2000)
     }).catch(() => {})
     return () => { cancelled = true; if (timer) clearTimeout(timer) }
-  }, [load, t])
+  }, [load])
 
   // 打开书阅读即视为已知晓更新，清掉角标（保留服务端章数基线）
   const openBook = useCallback((item: BookshelfItem, jump?: BookmarkJumpTarget) => {
     if ((item.newChapters ?? 0) > 0) {
       if (item.updateSourceId && item.updateSourceId !== item.sourceId) {
-        toast.info(t('shelf.updateFromAltSource', '新章来自其他书源，可在阅读器内换源查看'))
+        toast.info('新章来自其他书源，可在阅读器内换源查看')
       }
       void api.clearShelfNewChapters(item.sourceId, item.bookUrl).then(() => {
         setItems(prev => prev.map(i =>
@@ -180,7 +177,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
       }).catch(() => {})
     }
     onOpen(item, jump)
-  }, [onOpen, t])
+  }, [onOpen])
 
 
   const handleImportFiles = async (files: FileList | File[]) => {
@@ -189,23 +186,23 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
       return n.endsWith('.txt') || n.endsWith('.epub') || n.endsWith('.text')
     })
     if (list.length === 0) {
-      toast.warning(t('shelf.pleaseSelectEbook', '请选择 .txt 或 .epub 格式的电子书文件'))
+      toast.warning('请选择 .txt 或 .epub 格式的电子书文件')
       return
     }
     setUploading(true)
-    toast.info(t('shelf.parsingImportingBooks', '正在解析并导入 {{count}} 本本地书籍...', { count: list.length }))
+    toast.info(`正在解析并导入 ${list.length} 本本地书籍...`)
     try {
       const resp = await api.importLocalBooks(list)
       if (resp.imported > 0) {
-        toast.success(t('shelf.importSuccessBooks', '成功导入 {{count}} 本本地书籍！', { count: resp.imported }))
+        toast.success(`成功导入 ${resp.imported} 本本地书籍！`)
       }
       if (resp.failed > 0) {
         const errorMsg = resp.results.filter(r => !r.success).map(r => `${r.filename}: ${r.error}`).join('; ')
-        toast.error(t('shelf.importPartialFailedBooks', '部分书籍导入失败 ({{count}} 本): {{error}}', { count: resp.failed, error: errorMsg }))
+        toast.error(`部分书籍导入失败 (${resp.failed} 本): ${errorMsg}`)
       }
       await load()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : t('shelf.importLocalBooksFailed', '导入本地书籍失败'))
+      toast.error(e instanceof Error ? e.message : '导入本地书籍失败')
     } finally {
       setUploading(false)
     }
@@ -243,7 +240,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
   const remove = async (item: BookshelfItem, confirmed = false) => {
     if (!confirmed) {
       const ok = await confirm({
-        message: t('shelf.removeFromShelfConfirmDetailed', '移出“{{name}}”将清除书架、阅读进度和缓存封面，确定继续吗？', { name: item.name }),
+        message: `移出“${item.name}”将清除书架、阅读进度和缓存封面，确定继续吗？`,
         tone: 'danger',
       })
       if (!ok) return
@@ -251,10 +248,10 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
     try {
       await api.removeFromBookshelf(item.sourceId, item.bookUrl)
       setItems(values => values.filter(value => value.sourceId !== item.sourceId || value.bookUrl !== item.bookUrl))
-      toast.info(t('shelf.bookRemoved', '《{{name}}》已移出书架', { name: item.name }))
+      toast.info(`《${item.name}》已移出书架`)
       void load()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('shelf.removeFailed', '移出失败'))
+      toast.error(error instanceof Error ? error.message : '移出失败')
     }
   }
 
@@ -264,9 +261,9 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
       pollGraceRef.current = Date.now() + CACHE_POLL_GRACE_MS
       setItems(values => values.map(value => value.sourceId === item.sourceId && value.bookUrl === item.bookUrl ? { ...value, cacheState: 'caching', cacheError: undefined } : value))
       previousStateRef.current.set(`${item.sourceId}\u0000${item.bookUrl}`, 'caching')
-      toast.info(t('shelf.addedToCacheQueue', '已加入离线缓存队列，正在下载《{{name}}》...', { name: item.name }))
+      toast.info(`已加入离线缓存队列，正在下载《${item.name}》...`)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('shelf.cannotStartCache', '无法开始缓存'))
+      toast.error(error instanceof Error ? error.message : '无法开始缓存')
     }
   }
 
@@ -274,23 +271,23 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
     try {
       const updated = await api.setBookshelfCompleted(item.sourceId, item.bookUrl, completed)
       setItems(values => values.map(value => value.sourceId === item.sourceId && value.bookUrl === item.bookUrl ? updated : value))
-      toast.success(completed ? t('shelf.updateReadingStatusSuccess', '已将《{{name}}》标记为已读完', { name: item.name }) : t('shelf.updateReadingStatusResume', '已将《{{name}}》恢复为正在阅读', { name: item.name }))
+      toast.success(completed ? `已将《${item.name}》标记为已读完` : `已将《${item.name}》恢复为正在阅读`)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('shelf.updateReadingStatusFailed', '更新阅读状态失败'))
+      toast.error(error instanceof Error ? error.message : '更新阅读状态失败')
     }
   }
 
   const cacheBadge = (item: BookshelfItem) => {
     if (isLocalBook(item)) {
       const count = item.cachedChapters || item.totalChapters || 0
-      return count > 0 ? t('shelf.chaptersCached', '{{count}}章已缓存', { count }) : null
+      return count > 0 ? `${count} 章已缓存` : null
     }
     if (item.cacheState === 'caching') {
-      return t('shelf.cachingWithCount', '缓存中 · {{count}} 章', { count: item.cachedChapters || 0 })
+      return `缓存中 ${item.cachedChapters || 0} 章`
     }
     // 书架只显示「缓存中」与已缓存章节数，不再展示「缓存中断」等失败状态。
     if (item.cachedChapters > 0) {
-      return t('shelf.chaptersCached', '{{count}}章已缓存', { count: item.cachedChapters })
+      return `${item.cachedChapters} 章已缓存`
     }
     return null
   }
@@ -397,17 +394,17 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
     try {
       const status = await api.vaultStatus()
       if (!status.hasPassword) {
-        toast.info(t('shelf.vaultNeedSetupFirst', '请先为隐私空间设置独立密码'))
+        toast.info('请先为隐私空间设置独立密码')
         setShowVault(true)
         return
       }
       await api.setBooksVault(selected.map(i => ({ sourceId: i.sourceId, bookUrl: i.bookUrl })), true)
-      toast.success(t('shelf.batchMovedToVault', '已将 {{count}} 本书移入隐私空间', { count: selected.length }))
+      toast.success(`已将 ${selected.length} 本书移入隐私空间`)
       setSelectedKeys(new Set())
       setBatchMode(false)
       await load()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('shelf.vaultActionFailed', '隐私空间操作失败'))
+      toast.error(err instanceof Error ? err.message : '隐私空间操作失败')
     }
   }
 
@@ -478,12 +475,12 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
         items: keys,
         targetGroup: targetGroup || undefined,
       })
-      toast.success(targetGroup ? t('shelf.batchMovedToGroup', '已将 {{count}} 本书籍移动至「{{group}}」', { count: keys.length, group: targetGroup }) : t('shelf.batchMovedToUngrouped', '已将 {{count}} 本书籍移至「未分组」', { count: keys.length }))
+      toast.success(targetGroup ? `已将 ${keys.length} 本书籍移动至「${targetGroup}」` : `已将 ${keys.length} 本书籍移至「未分组」`)
       setSelectedKeys(new Set())
       setBatchMode(false)
       await load()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('shelf.batchMoveFailed', '批量移动失败'))
+      toast.error(err instanceof Error ? err.message : '批量移动失败')
     }
   }
 
@@ -496,11 +493,11 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
         items: keys,
         completed,
       })
-      toast.success(completed ? t('shelf.batchMarkCompletedSuccess', '已将 {{count}} 本书籍标记为已读完', { count: keys.length }) : t('shelf.batchMarkReadingSuccess', '已将 {{count}} 本书籍恢复为正在阅读', { count: keys.length }))
+      toast.success(completed ? `已将 ${keys.length} 本书籍标记为已读完` : `已将 ${keys.length} 本书籍恢复为正在阅读`)
       setSelectedKeys(new Set())
       await load()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('shelf.batchUpdateStatusFailed', '批量更新阅读状态失败'))
+      toast.error(err instanceof Error ? err.message : '批量更新阅读状态失败')
     }
   }
 
@@ -508,7 +505,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
     const keys = getSelectedBookKeys()
     if (keys.length === 0) return
     const ok = await confirm({
-      message: t('shelf.batchDeleteConfirm', '确定将选中的 {{count}} 本书籍移出书架吗？将清除阅读进度与离线缓存。', { count: keys.length }),
+      message: `确定将选中的 ${keys.length} 本书籍移出书架吗？将清除阅读进度与离线缓存。`,
       tone: 'danger',
     })
     if (!ok) return
@@ -517,12 +514,12 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
         action: 'delete',
         items: keys,
       })
-      toast.info(t('shelf.batchRemovedSuccess', '已移出 {{count}} 本书籍', { count: keys.length }))
+      toast.info(`已移出 ${keys.length} 本书籍`)
       setSelectedKeys(new Set())
       setBatchMode(false)
       await load()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('shelf.batchDeleteFailed', '批量移出失败'))
+      toast.error(err instanceof Error ? err.message : '批量移出失败')
     }
   }
 
@@ -531,11 +528,11 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
     if (keys.length === 0) return
     try {
       const res = await api.batchRecleanBookCache(keys)
-      toast.success(t('shelf.batchRecleanSuccess', '批量重洗完成，共处理 {{count}} 章', { count: res.totalRecleaned }))
+      toast.success(`批量重洗完成，共处理 ${res.totalRecleaned} 章`)
       setSelectedKeys(new Set())
       setBatchMode(false)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('shelf.batchRecleanFailed', '批量重洗失败'))
+      toast.error(err instanceof Error ? err.message : '批量重洗失败')
     }
   }
 
@@ -552,7 +549,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
   const openSearchHit = (hit: LocalSearchHit) => {
     const item = items.find(entry => entry.sourceId === hit.sourceId && entry.bookUrl === hit.bookUrl)
     if (!item) {
-      toast.error(t('search.bookNotInShelf', '这本书不在书架里，无法打开'))
+      toast.error('这本书不在书架里，无法打开')
       return
     }
     if (hit.kind === 'shelf') {
@@ -585,30 +582,30 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
     >
       <PageHeader
         className="shelf-page-header"
-        title={t('header.shelf', '书架')}
-        subtitle={t('shelf.subtitle', '继续上次未读完的故事，或直接导入本地 TXT / EPUB 电子书。')}
+        title="书架"
+        subtitle="继续上次未读完的故事，或直接导入本地 TXT / EPUB 电子书"
         actions={
           <div className="shelf-header-actions">
             <button
               type="button"
               className="shelf-search-btn"
               onClick={() => setShowVault(true)}
-              title={t('shelf.privacyVault', '隐私空间')}
-              aria-label={t('shelf.privacyVault', '隐私空间')}
+              title="隐私空间"
+              aria-label="隐私空间"
             >
               <Icon name="lock" />
-              <span>{t('shelf.privacyVault', '隐私空间')}</span>
+              <span>隐私空间</span>
             </button>
             <button
               type="button"
               className="shelf-search-btn"
               disabled={items.length === 0}
               onClick={() => setShowGlobalSearch(true)}
-              title={t('search.title', '搜索')}
-              aria-label={t('search.title', '搜索')}
+              title="搜索"
+              aria-label="搜索"
             >
               <Icon name="search" />
-              <span>{t('search.title', '搜索')}</span>
+              <span>搜索</span>
             </button>
             <input
               ref={fileInputRef}
@@ -628,14 +625,14 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
               className="shelf-import-btn"
               disabled={uploading}
               onClick={() => fileInputRef.current?.click()}
-              title={t('shelf.importBook', '导入本地图书')}
+              title="导入本地图书"
             >
               <Icon name="upload" />
-              <span>{uploading ? t('common.loading', '导入中...') : t('shelf.importBook', '导入本地')}</span>
+              <span>{uploading ? '加载中...' : '导入本地图书'}</span>
             </button>
             {items.length > 0 && (
               <>
-                <small className="shelf-book-count">{t('shelf.bookCount', { count: visibleItems.length, defaultValue: `${visibleItems.length} 本书` })}</small>
+                <small className="shelf-book-count">{`共 ${visibleItems.length} 本书`}</small>
                 <button
                   type="button"
                   className={`shelf-batch-toggle-btn ${batchMode ? 'active' : ''}`}
@@ -649,7 +646,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                   }}
                 >
                   <Icon name={batchMode ? 'check' : 'list'} />
-                  <span>{batchMode ? t('common.done', '完成') : t('shelf.batchManage', '批量管理')}</span>
+                  <span>{batchMode ? '完成' : '批量管理'}</span>
                 </button>
               </>
             )}
@@ -659,14 +656,14 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
 
       {items.length > 0 && (
         <div className="shelf-group-tabs-row">
-          <nav className="shelf-tabs shelf-group-tabs" aria-label={t('shelf.manageGroups', '书架分组')}>
+          <nav className="shelf-tabs shelf-group-tabs" aria-label="书架分组">
             {!hideAllGroupTab && (
               <button
                 type="button"
                 className={selectedGroup === 'all' ? 'active' : ''}
                 onClick={() => handleSelectGroup('all')}
               >
-                {t('common.all', '全部')}<small>{groupCounts.all}</small>
+                全部<small>{groupCounts.all}</small>
               </button>
             )}
             <button
@@ -674,7 +671,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
               className={selectedGroup === '__ungrouped__' ? 'active' : ''}
               onClick={() => handleSelectGroup('__ungrouped__')}
             >
-              {t('search.scopeUngrouped', '未分组')}<small>{groupCounts.ungrouped}</small>
+              未分组<small>{groupCounts.ungrouped}</small>
             </button>
             {groups.filter(g => !g.isPrivate).map(g => (
               <button
@@ -691,10 +688,10 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
             type="button"
             className="shelf-manage-group-btn"
             onClick={() => setManagingGroups(true)}
-            title={t('shelf.manageGroups', '管理与创建分组')}
+            title="分组管理"
           >
             <Icon name="settings" />
-            <span>{t('shelf.manageGroups', '管理分组')}</span>
+            <span>分组管理</span>
           </button>
         </div>
       )}
@@ -702,7 +699,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
       {/* Secondary Status Filter Pills & View Mode Toggle */}
       <div className={`shelf-subfilter-bar${items.length === 0 ? ' is-empty-hidden' : ''}`} aria-hidden={items.length === 0 || undefined}>
         <div className="shelf-status-pills">
-          {([['all', t('common.all', '全部')], ['reading', t('shelf.recentRead', '正在阅读')], ['completed', t('shelf.statusCompleted', '已读完')]] as const).map(([key, label]) => (
+          {([['all', '全部'], ['reading', '最近阅读'], ['completed', '已读完']] as const).map(([key, label]) => (
             <button
               key={key}
               type="button"
@@ -724,8 +721,8 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
         <EmptyState
           className="shelf-empty"
           icon={<Icon name="book" />}
-          title={t('shelf.emptyTitle', '书架还是空的')}
-          description={t('shelf.emptyDesc', '在书库检索添加在线小说，或直接导入本地 TXT / EPUB 文件。')}
+          title="书架空空如也"
+          description="在「书库」搜索添加在线书籍，或点击下方按钮导入本地文件"
           action={
             <Button
               variant="primary"
@@ -733,7 +730,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
               leftIcon={<Icon name="upload" />}
               onClick={() => fileInputRef.current?.click()}
             >
-              {uploading ? t('common.loading', '正在解析导入...') : t('shelf.importBook', '导入本地 TXT / EPUB')}
+              {uploading ? '加载中...' : '导入本地图书'}
             </Button>
           }
         />
@@ -741,12 +738,12 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
         <EmptyState
           className="shelf-empty"
           icon={<Icon name="book" />}
-          title={t('shelf.emptyFilterTitle', '当前分组与筛选下没有书籍')}
+          title="当前分组与筛选下没有书籍"
         />
       ) : (
         <>
           {viewMode === 'list' ? (
-            <section className="shelf-list" aria-label={t('header.shelf', '书架')}>
+            <section className="shelf-list" aria-label="书架">
               {pagedItems.map(item => {
                 const badge = cacheBadge(item)
                 const isCaching = item.cacheState === 'caching'
@@ -755,10 +752,10 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                 const itemKey = `${item.sourceId}\u0000${item.bookUrl}`
                 const isSelected = selectedKeys.has(itemKey)
                 const chapterLabel = item.completed
-                  ? t('shelf.completed', '已读完')
+                  ? '已读完'
                   : item.chapterIndex === undefined
-                    ? t('shelf.justAdded', '刚加入书架')
-                    : item.chapterTitle || t('shelf.chapterAt', '第 {{count}} 章', { count: item.chapterIndex + 1 })
+                    ? '刚加入书架'
+                    : item.chapterTitle || `第 ${item.chapterIndex + 1} 章`
                 const groupNames = splitBookGroups(item.groupName)
 
                 return (
@@ -777,7 +774,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                       onClick={batchMode ? (e) => { e.stopPropagation(); toggleSelectKey(itemKey) } : () => openBook(item)}
                       role="button"
                       tabIndex={0}
-                      aria-label={batchMode ? t('shelf.selectBook', '选择 {{name}}', { name: item.name }) : t('shelf.continueReadingBook', '继续阅读 {{name}}', { name: item.name })}
+                      aria-label={batchMode ? `选择 ${item.name}` : `继续阅读 ${item.name}`}
                     >
                       <BookCover
                         coverKey={item.coverKey}
@@ -789,7 +786,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                   {(item.newChapters ?? 0) > 0 && (
                     <span
                       className="shelf-update-badge"
-                      title={t('shelf.updateBadgeTitle', '发现 {{count}} 章更新，点击立即阅读', { count: item.newChapters })}
+                      title={`发现 ${item.newChapters} 章更新，点击立即阅读`}
                     >
                       {item.newChapters}
                     </span>
@@ -809,7 +806,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                       </div>
 
                       <div className="shelf-list-sub">
-                        <span>{item.author || t('common.unknownAuthor', '未知作者')}</span>
+                        <span>{item.author || '未知作者'}</span>
                         {formatSourceLabel(item.sourceId) && (
                           <span className="shelf-list-source" title={item.sourceId}>{formatSourceLabel(item.sourceId)}</span>
                         )}
@@ -831,7 +828,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                           <div className="shelf-list-progress-fill" style={{ width: `${readPercent}%` }} />
                         </div>
                         <span className="shelf-list-progress-pct">
-                          {t('shelf.readingPercent', '已读 {{percent}}%', { percent: readPercent })}
+                          {`已读 ${readPercent}%`}
                         </span>
                       </div>
                     </div>
@@ -839,7 +836,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                     {!batchMode && (
                       <div className="shelf-list-actions">
                         <button type="button" className="shelf-btn-read" onClick={() => openBook(item)}>
-                          {item.completed ? t('shelf.reRead', '重新阅读') : t('shelf.continueReading', '继续阅读')}
+                          {item.completed ? '重新阅读' : '继续阅读'}
                         </button>
                         <button
                           type="button"
@@ -849,8 +846,8 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                               detailTarget: { sourceId: item.sourceId, bookUrl: item.bookUrl },
                             })
                           }}
-                          aria-label={t('shelf.manageBook', '管理 {{name}}', { name: item.name })}
-                          title={t('shelf.bookManage', '书籍管理')}
+                          aria-label={`管理 ${item.name}`}
+                          title="书籍管理"
                         >
                           <Icon name="more" />
                         </button>
@@ -871,10 +868,10 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
             const itemKey = `${item.sourceId}\u0000${item.bookUrl}`
             const isSelected = selectedKeys.has(itemKey)
             const chapterLabel = item.completed
-              ? t('shelf.completed', '已读完')
+              ? '已读完'
               : item.chapterIndex === undefined
-                ? t('shelf.justAdded', '刚加入书架')
-                : item.chapterTitle || t('shelf.chapterAt', '第 {{count}} 章', { count: item.chapterIndex + 1 })
+                ? '刚加入书架'
+                : item.chapterTitle || `第 ${item.chapterIndex + 1} 章`
 
             return (
               <article
@@ -888,7 +885,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                   onClick={batchMode ? (e) => { e.stopPropagation(); toggleSelectKey(itemKey) } : () => openBook(item)}
                   role="button"
                   tabIndex={0}
-                  aria-label={batchMode ? t('shelf.selectBook', '选择 {{name}}', { name: item.name }) : t('shelf.continueReadingBook', '继续阅读 {{name}}', { name: item.name })}
+                  aria-label={batchMode ? `选择 ${item.name}` : `继续阅读 ${item.name}`}
                 >
                   {batchMode && (
                     <div className={`shelf-card-checkbox ${isSelected ? 'checked' : ''}`}>
@@ -907,7 +904,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                   {(item.newChapters ?? 0) > 0 && (
                     <span
                       className="shelf-update-badge"
-                      title={t('shelf.updateBadgeTitle', '发现 {{count}} 章更新，点击立即阅读', { count: item.newChapters })}
+                      title={`发现 ${item.newChapters} 章更新，点击立即阅读`}
                     >
                       {item.newChapters}
                     </span>
@@ -929,7 +926,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                   >
                     {item.name}
                   </h3>
-                  <p className="shelf-card-author">{item.author || t('common.unknownAuthor', '未知作者')}</p>
+                  <p className="shelf-card-author">{item.author || '未知作者'}</p>
                   <div className="shelf-card-meta">
                     <span className={`shelf-meta-chapter ${item.completed ? 'completed' : ''}`} title={chapterLabel}>
                       {chapterLabel}
@@ -946,7 +943,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                 {!batchMode && (
                   <div className="shelf-card-footer">
                     <button type="button" className="shelf-btn-read" onClick={() => openBook(item)}>
-                      {item.completed ? t('shelf.reRead', '重新阅读') : t('shelf.continueReading', '继续阅读')}
+                      {item.completed ? '重新阅读' : '继续阅读'}
                     </button>
                     <button
                       type="button"
@@ -956,8 +953,8 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                           detailTarget: { sourceId: item.sourceId, bookUrl: item.bookUrl },
                         })
                       }}
-                      aria-label={t('shelf.manageBook', '管理 {{name}}', { name: item.name })}
-                      title={t('shelf.bookManage', '书籍管理')}
+                      aria-label={`管理 ${item.name}`}
+                      title="书籍管理"
                     >
                       <Icon name="more" />
                     </button>
@@ -976,13 +973,13 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                 className="shelf-load-more-btn"
                 onClick={handleLoadMore}
               >
-                {t('shelf.loadMoreRemaining', { count: remainingCount, defaultValue: `加载更多（剩余 ${remainingCount} 本）` })}
+                {`加载更多（剩余 ${remainingCount} 本）`}
               </button>
             </div>
           )}
 
           {totalPages > 1 && (
-            <nav className="shelf-pagination" aria-label={t('shelf.paginationNav', '书架分页')}>
+            <nav className="shelf-pagination" aria-label="书架分页">
               <button
                 type="button"
                 className="shelf-page-btn"
@@ -990,13 +987,13 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                 onClick={goToPrevPage}
               >
                 <Icon name="arrowLeft" />
-                <span>{t('shelf.prevPage', '上一页')}</span>
+                <span>上一页</span>
               </button>
               <span className="shelf-page-indicator" role="status" aria-live="polite">
                 {windowEndPage > currentPage
-                  ? t('shelf.pageRangeIndicator', { page: currentPage, end: windowEndPage, total: totalPages, defaultValue: `第 ${currentPage}–${windowEndPage} / ${totalPages} 页` })
-                  : t('shelf.pageIndicator', { page: currentPage, total: totalPages, defaultValue: `第 ${currentPage} / ${totalPages} 页` })}
-                <small> · {t('shelf.totalBooksCount', { count: visibleItems.length, defaultValue: `共 ${visibleItems.length} 本` })}</small>
+                  ? `第 ${currentPage}–${windowEndPage} / ${totalPages} 页`
+                  : `第 ${currentPage} / ${totalPages} 页`}
+                <small> · {`共 ${visibleItems.length} 本`}</small>
               </span>
               <button
                 type="button"
@@ -1004,7 +1001,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                 disabled={!hasNextPage}
                 onClick={goToNextPage}
               >
-                <span>{t('shelf.nextPage', '下一页')}</span>
+                <span>下一页</span>
                 <Icon name="arrowRight" />
               </button>
             </nav>
@@ -1017,8 +1014,8 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                 className="shelf-page-floating-nav prev"
                 disabled={!hasPrevPage}
                 onClick={goToPrevPage}
-                aria-label={t('shelf.prevPage', '上一页')}
-                title={t('shelf.prevPage', '上一页')}
+                aria-label="上一页"
+                title="上一页"
               >
                 <Icon name="arrowLeft" />
               </button>
@@ -1027,8 +1024,8 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                 className="shelf-page-floating-nav next"
                 disabled={!hasNextPage}
                 onClick={goToNextPage}
-                aria-label={t('shelf.nextPage', '下一页')}
-                title={t('shelf.nextPage', '下一页')}
+                aria-label="下一页"
+                title="下一页"
               >
                 <Icon name="arrowRight" />
               </button>
@@ -1039,24 +1036,24 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
 
       {/* Floating Batch Action Toolbar */}
       {batchMode && (
-        <aside className="shelf-batch-bar" role="toolbar" aria-label={t('shelf.batchToolbar', '批量操作栏')}>
+        <aside className="shelf-batch-bar" role="toolbar" aria-label="批量操作栏">
           <div className="shelf-batch-info">
-            <strong>{t('common.selectedBooks', '已选 {{count}} 本', { count: selectedKeys.size })}</strong>
+            <strong>{`已选 ${selectedKeys.size} 本`}</strong>
             <button
               type="button"
               className={`subtle-button batch-select-all${allVisibleSelected ? ' is-all' : ''}`}
               onClick={allVisibleSelected ? deselectAll : selectAllVisible}
               title={allVisibleSelected
-                ? t('shelf.deselectAllTitle', '取消当前筛选下的全部选中')
-                : t('shelf.selectAllVisibleHint', '将选中当前筛选下的全部 {{count}} 本（不只是已渲染的 {{rendered}} 本）', { count: visibleItems.length, rendered: pagedItems.length })}
+                ? '取消当前筛选下的全部选中'
+                : `将选中当前筛选下的全部 ${visibleItems.length} 本（不只是已渲染的 ${pagedItems.length} 本）`}
             >
               {allVisibleSelected
-                ? t('shelf.deselectAll', '取消全选')
-                : t('shelf.selectAllCount', '全选当前 {{count}} 本', { count: visibleItems.length })}
+                ? '取消全选'
+                : `全选当前 ${visibleItems.length} 本`}
             </button>
             {selectedOutsideFilter > 0 && (
               <small className="shelf-batch-outsider">
-                {t('shelf.selectedOutsideFilter', '其中 {{count}} 本不在当前筛选内', { count: selectedOutsideFilter })}
+                {`其中 ${selectedOutsideFilter} 本不在当前筛选内`}
               </small>
             )}
           </div>
@@ -1068,7 +1065,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
               onClick={() => setBatchMoving(true)}
             >
               <Icon name="bookmark" />
-              <span>{t('shelf.batchMoveGroup', '移动分组')}</span>
+              <span>移动到分组</span>
             </button>
             <button
               type="button"
@@ -1077,7 +1074,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
               onClick={() => void handleBatchMoveToVault()}
             >
               <Icon name="lock" />
-              <span>{t('shelf.moveToVault', '移入隐私空间')}</span>
+              <span>移入隐私空间</span>
             </button>
             <button
               type="button"
@@ -1086,7 +1083,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
               onClick={() => void handleBatchMarkCompleted(true)}
             >
               <Icon name="check" />
-              <span>{t('shelf.markRead', '标为已读')}</span>
+              <span>标为已读</span>
             </button>
             <button
               type="button"
@@ -1095,7 +1092,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
               onClick={() => void handleBatchMarkCompleted(false)}
             >
               <Icon name="refresh" />
-              <span>{t('shelf.markReading', '标为在读')}</span>
+              <span>标为在读</span>
             </button>
             <button
               type="button"
@@ -1104,7 +1101,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
               onClick={() => void handleBatchReclean()}
             >
               <Icon name="sliders" />
-              <span>{t('shelf.batchClean', '重洗规则')}</span>
+              <span>批量重洗</span>
             </button>
             <button
               type="button"
@@ -1113,7 +1110,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
               onClick={() => void handleBatchDelete()}
             >
               <Icon name="close" />
-              <span>{t('shelf.removeFromShelf', '移出书架')}</span>
+              <span>移出书架</span>
             </button>
             <button
               type="button"
@@ -1123,7 +1120,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
                 setSelectedKeys(new Set())
               }}
             >
-              {t('common.done', '完成')}
+              完成
             </button>
           </div>
         </aside>

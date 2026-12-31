@@ -114,7 +114,7 @@ class CacheLayoutV3Test {
         assertNull(chapterVolumeFromTag("2026-07-01 00:05:19"))
 
         withTempLayout("legado-v4-volume") { database, dir ->
-            val bookName = "分卷测试"
+            val bookName = "分卷测试😀"
             val volume = "第二卷：风起"
             val chapterTitle = "第一章 起点"
             val chapterUrl = "$sourceId/chapter/vol-1"

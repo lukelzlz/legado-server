@@ -1650,14 +1650,17 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
     fun rewriteCacheFilePaths(oldDir: String, newDir: String): Int = write { db ->
         val oldPrefix = "$oldDir/"
         val newPrefix = "$newDir/"
+        // SQLite/PG 的 substr 按字符（码点）计数，Kotlin String.length 按 UTF-16 码元；
+        // 书名/路径里可能有 emoji（代理对），必须用码点数，否则前缀判断会静默匹配不到。
+        val oldPrefixChars = oldPrefix.codePointCount(0, oldPrefix.length)
         var affected = 0
         listOf("manga_image_cache", "audio_cache", "illustration_cache").forEach { table ->
             db.prepareStatement(
                 "update $table set file_path = ? || substr(file_path, ?) where substr(file_path, 1, ?) = ?",
             ).use { stmt ->
                 stmt.setString(1, newPrefix)
-                stmt.setInt(2, oldPrefix.length + 1)
-                stmt.setInt(3, oldPrefix.length)
+                stmt.setInt(2, oldPrefixChars + 1)
+                stmt.setInt(3, oldPrefixChars)
                 stmt.setString(4, oldPrefix)
                 affected += stmt.executeUpdate()
             }

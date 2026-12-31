@@ -68,6 +68,12 @@ class ShelfRefreshScheduler(
 
     /** 执行一轮刷新；可被启动循环调用，也便于将来做手动入口/测试。 */
     suspend fun runOnce(): RefreshSummary {
+        val refreshIntro = database.isAutoRefreshIntroEnabled()
+        val refreshToc = database.isAutoRefreshTocEnabled()
+        if (!refreshIntro && !refreshToc) {
+            log("[shelf-refresh] 简介与目录自动刷新均已关闭，跳过本轮")
+            return RefreshSummary(0, 0, 0, 0, 0)
+        }
         val shelf = database.listBookshelf()
         val localOnly = shelf.filter { item ->
             item.sourceId == LocalBookParser.LOC_BOOK_SOURCE_ID || item.bookUrl.startsWith("local://")
@@ -83,7 +89,7 @@ class ShelfRefreshScheduler(
             log("[shelf-refresh] 没有可刷新的在线书架书籍")
             return RefreshSummary(0, 0, 0, 0, skippedLocal)
         }
-        log("[shelf-refresh] 开始每日刷新：目标 ${targets.size} 本（跳过本地 $skippedLocal 本）")
+        log("[shelf-refresh] 开始每日刷新：目标 ${targets.size} 本（简介=${refreshIntro} / 目录=${refreshToc} / 跳过本地 $skippedLocal 本）")
         val total = targets.size
         val progress = AtomicInteger(0)
         val introUpdated = AtomicInteger(0)
@@ -100,48 +106,52 @@ class ShelfRefreshScheduler(
             }
 
             var details: BookDetails? = null
-            try {
-                details = withTimeoutOrNull(20_000) {
-                    fetchBookDetails(database, runner, item.sourceId, item.bookUrl)
+            if (refreshIntro) {
+                try {
+                    details = withTimeoutOrNull(20_000) {
+                        fetchBookDetails(database, runner, item.sourceId, item.bookUrl)
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Throwable) {
+                    log("[shelf-refresh] [$seq/$total] 取简介失败：${item.name}（${error.message ?: error::class.simpleName}）")
                 }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Throwable) {
-                log("[shelf-refresh] [$seq/$total] 取简介失败：${item.name}（${error.message ?: error::class.simpleName}）")
-            }
-            val intro = details?.intro?.trim()?.takeIf { it.isNotEmpty() }
-            if (intro != null) {
-                val saved = runCatching { database.saveShelfDetails(item.sourceId, item.bookUrl, intro) }.getOrDefault(false)
-                if (saved) introUpdated.incrementAndGet()
-            }
-            // 标签与简介一起刷新（详情抓取失败时 details 为 null，保留旧标签）。
-            details?.let { fetched ->
-                runCatching { database.saveShelfSourceTags(item.sourceId, item.bookUrl, fetched.tags) }
+                val intro = details?.intro?.trim()?.takeIf { it.isNotEmpty() }
+                if (intro != null) {
+                    val saved = runCatching { database.saveShelfDetails(item.sourceId, item.bookUrl, intro) }.getOrDefault(false)
+                    if (saved) introUpdated.incrementAndGet()
+                }
+                // 标签与简介一起刷新（详情抓取失败时 details 为 null，保留旧标签）。
+                details?.let { fetched ->
+                    runCatching { database.saveShelfSourceTags(item.sourceId, item.bookUrl, fetched.tags) }
+                }
             }
 
-            val tocUrlHint = details?.tocUrl?.takeIf { it.isNotBlank() } ?: item.tocUrl
-            val chapters = try {
-                withTimeoutOrNull(30_000) {
-                    resolveBookChapters(
-                        database, runner, item.sourceId, item.bookUrl, source.json,
-                        database.bookContext(item.sourceId, item.bookUrl),
-                        tocUrlHint = tocUrlHint,
-                        ignoreCache = true,
-                    )
+            if (refreshToc) {
+                val tocUrlHint = details?.tocUrl?.takeIf { it.isNotBlank() } ?: item.tocUrl
+                val chapters = try {
+                    withTimeoutOrNull(30_000) {
+                        resolveBookChapters(
+                            database, runner, item.sourceId, item.bookUrl, source.json,
+                            database.bookContext(item.sourceId, item.bookUrl),
+                            tocUrlHint = tocUrlHint,
+                            ignoreCache = true,
+                        )
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Throwable) {
+                    log("[shelf-refresh] [$seq/$total] 刷新目录失败：${item.name}（${error.message ?: error::class.simpleName}）")
+                    null
                 }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Throwable) {
-                log("[shelf-refresh] [$seq/$total] 刷新目录失败：${item.name}（${error.message ?: error::class.simpleName}）")
-                null
-            }
-            if (!chapters.isNullOrEmpty()) {
-                tocUpdated.incrementAndGet()
-                // 与「打开书架即时检查」共用同一章数基线，避免重复计章/漏报。
-                runCatching { database.recordChapterCheck(item.sourceId, item.bookUrl, chapters.size) }
-            } else {
-                failed.incrementAndGet()
-                log("[shelf-refresh] [$seq/$total] 目录为空，保留旧缓存：${item.name}")
+                if (!chapters.isNullOrEmpty()) {
+                    tocUpdated.incrementAndGet()
+                    // 与「打开书架即时检查」共用同一章数基线，避免重复计章/漏报。
+                    runCatching { database.recordChapterCheck(item.sourceId, item.bookUrl, chapters.size) }
+                } else {
+                    failed.incrementAndGet()
+                    log("[shelf-refresh] [$seq/$total] 目录为空，保留旧缓存：${item.name}")
+                }
             }
 
             if (seq % 25 == 0 || seq == total) {

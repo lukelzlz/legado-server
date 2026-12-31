@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react'
-import { api } from '../../api'
 import { APP_THEMES, syncDocumentTheme, type AppTheme } from '../../AppHeader'
 import { Icon } from '../../icons'
 import { checkForAppUpdate, promptPwaInstall, subscribePwaInstall } from '../../PwaManager'
@@ -30,37 +29,10 @@ export function GeneralSettingsSection({
   const [localSettings, setLocalSettings] = useState<ReaderSettings>(() => readSafeSettings(settingsProp))
   const [canInstall, setCanInstall] = useState(false)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
-  const [autoCoverBackfill, setAutoCoverBackfill] = useState<boolean>(true)
-  const [savingCoverSetting, setSavingCoverSetting] = useState(false)
 
   useEffect(() => {
     if (settingsProp) setLocalSettings(settingsProp)
   }, [settingsProp])
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    void api.coverBackfillSettings()
-      .then(res => setAutoCoverBackfill(res.enabled))
-      .catch(() => undefined)
-  }, [])
-
-  const handleToggleAutoCover = async () => {
-    const next = !autoCoverBackfill
-    setAutoCoverBackfill(next)
-    setSavingCoverSetting(true)
-    try {
-      const saved = await api.updateCoverBackfillSettings(next)
-      setAutoCoverBackfill(saved.enabled)
-      toast.success(saved.enabled
-        ? '已开启自动补封面'
-        : '已关闭自动补封面')
-    } catch (err) {
-      setAutoCoverBackfill(!next)
-      toast.error(err instanceof Error ? err.message : '保存设置失败')
-    } finally {
-      setSavingCoverSetting(false)
-    }
-  }
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -139,30 +111,6 @@ export function GeneralSettingsSection({
         {/* Mobile Bottom Nav Configurator (2-6 tabs) */}
         <article className="settings-card settings-card--full">
           <BottomNavConfigurator />
-        </article>
-
-        {/* Auto Cover Backfill Toggle */}
-        <article className="settings-card">
-          <div className="settings-card__head">
-            <h3 className="settings-card__title">
-              <Icon name="image" />
-              <span>自动补封面</span>
-            </h3>
-          </div>
-          <p className="settings-card__desc">
-            控制后台定时封面自愈与备份导入时是否自动向书源补抓缺失封面；手动「请求封面」按钮始终可用。
-          </p>
-          <div className="settings-action-row">
-            <Button
-              variant={autoCoverBackfill ? 'primary' : 'secondary'}
-              size="sm"
-              loading={savingCoverSetting}
-              onClick={() => void handleToggleAutoCover()}
-              aria-pressed={autoCoverBackfill}
-            >
-              {autoCoverBackfill ? '已开启' : '已关闭'}
-            </Button>
-          </div>
         </article>
 
         {/* E-Ink Mode (/simple/) */}

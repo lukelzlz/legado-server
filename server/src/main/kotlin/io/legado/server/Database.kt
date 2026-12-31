@@ -1766,6 +1766,39 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
         setSetting(SETTING_AUTO_COVER_BACKFILL, if (enabled) "true" else "false")
     }
 
+    fun isAutoRefreshIntroEnabled(): Boolean = getSetting(SETTING_AUTO_REFRESH_INTRO)?.trim()?.lowercase() != "false"
+
+    fun setAutoRefreshIntroEnabled(enabled: Boolean) {
+        setSetting(SETTING_AUTO_REFRESH_INTRO, if (enabled) "true" else "false")
+    }
+
+    fun isAutoRefreshTocEnabled(): Boolean = getSetting(SETTING_AUTO_REFRESH_TOC)?.trim()?.lowercase() != "false"
+
+    fun setAutoRefreshTocEnabled(enabled: Boolean) {
+        setSetting(SETTING_AUTO_REFRESH_TOC, if (enabled) "true" else "false")
+    }
+
+    fun isAutoCheckShelfUpdateEnabled(): Boolean = getSetting(SETTING_AUTO_CHECK_SHELF_UPDATE)?.trim()?.lowercase() != "false"
+
+    fun setAutoCheckShelfUpdateEnabled(enabled: Boolean) {
+        setSetting(SETTING_AUTO_CHECK_SHELF_UPDATE, if (enabled) "true" else "false")
+    }
+
+    fun getAutoTaskSettings(): AutoTaskSettings = AutoTaskSettings(
+        autoCoverBackfill = isAutoCoverBackfillEnabled(),
+        autoRefreshIntro = isAutoRefreshIntroEnabled(),
+        autoRefreshToc = isAutoRefreshTocEnabled(),
+        autoCheckShelfUpdate = isAutoCheckShelfUpdateEnabled(),
+    )
+
+    fun updateAutoTaskSettings(patch: AutoTaskSettingsPatch): AutoTaskSettings {
+        patch.autoCoverBackfill?.let(::setAutoCoverBackfillEnabled)
+        patch.autoRefreshIntro?.let(::setAutoRefreshIntroEnabled)
+        patch.autoRefreshToc?.let(::setAutoRefreshTocEnabled)
+        patch.autoCheckShelfUpdate?.let(::setAutoCheckShelfUpdateEnabled)
+        return getAutoTaskSettings()
+    }
+
     fun listBookshelf(): List<BookshelfItem> = connect { db -> db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert,p.chapter_pos,
  coalesce(
    (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_url=p.chapter_url limit 1),
@@ -5523,6 +5556,9 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
          */
         const val CUSTOM_VARIABLE_KEY = "custom"
         const val SETTING_AUTO_COVER_BACKFILL = "auto_cover_backfill"
+        const val SETTING_AUTO_REFRESH_INTRO = "auto_refresh_intro"
+        const val SETTING_AUTO_REFRESH_TOC = "auto_refresh_toc"
+        const val SETTING_AUTO_CHECK_SHELF_UPDATE = "auto_check_shelf_update"
 
         private const val SESSION_TTL = 30L * 24 * 60 * 60 * 1000
         /** 漫画章节清单的列顺序必须与 `toMangaChapter()` 的取值下标逐一对齐。 */

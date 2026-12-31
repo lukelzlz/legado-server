@@ -924,13 +924,19 @@ data class CachedBookRequest(
 )
 
 @Serializable
-data class CoverBackfillSettings(
-    val enabled: Boolean = true,
+data class AutoTaskSettings(
+    val autoCoverBackfill: Boolean = true,
+    val autoRefreshIntro: Boolean = true,
+    val autoRefreshToc: Boolean = true,
+    val autoCheckShelfUpdate: Boolean = true,
 )
 
 @Serializable
-data class CoverBackfillSettingsUpdate(
-    val enabled: Boolean,
+data class AutoTaskSettingsPatch(
+    val autoCoverBackfill: Boolean? = null,
+    val autoRefreshIntro: Boolean? = null,
+    val autoRefreshToc: Boolean? = null,
+    val autoCheckShelfUpdate: Boolean? = null,
 )
 
 @Serializable

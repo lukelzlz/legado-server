@@ -293,20 +293,19 @@ fun Route.apiRoutes(
                 call.respond(scheduler.runNow())
             }
         }
-        route("/cover-backfill") {
+        route("/auto-tasks") {
             get("/settings") {
                 if (auth.requireSession(call) == null) return@get
-                call.respond(CoverBackfillSettings(enabled = database.isAutoCoverBackfillEnabled()))
+                call.respond(database.getAutoTaskSettings())
             }
             put("/settings") {
                 if (auth.requireSession(call, csrfRequired = true) == null) return@put
-                val request = runCatching { call.receive<CoverBackfillSettingsUpdate>() }.getOrNull()
+                val request = runCatching { call.receive<AutoTaskSettingsPatch>() }.getOrNull()
                 if (request == null) {
-                    call.respondApiError(HttpStatusCode.BadRequest, "invalid_cover_backfill_setting", "缺少自动补封面设置")
+                    call.respondApiError(HttpStatusCode.BadRequest, "invalid_auto_task_settings", "缺少自动任务设置")
                     return@put
                 }
-                database.setAutoCoverBackfillEnabled(request.enabled)
-                call.respond(CoverBackfillSettings(enabled = database.isAutoCoverBackfillEnabled()))
+                call.respond(database.updateAutoTaskSettings(request))
             }
         }
         route("/explore") {

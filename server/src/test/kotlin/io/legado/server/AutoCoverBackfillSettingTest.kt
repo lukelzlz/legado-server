@@ -1,5 +1,10 @@
 package io.legado.server
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,6 +38,47 @@ class AutoCoverBackfillSettingTest {
             database.close()
             Files.deleteIfExists(java.nio.file.Path.of(path))
             coverDir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `auto refresh intro, toc, and shelf update settings persist and gate background tasks`() = runBlocking {
+        val path = tempDb()
+        val database = Database(path)
+        try {
+            database.initialize("test-pass")
+            val defaults = database.getAutoTaskSettings()
+            assertTrue(defaults.autoCoverBackfill)
+            assertTrue(defaults.autoRefreshIntro)
+            assertTrue(defaults.autoRefreshToc)
+            assertTrue(defaults.autoCheckShelfUpdate)
+
+            val updated = database.updateAutoTaskSettings(
+                AutoTaskSettingsPatch(
+                    autoRefreshIntro = false,
+                    autoRefreshToc = false,
+                    autoCheckShelfUpdate = false,
+                ),
+            )
+            assertTrue("局部更新不应影响未传字段", updated.autoCoverBackfill)
+            assertFalse(updated.autoRefreshIntro)
+            assertFalse(updated.autoRefreshToc)
+            assertFalse(updated.autoCheckShelfUpdate)
+
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val refreshScheduler = ShelfRefreshScheduler(database, RuleRunner(database), scope)
+            val summary = refreshScheduler.runOnce()
+            assertEquals(0, summary.total)
+            assertEquals(0, summary.introUpdated)
+            assertEquals(0, summary.tocUpdated)
+
+            val checker = ShelfUpdateChecker(database, RuleRunner(database), scope)
+            val trigger = checker.trigger(force = false)
+            assertFalse(trigger.started)
+            assertEquals("disabled", trigger.reason)
+        } finally {
+            database.close()
+            Files.deleteIfExists(java.nio.file.Path.of(path))
         }
     }
 }

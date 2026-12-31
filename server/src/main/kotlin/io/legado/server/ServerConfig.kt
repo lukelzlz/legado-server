@@ -191,12 +191,12 @@ data class ServerConfig(
             val templateValues = if (java.nio.file.Files.exists(explicitFile)) {
                 emptyMap()
             } else {
-                effectiveValues(fromSources(emptyMap(), env, baseDir))
+                effectiveValues(fromSources(emptyMap(), env, baseDir.resolve("data")))
             }
             val (file, generated) = runCatching { ConfigFile.ensureDefaultAt(explicitFile, templateValues) }
                 .getOrElse { error ->
                     log("[config] 无法在 $explicitFile 生成 config.yaml：${error.message}（继续用环境变量/默认值）")
-                    return LoadResult.Ready(fromSources(emptyMap(), env, baseDir))
+                    return LoadResult.Ready(fromSources(emptyMap(), env, baseDir.resolve("data")))
                 }
             if (generated) {
                 log("[config] 已生成默认配置文件：$file")
@@ -205,7 +205,7 @@ data class ServerConfig(
                 // 只要检测到环境变量已把关键项配好，就不中断启动，直接 Ready。
                 if (isEnvDriven(env)) {
                     log("[config] 检测到环境变量部署（无需等待人工改配置），本次直接启动")
-                    return LoadResult.Ready(fromSources(emptyMap(), env, baseDir))
+                    return LoadResult.Ready(fromSources(emptyMap(), env, baseDir.resolve("data")))
                 }
                 // 桌面 / 裸 jar：让用户先按注释把数据库、端口、密码改好再启动。
                 return LoadResult.FirstRun(file)
@@ -213,10 +213,10 @@ data class ServerConfig(
             val values = ConfigFile.readValues(file)
             if (values == null) {
                 log("[config] 解析失败：$file 不是合法 YAML，已回落到环境变量/默认值")
-                return LoadResult.Ready(fromSources(emptyMap(), env, baseDir))
+                return LoadResult.Ready(fromSources(emptyMap(), env, baseDir.resolve("data")))
             }
             log("[config] 已加载配置文件：$file（共 ${values.size} 项；环境变量优先）")
-            return LoadResult.Ready(fromSources(values, env, baseDir))
+            return LoadResult.Ready(fromSources(values, env, baseDir.resolve("data")))
         }
 
         /**
@@ -282,8 +282,8 @@ data class ServerConfig(
         fun fromSources(
             fileValues: ConfigFile.Values = emptyMap(),
             env: Map<String, String> = System.getenv(),
-            /** 未配置 `data.dir` / `LEGADO_DATA_DIR` 时的数据根目录；默认是运行目录（jar 所在目录）。 */
-            defaultDataDir: Path = ConfigFile.jarDirectory(),
+            /** 未配置 `data.dir` / `LEGADO_DATA_DIR` 时的数据根目录；默认是运行目录下的 `data` 目录。 */
+            defaultDataDir: Path = ConfigFile.jarDirectory().resolve("data"),
         ): ServerConfig {
             /** 环境变量 > 配置文件；空串视为「没配」。 */
             fun pick(envKey: String, fileKey: String): String? =

@@ -186,18 +186,18 @@ class ConfigFileTest {
     }
 
     @Test
-    fun `未配置 data-dir 时默认数据目录是运行目录`() {
+    fun `未配置 data-dir 时默认数据目录是运行目录下的 data`() {
         val first = ServerConfig.load(baseDir, env = emptyMap(), log = {})
         assertTrue("首次启动应先生成配置", first is ServerConfig.LoadResult.FirstRun)
         val file = (first as ServerConfig.LoadResult.FirstRun).file
         val content = Files.readString(file)
-        val runDir = baseDir.toAbsolutePath().toString()
-        assertTrue("生成的配置应把 data.dir 写成运行目录：$content", content.contains("dir: $runDir"))
+        val dataDir = baseDir.resolve("data").toAbsolutePath().toString()
+        assertTrue("生成的配置应把 data.dir 写成运行目录的 data：$content", content.contains("dir: $dataDir"))
 
         val second = ServerConfig.load(baseDir, env = emptyMap(), log = {})
         val config = (second as ServerConfig.LoadResult.Ready).config
-        assertEquals("数据库应落在运行目录", baseDir.resolve("legado.sqlite").toAbsolutePath().toString(), config.databasePath)
-        assertEquals("封面目录应落在运行目录", baseDir.resolve("covers").toAbsolutePath(), config.coverCacheDirectory)
+        assertEquals("数据库应落在运行目录的 data", baseDir.resolve("data").resolve("legado.sqlite").toAbsolutePath().toString(), config.databasePath)
+        assertEquals("封面目录应落在运行目录的 data", baseDir.resolve("data").resolve("covers").toAbsolutePath(), config.coverCacheDirectory)
     }
 
     fun `桌面首次启动：生成配置后停下（FirstRun），模板里带上环境变量的实际值`() {

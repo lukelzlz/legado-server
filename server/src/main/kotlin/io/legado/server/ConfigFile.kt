@@ -61,8 +61,9 @@ object ConfigFile {
           port: ${v("server.port", "8080")}
 
         data:
-          # 数据根目录（等价 LEGADO_DATA_DIR）。相对路径按「启动时的工作目录」解析
-          dir: ${v("data.dir", "./data")}
+          # 数据根目录（等价 LEGADO_DATA_DIR）。默认 = 运行目录（jar 所在目录）
+          # 相对路径按「启动时的工作目录」解析
+          dir: ${v("data.dir", ".")}
 
         # 抓取书源时使用的默认请求头。
         # 书源 header / 规则 URL 尾部 headers 里若给了同名头（大小写不敏感），会自动覆盖这里的值；
@@ -154,8 +155,15 @@ object ConfigFile {
      *
      * **绝不覆盖已有文件**（用户改过的模板必须保住）。
      */
-    fun ensureDefault(baseDir: Path, values: Values = emptyMap()): Pair<Path, Boolean> =
-        ensureDefaultAt(fileOf(baseDir), values)
+    fun ensureDefault(baseDir: Path, values: Values = emptyMap()): Pair<Path, Boolean> {
+        // 配置里没写 data.dir 时，默认数据根目录就是运行目录（jar 同目录）。
+        val withDefaultDataDir = if (values["data.dir"].isNullOrBlank()) {
+            values + ("data.dir" to baseDir.toAbsolutePath().toString())
+        } else {
+            values
+        }
+        return ensureDefaultAt(fileOf(baseDir), withDefaultDataDir)
+    }
 
     /** 同 [ensureDefault]，但目标文件路径由调用方给定（支持 `LEGADO_CONFIG_FILE` / 数据卷）。 */
     fun ensureDefaultAt(file: Path, values: Values = emptyMap()): Pair<Path, Boolean> {

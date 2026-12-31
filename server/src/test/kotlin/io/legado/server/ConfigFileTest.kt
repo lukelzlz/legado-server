@@ -185,6 +185,21 @@ class ConfigFileTest {
         assertTrue("第二次启动必须返回 Ready", second is ServerConfig.LoadResult.Ready)
     }
 
+    @Test
+    fun `未配置 data-dir 时默认数据目录是运行目录`() {
+        val first = ServerConfig.load(baseDir, env = emptyMap(), log = {})
+        assertTrue("首次启动应先生成配置", first is ServerConfig.LoadResult.FirstRun)
+        val file = (first as ServerConfig.LoadResult.FirstRun).file
+        val content = Files.readString(file)
+        val runDir = baseDir.toAbsolutePath().toString()
+        assertTrue("生成的配置应把 data.dir 写成运行目录：$content", content.contains("dir: $runDir"))
+
+        val second = ServerConfig.load(baseDir, env = emptyMap(), log = {})
+        val config = (second as ServerConfig.LoadResult.Ready).config
+        assertEquals("数据库应落在运行目录", baseDir.resolve("legado.sqlite").toAbsolutePath().toString(), config.databasePath)
+        assertEquals("封面目录应落在运行目录", baseDir.resolve("covers").toAbsolutePath(), config.coverCacheDirectory)
+    }
+
     fun `桌面首次启动：生成配置后停下（FirstRun），模板里带上环境变量的实际值`() {
         // 没有任何「关键环境变量」⇒ 视为桌面/裸 jar 场景：生成模板后停一次
         val first = ServerConfig.load(baseDir, env = emptyMap(), log = {})

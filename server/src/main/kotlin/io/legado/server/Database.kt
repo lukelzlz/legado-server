@@ -1097,15 +1097,28 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
      * 一律允许返回 null —— **标题只是给人看的装饰**，取不到就只用 8 位章节号。
      */
     fun cacheChapterTitle(sourceId: String, bookUrl: String, chapterUrl: String, chapterIndex: Int): String? {
-        val chapters = getTocCache(sourceId, bookUrl)
-            ?: getTocCache(sourceId, "$bookUrl/toc")
-            ?: getShelfBookByUrl(bookUrl)?.tocUrl?.takeIf { it.isNotBlank() && it != bookUrl }?.let { getTocCache(sourceId, it) }
+        val chapters = cachedChaptersForPath(sourceId, bookUrl)
         val title = chapters?.let { list ->
             list.firstOrNull { it.url == chapterUrl }?.title
                 ?: list.firstOrNull { it.index == chapterIndex }?.title
         }
         return title?.takeIf { it.isNotBlank() } ?: getChapterTitle(sourceId, bookUrl, chapterUrl)
     }
+
+    /**
+     * 章节所属分卷（缓存目录用）。从目录缓存的 `Chapter.tag` 中取第一段卷名；
+     * 没有分卷、或 tag 只有更新时间时返回 null。
+     */
+    fun cacheChapterVolume(sourceId: String, bookUrl: String, chapterUrl: String, chapterIndex: Int): String? {
+        val chapters = cachedChaptersForPath(sourceId, bookUrl) ?: return null
+        val chapter = chapters.firstOrNull { it.url == chapterUrl } ?: chapters.firstOrNull { it.index == chapterIndex }
+        return chapterVolumeFromTag(chapter?.tag)
+    }
+
+    private fun cachedChaptersForPath(sourceId: String, bookUrl: String): List<Chapter>? =
+        getTocCache(sourceId, bookUrl)
+            ?: getTocCache(sourceId, "$bookUrl/toc")
+            ?: getShelfBookByUrl(bookUrl)?.tocUrl?.takeIf { it.isNotBlank() && it != bookUrl }?.let { getTocCache(sourceId, it) }
 
     fun sumMangaImageBytes(): Long = connect { db ->
         db.prepareStatement("select coalesce(sum(byte_size),0) from manga_image_cache").use {
@@ -1628,6 +1641,28 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
         db.prepareStatement("update illustration_cache set file_path=? where url_hash=?").use {
             it.setString(1, filePath); it.setString(2, urlHash); it.executeUpdate()
         }
+    }
+
+    /**
+     * 把三张媒体缓存表的 `file_path` 从 `oldDir/...` 改为 `newDir/...`。
+     * 目录迁移（分卷文件夹）期间用；不匹配的路径保持原样。
+     */
+    fun rewriteCacheFilePaths(oldDir: String, newDir: String): Int = write { db ->
+        val oldPrefix = "$oldDir/"
+        val newPrefix = "$newDir/"
+        var affected = 0
+        listOf("manga_image_cache", "audio_cache", "illustration_cache").forEach { table ->
+            db.prepareStatement(
+                "update $table set file_path = ? || substr(file_path, ?) where substr(file_path, 1, ?) = ?",
+            ).use { stmt ->
+                stmt.setString(1, newPrefix)
+                stmt.setInt(2, oldPrefix.length + 1)
+                stmt.setInt(3, oldPrefix.length)
+                stmt.setString(4, oldPrefix)
+                affected += stmt.executeUpdate()
+            }
+        }
+        affected
     }
 
     fun countIllustrationPaths(filePath: String): Int = connect { db ->

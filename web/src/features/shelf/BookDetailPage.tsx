@@ -18,7 +18,6 @@ import { useConfirm } from '../../ui/ConfirmDialog'
 import { useEscapeKey } from '../../ui/useEscapeKey'
 import { readDetailTarget, type DetailTarget } from '../../app/router'
 import { BookInfoEditModal } from './BookInfoEditModal'
-import { BookIntroModal } from './BookIntroModal'
 import { RemoveBookConfirmModal } from './RemoveBookConfirmModal'
 import { BookTocModal } from './BookTocModal'
 import { VariableEditorModal } from './VariableEditorModal'
@@ -65,8 +64,6 @@ export function BookManageModal({
   onPickClearCache: (scope: ClearCacheScope) => Promise<void> | void
 }) {
   const [editingInfo, setEditingInfo] = useState(false)
-  /** 书籍详情（简介）单独开一个弹窗，而不是塞在管理面板里 */
-  const [introOpen, setIntroOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [refreshingDetails, setRefreshingDetails] = useState(false)
   /** 详情页标签（字数/状态/评分/分类）：服务端落库在 source_tags，刷新详情时更新。 */
@@ -419,14 +416,6 @@ export function BookManageModal({
               : detailsLoading
                 ? <p className="book-detail-intro-skeleton" aria-busy="true">加载中...</p>
                 : <p className="book-detail-intro-empty">这本书没有简介</p>}
-            <button
-              type="button"
-              className="book-detail-intro-more"
-              onClick={() => setIntroOpen(true)}
-            >
-              <span>书籍详情</span>
-              <Icon name="arrowRight" />
-            </button>
           </div>
         </div>
 
@@ -662,14 +651,6 @@ export function BookManageModal({
         )}
       </div>
     </div>
-    {introOpen && (
-      <BookIntroModal
-        item={item}
-        theme={theme}
-        onClose={() => setIntroOpen(false)}
-        onIntroUpdated={intro => onUpdateInfo({ ...item, intro: intro ?? undefined })}
-      />
-    )}
     {editingInfo && (
       <BookInfoEditModal
         item={item}

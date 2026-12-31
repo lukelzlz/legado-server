@@ -155,15 +155,14 @@ test('BookInfoMetaSearch - 简介编辑框使用界面字体而非等宽字体',
   assert.match(rule[1], /font-size:\s*13px/)
 })
 
-test('BookInfoMetaSearch - 编辑/简介弹窗作为详情页兄弟节点，遮罩后详情页仍可见', () => {
+test('BookInfoMetaSearch - 编辑弹窗作为详情页兄弟节点，遮罩后详情页仍可见', () => {
   const start = source.indexOf('function BookManageModal')
   const end = source.indexOf('export function BookDetailPage', start)
   assert.ok(start >= 0 && end > start, '未找到 BookManageModal')
   const body = source.slice(start, end)
-  assert.equal(/if \(introOpen\)\s*\{\s*return/.test(body), false, '简介弹窗不能提前 return 掉详情页')
   assert.equal(/if \(editingInfo\)\s*\{\s*return/.test(body), false, '编辑弹窗不能提前 return 掉详情页')
-  assert.ok(body.includes('{introOpen && ('), '简介弹窗必须与详情页同级渲染')
   assert.ok(body.includes('{editingInfo && ('), '编辑弹窗必须与详情页同级渲染')
+  assert.equal(body.includes('book-detail-intro-more'), false, '详情页简介下方不再重复渲染「书籍详情」按钮')
 })
 
 test('BookInfoMetaSearch - autoGrow 文本域必须在宽度变化后重算高度', () => {

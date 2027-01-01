@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -43,7 +44,7 @@ class BulkShelfCacheService(
 
     fun status(): BulkShelfCacheStatusResponse = BulkShelfCacheStatusResponse(
         running = states.values
-            .filter { jobs[it.action]?.isCompleted == false }
+            .filter { !it.cancelled && jobs[it.action]?.isActive == true }
             .map {
                 BulkShelfCacheRunning(it.action, it.total, it.processed.get(), it.current)
             },
@@ -73,9 +74,11 @@ class BulkShelfCacheService(
         val state = State(action, targets.size)
         var created: Job? = null
         jobs.compute(action) { _, existing ->
-            if (existing?.isCompleted == false) {
+            val existingState = states[action]
+            if (existing?.isActive == true && existingState?.cancelled != true) {
                 existing
             } else {
+                existing?.cancel()
                 launchJob(action, targets, state).also { created = it }
             }
         }
@@ -123,9 +126,9 @@ class BulkShelfCacheService(
         val state = states[action]
         val job = jobs[action]
         val total = state?.total ?: 0
-        // 先打标记再取消：run() 在入队后立刻能看到，避免取消与入队竞态时又起一个新任务。
+        // 先打标记再取消：status() 立即剔除，run() 在入队后也能立刻看到，避免取消后又被轮询复活成「处理中…」。
+        val wasRunning = job != null && job.isActive && state?.cancelled != true
         state?.cancelled = true
-        val wasRunning = job != null && !job.isCompleted
         job?.cancel()
         // 只取消当前书不够：启动续做队列 / 同类型其他任务也要一起停，否则后台还会一本本继续缓。
         val downstream = when (action) {
@@ -195,7 +198,9 @@ class BulkShelfCacheService(
 
     private suspend fun fetchIntro(item: BookshelfItem) {
         val details = withTimeoutOrNull(20_000) {
-            fetchBookDetails(database, runner, item.sourceId, item.bookUrl)
+            runInterruptible(Dispatchers.IO) {
+                fetchBookDetails(database, runner, item.sourceId, item.bookUrl)
+            }
         } ?: return
         runCatching { database.saveShelfSourceTags(item.sourceId, item.bookUrl, details.tags) }
         val intro = details.intro?.trim()?.takeIf { it.isNotEmpty() } ?: return
@@ -206,10 +211,14 @@ class BulkShelfCacheService(
         val source = database.getSource(item.sourceId) ?: return
         val book = database.bookContext(item.sourceId, item.bookUrl)
         withTimeoutOrNull(30_000) {
-            resolveBookChapters(
-                database, runner, item.sourceId, item.bookUrl, source.json,
-                book, tocUrlHint = item.tocUrl, ignoreCache = true,
-            )
+            runInterruptible(Dispatchers.IO) {
+                kotlinx.coroutines.runBlocking {
+                    resolveBookChapters(
+                        database, runner, item.sourceId, item.bookUrl, source.json,
+                        book, tocUrlHint = item.tocUrl, ignoreCache = true,
+                    )
+                }
+            }
         }
         database.persistBookVariables(book)
     }

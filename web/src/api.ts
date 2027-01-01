@@ -222,6 +222,12 @@ export type BulkShelfCacheStatus = { running: BulkShelfCacheRunning[] }
 export type ProgressMergeResponse = { source: 'file' | 'database'; progress?: ReadingProgress; fileFound: boolean; alignedIndex?: number }
 export type BookshelfItem = { sourceId: string; bookUrl: string; name: string; author?: string; tocUrl: string; coverKey?: string; coverUrl?: string; chapterIndex?: number; chapterTitle?: string; scrollPosition?: number; positionMs?: number | null; chapterPos?: number | null; lastReadAt: number; cachedChapters: number; totalChapters: number; cacheState: 'idle' | 'caching' | 'ready' | 'failed'; cacheError?: string; completed: boolean; intro?: string; sourceTags?: string[]; alternateSources?: SearchResult[]; groupName?: string; bookKind?: string; variable?: string; allowUpdate?: boolean; deleteAlert?: boolean; newChapters?: number; lastChapterTotal?: number; lastUpdateCheckAt?: number; updateSourceId?: string; updateBookUrl?: string; inVault?: boolean }
 export type VaultStatus = { hasPassword: boolean; unlocked: boolean; bookCount: number }
+export type AutoTaskSettings = {
+  autoCoverBackfill: boolean
+  autoRefreshIntro: boolean
+  autoRefreshToc: boolean
+  autoCheckShelfUpdate: boolean
+}
 export type BookshelfWrite = { sourceId: string; bookUrl: string; name: string; author?: string; tocUrl: string; coverUrl?: string; alternateSources?: SearchResult[]; groupName?: string; bookKind?: string; intro?: string; sourceKind?: string }
 
 /** 漫画清单项（P1）：**只有服务端 key**，上游地址留在服务端（防前端绕过缓存直连）。 */
@@ -1254,6 +1260,8 @@ export const api = {
   lockVault: () => request<VaultStatus>('/api/vault/lock', { method: 'POST' }),
   vaultBooks: () => request<BookshelfItem[]>('/api/vault/books'),
   setBooksVault: (books: Array<{ sourceId: string; bookUrl: string }>, inVault: boolean) => request<{ affected: number; inVault: boolean }>('/api/bookshelf/vault', { method: 'PUT', body: JSON.stringify({ books, inVault }) }),
+  autoTaskSettings: () => request<AutoTaskSettings>('/api/auto-tasks/settings'),
+  updateAutoTaskSettings: (patch: Partial<AutoTaskSettings>) => request<AutoTaskSettings>('/api/auto-tasks/settings', { method: 'PUT', body: JSON.stringify(patch) }),
   deleteBookGroup: (name: string) => request<void>(`/api/bookshelf/groups?name=${encodeURIComponent(name)}`, { method: 'DELETE' }),
   updateBookGroup: (sourceId: string, bookUrl: string, groupName?: string | null) => request<BookshelfItem>('/api/bookshelf/group', { method: 'PUT', body: JSON.stringify({ sourceId, bookUrl, groupName }) }),
   batchBookshelf: (data: BookshelfBatchRequest) => request<{ affected: number }>('/api/bookshelf/batch', { method: 'POST', body: JSON.stringify(data) }),

@@ -253,7 +253,31 @@
 .rules-page-container .source-sidebar-top-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1);
+  gap: 6px;
+}
+
+.rules-page-container .source-sidebar-top-actions .subtle-button {
+  flex: 1 1 auto;
+  flex-direction: row;
+  min-width: max-content;
+  min-height: 32px;
+  height: 32px;
+  padding: 0 10px;
+  gap: 5px;
+  border-radius: 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.rules-page-container .source-sidebar-top-actions .subtle-button span {
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.rules-page-container .source-sidebar-top-actions .subtle-button svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
 }
 
 .rules-page-container .rules-action-row {

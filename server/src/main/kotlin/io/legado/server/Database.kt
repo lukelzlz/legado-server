@@ -372,26 +372,40 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
      * - 聚合用 `collate nocase`：范围过滤（[listSearchSourceRecords]）本身就是大小写不敏感的，
      *   若这里区分大小写，列表会把 `News`/`news` 显示成两组、而点选任一组都会同时命中两者。
      */
+    private fun splitSourceGroupTags(raw: String?): List<String> =
+        raw.orEmpty()
+            .split(',', '，', ';', '；')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+
     fun listSourceGroups(): List<SourceGroupSummary> = connect { db ->
+        data class GroupAcc(var displayName: String, var sourceCount: Int, var enabledCount: Int)
+        val grouped = linkedMapOf<String, GroupAcc>()
         db.prepareStatement(
             """
-            select min(trim(source_group)) as group_name,
-                   count(*) as source_count,
-                   sum(case when enabled = 1 then 1 else 0 end) as enabled_count
+            select source_group, enabled
             from source
             where source_group is not null and trim(source_group) <> ''
-            group by lower(trim(source_group))
-            order by group_name
             """.trimIndent()
         ).use { statement ->
             statement.executeQuery().use { rs ->
-                buildList {
-                    while (rs.next()) {
-                        add(SourceGroupSummary(name = rs.getString(1), sourceCount = rs.getInt(2), enabledCount = rs.getInt(3)))
+                while (rs.next()) {
+                    val rawGroup = rs.getString(1)
+                    val enabled = rs.getInt(2) == 1
+                    splitSourceGroupTags(rawGroup).forEach { tag ->
+                        val key = tag.lowercase()
+                        val acc = grouped.getOrPut(key) { GroupAcc(tag, 0, 0) }
+                        if (tag < acc.displayName) acc.displayName = tag
+                        acc.sourceCount++
+                        if (enabled) acc.enabledCount++
                     }
                 }
             }
         }
+        grouped.values
+            .sortedBy { it.displayName }
+            .map { SourceGroupSummary(name = it.displayName, sourceCount = it.sourceCount, enabledCount = it.enabledCount) }
     }
 
     /**
@@ -498,20 +512,26 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
         }
 
         if (groupNames.isNotEmpty()) {
-            val groupConditions = mutableListOf<String>()
-            val params = mutableListOf<String>()
-            groupNames.forEach { group ->
-                if (group == SourceGroupFilter.UNGROUPED) {
-                    groupConditions += "(source_group is null or trim(source_group) = '')"
-                } else {
-                    groupConditions += "source_group = ? collate nocase"
-                    params += group
+            val wantUngrouped = groupNames.any { it == SourceGroupFilter.UNGROUPED }
+            val wantLower = groupNames.filter { it != SourceGroupFilter.UNGROUPED }.map { it.lowercase() }.toSet()
+            db.prepareStatement(
+                "select id, payload, version, updated_at, source_group from source where enabled = 1 order by name collate nocase"
+            ).use { statement ->
+                statement.executeQuery().use { rs ->
+                    while (rs.next()) {
+                        val tags = splitSourceGroupTags(rs.getString(5))
+                        val matched = if (tags.isEmpty()) {
+                            wantUngrouped
+                        } else {
+                            tags.any { it.lowercase() in wantLower }
+                        }
+                        if (matched) {
+                            val id = rs.getString(1)
+                            result.putIfAbsent(id, SourceRecord(id, rs.getString(2), rs.getLong(3), rs.getLong(4)))
+                        }
+                    }
                 }
             }
-            read(
-                "select id, payload, version, updated_at from source where enabled = 1 and (${groupConditions.joinToString(" or ")}) order by name collate nocase",
-                params,
-            )
         }
         ids.chunked(500).forEach { chunk ->
             val placeholders = chunk.joinToString(",") { "?" }
@@ -1760,6 +1780,45 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             }
         }
     }
+    fun isAutoCoverBackfillEnabled(): Boolean = getSetting(SETTING_AUTO_COVER_BACKFILL)?.trim()?.lowercase() != "false"
+
+    fun setAutoCoverBackfillEnabled(enabled: Boolean) {
+        setSetting(SETTING_AUTO_COVER_BACKFILL, if (enabled) "true" else "false")
+    }
+
+    fun isAutoRefreshIntroEnabled(): Boolean = getSetting(SETTING_AUTO_REFRESH_INTRO)?.trim()?.lowercase() != "false"
+
+    fun setAutoRefreshIntroEnabled(enabled: Boolean) {
+        setSetting(SETTING_AUTO_REFRESH_INTRO, if (enabled) "true" else "false")
+    }
+
+    fun isAutoRefreshTocEnabled(): Boolean = getSetting(SETTING_AUTO_REFRESH_TOC)?.trim()?.lowercase() != "false"
+
+    fun setAutoRefreshTocEnabled(enabled: Boolean) {
+        setSetting(SETTING_AUTO_REFRESH_TOC, if (enabled) "true" else "false")
+    }
+
+    fun isAutoCheckShelfUpdateEnabled(): Boolean = getSetting(SETTING_AUTO_CHECK_SHELF_UPDATE)?.trim()?.lowercase() != "false"
+
+    fun setAutoCheckShelfUpdateEnabled(enabled: Boolean) {
+        setSetting(SETTING_AUTO_CHECK_SHELF_UPDATE, if (enabled) "true" else "false")
+    }
+
+    fun getAutoTaskSettings(): AutoTaskSettings = AutoTaskSettings(
+        autoCoverBackfill = isAutoCoverBackfillEnabled(),
+        autoRefreshIntro = isAutoRefreshIntroEnabled(),
+        autoRefreshToc = isAutoRefreshTocEnabled(),
+        autoCheckShelfUpdate = isAutoCheckShelfUpdateEnabled(),
+    )
+
+    fun updateAutoTaskSettings(patch: AutoTaskSettingsPatch): AutoTaskSettings {
+        patch.autoCoverBackfill?.let(::setAutoCoverBackfillEnabled)
+        patch.autoRefreshIntro?.let(::setAutoRefreshIntroEnabled)
+        patch.autoRefreshToc?.let(::setAutoRefreshTocEnabled)
+        patch.autoCheckShelfUpdate?.let(::setAutoCheckShelfUpdateEnabled)
+        return getAutoTaskSettings()
+    }
+
     fun hasVaultPassword(): Boolean = !getSetting(SETTING_VAULT_PASSWORD_HASH).isNullOrBlank()
 
     fun setVaultPassword(password: String) {
@@ -5588,6 +5647,10 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
          */
         const val CUSTOM_VARIABLE_KEY = "custom"
         const val SETTING_VAULT_PASSWORD_HASH = "privacy_vault_password_hash"
+        const val SETTING_AUTO_COVER_BACKFILL = "auto_cover_backfill"
+        const val SETTING_AUTO_REFRESH_INTRO = "auto_refresh_intro"
+        const val SETTING_AUTO_REFRESH_TOC = "auto_refresh_toc"
+        const val SETTING_AUTO_CHECK_SHELF_UPDATE = "auto_check_shelf_update"
 
         private const val SESSION_TTL = 30L * 24 * 60 * 60 * 1000
         /** 漫画章节清单的列顺序必须与 `toMangaChapter()` 的取值下标逐一对齐。 */

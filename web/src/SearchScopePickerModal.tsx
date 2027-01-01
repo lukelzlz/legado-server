@@ -11,8 +11,15 @@ export interface SearchScopePickerModalProps {
 }
 
 export function selectedGroupForSource(item: Pick<SourceSummary, 'group'>, selectedGroups: string[]) {
-  const group = item.group?.trim() || UNGROUPED_SOURCE_GROUP
-  return selectedGroups.find(selected => selected.toLowerCase() === group.toLowerCase())
+  const tags = (item.group || '')
+    .split(/[,，;；]/)
+    .map(part => part.trim())
+    .filter(Boolean)
+  if (tags.length === 0) {
+    return selectedGroups.find(selected => selected.toLowerCase() === UNGROUPED_SOURCE_GROUP.toLowerCase())
+  }
+  const tagSet = new Set(tags.map(tag => tag.toLowerCase()))
+  return selectedGroups.find(selected => tagSet.has(selected.toLowerCase()))
 }
 
 export function expandGroupWithoutSource(

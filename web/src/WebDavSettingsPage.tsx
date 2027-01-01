@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, joinWebDavPath, webDavFileUrl, WebDavInfo, ProgressSyncSettings, BackupExportSettings, AutoCacheSettings, BulkShelfCacheAction, BulkShelfCacheRunning } from './api'
+import { api, joinWebDavPath, webDavFileUrl, WebDavInfo, ProgressSyncSettings, BackupExportSettings, AutoCacheSettings, AutoTaskSettings, BulkShelfCacheAction, BulkShelfCacheRunning } from './api'
 import { toast } from './Toast'
 import { backupImportNotes } from './backupImportNotes'
 import { Icon } from './icons'
@@ -182,6 +182,8 @@ export function WebDavSettingsPage({
   const [autoCacheSaving, setAutoCacheSaving] = useState<AutoCacheKind | null>(null)
   /** 勾选类开关的忙碌标记：不改任何按钮文案，因此不会有宽度变化引起的重排 */
   const [autoCacheBusy, setAutoCacheBusy] = useState(false)
+  const [autoTaskSettings, setAutoTaskSettings] = useState<AutoTaskSettings | null>(null)
+  const [autoTaskBusy, setAutoTaskBusy] = useState(false)
   /** 文件页「调试」区域：当前正在触发的批量缓存动作。 */
   const [bulkCacheBusy, setBulkCacheBusy] = useState<BulkShelfCacheAction | null>(null)
   /** 服务端正在运行的批量缓存动作（用于显示进度与启用对应取消按钮）。 */
@@ -541,9 +543,36 @@ export function WebDavSettingsPage({
     void loadExportSettings()
   }, [loadExportSettings])
 
+  const loadAutoTaskSettings = useCallback(async () => {
+    try {
+      setAutoTaskSettings(await api.autoTaskSettings())
+    } catch {
+      // 读不到后台任务开关时不阻塞文件页其它功能
+    }
+  }, [])
+
+  const handleToggleAutoTask = async (key: keyof AutoTaskSettings, checked: boolean) => {
+    const prev = autoTaskSettings
+    if (prev) setAutoTaskSettings({ ...prev, [key]: checked })
+    setAutoTaskBusy(true)
+    try {
+      const saved = await api.updateAutoTaskSettings({ [key]: checked })
+      setAutoTaskSettings(saved)
+    } catch (error) {
+      if (prev) setAutoTaskSettings(prev)
+      toast.error(error instanceof Error ? error.message : '保存设置失败')
+    } finally {
+      setAutoTaskBusy(false)
+    }
+  }
+
   useEffect(() => {
     void loadAutoCacheSettings()
   }, [loadAutoCacheSettings])
+
+  useEffect(() => {
+    void loadAutoTaskSettings()
+  }, [loadAutoTaskSettings])
 
   const refresh = () => void load(path)
 
@@ -1222,6 +1251,31 @@ export function WebDavSettingsPage({
         <small className="progress-sync-hint">
           「忽略内存大小限制」勾上后，这本自动缓存的书会被 pin 住、不会被缓存清理淘汰（漫画与有声各自的配额限制不再生效）。小说的正文缓存不占图/音配额，因此没有这一项。
         </small>
+
+        <div style={{ marginTop: 12, padding: 14, border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)', background: 'var(--surface-muted)' }}>
+          <h3 className="auto-cache-group-title" style={{ margin: '0 0 10px' }}>自动维护任务</h3>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {([
+              { key: 'autoCoverBackfill' as const, label: '自动补封面（后台定时自愈与备份导入自动补抓）' },
+              { key: 'autoRefreshIntro' as const, label: '每日 00:00 自动刷新书籍简介与标签' },
+              { key: 'autoRefreshToc' as const, label: '每日 00:00 自动刷新书籍目录' },
+              { key: 'autoCheckShelfUpdate' as const, label: '打开书架时自动检查未完结书籍更新' },
+            ]).map(task => (
+              <label className="export-auto-switch" key={task.key}>
+                <input
+                  type="checkbox"
+                  checked={autoTaskSettings ? autoTaskSettings[task.key] : true}
+                  onChange={e => void handleToggleAutoTask(task.key, e.target.checked)}
+                  disabled={autoTaskBusy || autoTaskSettings === null}
+                />
+                <span>{task.label}</span>
+              </label>
+            ))}
+          </div>
+          <small className="progress-sync-hint">
+            各项开关独立生效，勾选后立即保存；手动「请求封面」「刷新」与手动检查更新不受影响。
+          </small>
+        </div>
       </section>
 
       {onOpenOfflineCache && (

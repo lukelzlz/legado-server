@@ -79,8 +79,8 @@ test('loading states - 清除缓存范围弹窗 (main.tsx) 选中清理项转圈
 test('loading states - 本地书重新解析与重洗正文 (main.tsx) 转圈与禁用保护', () => {
   const src = sourceOf('features/shelf/BookDetailPage.tsx')
 
-  assert.ok(src.includes('recleaning ? <ButtonSpinner size={14} /> : <Icon name="arrowRight" />'), '重新清洗中右侧箭头必须替换为 ButtonSpinner')
-  assert.ok(src.includes('reparsing ? <ButtonSpinner size={14} /> : <Icon name="arrowRight" />'), '重新解析中右侧箭头必须替换为 ButtonSpinner')
+  assert.ok(src.includes('recleaning && <ButtonSpinner size={14} />'), '重新清洗中必须渲染 ButtonSpinner')
+  assert.ok(src.includes('reparsing && <ButtonSpinner size={14} />'), '重新解析中必须渲染 ButtonSpinner')
   assert.ok(src.includes('recleaning ? \'is-loading\' : \'\''), '重新清洗行必须携带 is-loading')
   assert.ok(src.includes('reparsing ? \'is-loading\' : \'\''), '重新解析行必须携带 is-loading')
 })

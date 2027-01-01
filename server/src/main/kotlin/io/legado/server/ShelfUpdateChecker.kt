@@ -86,6 +86,9 @@ class ShelfUpdateChecker(
      * 同一本书 60 秒内不重复查询（除非 [force] 为 true），避免频繁切换页面打爆书源。
      */
     fun trigger(force: Boolean = false): Trigger {
+        if (!force && !database.isAutoCheckShelfUpdateEnabled()) {
+            return Trigger(started = false, reason = "disabled")
+        }
         if (!running.compareAndSet(false, true)) {
             return Trigger(started = false, reason = "already_running")
         }

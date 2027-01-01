@@ -389,6 +389,21 @@ fun Route.apiRoutes(
                 call.respond(bookshelfWithMediaCache(database, mangaPrefetch, audioPrefetch, vaultOnly = true))
             }
         }
+        route("/auto-tasks") {
+            get("/settings") {
+                if (auth.requireSession(call) == null) return@get
+                call.respond(database.getAutoTaskSettings())
+            }
+            put("/settings") {
+                if (auth.requireSession(call, csrfRequired = true) == null) return@put
+                val request = runCatching { call.receive<AutoTaskSettingsPatch>() }.getOrNull()
+                if (request == null) {
+                    call.respondApiError(HttpStatusCode.BadRequest, "invalid_auto_task_settings", "缺少自动任务设置")
+                    return@put
+                }
+                call.respond(database.updateAutoTaskSettings(request))
+            }
+        }
         route("/explore") {
             get("/sources") {
                 if (auth.requireSession(call) == null) return@get
@@ -1002,8 +1017,8 @@ fun Route.apiRoutes(
             val mode = request.mode.trim().lowercase()
             val sourceId = request.sourceId?.trim()?.takeIf { it.isNotEmpty() }
             val bookUrl = request.bookUrl?.trim()?.takeIf { it.isNotEmpty() }
-            // 多取一条用于判断"是否被截断"，不为统计单独跑一次 count(*)。
-            val probe = limit + 1
+            // 多取一条用于判断"是否被截断"，不为统计单独跑一次 count(*)；避免 Int.MAX_VALUE + 1 溢出为负数。
+            val probe = if (limit == Int.MAX_VALUE) Int.MAX_VALUE else limit + 1
             val hits = try {
                 when (mode) {
                     "shelf" -> database.searchShelf(query, probe)
@@ -1020,7 +1035,7 @@ fun Route.apiRoutes(
                 call.respondApiError(HttpStatusCode.InternalServerError, "search_failed", "搜索失败，请稍后重试")
                 return@post
             }
-            val truncated = hits.size > limit
+            val truncated = limit != Int.MAX_VALUE && hits.size > limit
             val items = if (truncated) hits.take(limit) else hits
             call.respond(SearchResponse(items = items, total = items.size, truncated = truncated))
         }
@@ -1046,12 +1061,12 @@ fun Route.apiRoutes(
             val request = (incoming.receive() as? Frame.Text)?.readText()?.let { text -> runCatching { Json.decodeFromString<SearchRequest>(text) }.getOrNull() }
             val kw = request?.effectiveKeyword
             if (kw.isNullOrBlank()) {
-                send(Frame.Text(Json.encodeToString(SearchStreamEvent("error", message = "请输入搜索关键词"))))
+                send(Frame.Text(searchStreamJson.encodeToString(SearchStreamEvent("error", message = "请输入搜索关键词"))))
                 close(CloseReason(CloseReason.Codes.CANNOT_ACCEPT, "搜索条件无效"))
                 return@webSocket
             }
             val sourceRecords = database.listSearchSourceRecordsForScope(request.sourceIds, request.groups, request.group)
-            send(Frame.Text(Json.encodeToString(SearchStreamEvent("start", totalSources = sourceRecords.size))))
+            send(Frame.Text(searchStreamJson.encodeToString(SearchStreamEvent("start", totalSources = sourceRecords.size))))
             coroutineScope {
                 val events = Channel<SearchStreamEvent>(Channel.BUFFERED)
                 val counters = SearchStreamCounters(sourceRecords.size)
@@ -1091,7 +1106,7 @@ fun Route.apiRoutes(
                     }
                 }
                 try {
-                    for (event in events) send(Frame.Text(Json.encodeToString(event)))
+                    for (event in events) send(Frame.Text(searchStreamJson.encodeToString(event)))
                 } catch (_: Throwable) {
                     // Socket closed or disconnected
                 } finally {
@@ -3692,6 +3707,8 @@ private fun validateSubscriptionUrl(value: String) {
 
 /** 订阅源在内置浏览器里的会话 id 前缀（与书源 id 分开命名空间）。 */
 internal const val RSS_BROWSER_PREFIX = "rss::"
+
+private val searchStreamJson = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
 
 private const val SEARCH_TIMEOUT_MS = 30_000L
 

@@ -370,6 +370,35 @@ class SourceGroupTest {
         }
     }
 
+    @Test
+    fun `comma-separated source groups are split for listing and scoped search`() {
+        val path = temporaryDatabase()
+        val database = Database(path)
+        try {
+            database.initialize("password-for-test")
+            importGrouped(
+                database,
+                listOf(
+                    sourceJson("https://multi.example", "光澜聚合", "聚合,番茄,七猫"),
+                    sourceJson("https://disabled.example", "停用源", "聚合,书旗", enabled = false),
+                ),
+            )
+
+            val groups = database.listSourceGroups().associateBy { it.name }
+            assertEquals(setOf("聚合", "番茄", "七猫", "书旗"), groups.keys)
+            assertEquals(2, groups["聚合"]?.sourceCount)
+            assertEquals(1, groups["聚合"]?.enabledCount)
+            assertEquals(1, groups["番茄"]?.enabledCount)
+            assertEquals(0, groups["书旗"]?.enabledCount)
+
+            val matched = database.listSearchSourceRecordsForScope(sourceIds = null, groups = listOf("番茄"))
+            assertEquals(listOf("https://multi.example"), matched.map { it.id })
+        } finally {
+            database.close()
+            Files.deleteIfExists(java.nio.file.Path.of(path))
+        }
+    }
+
     private fun temporaryDatabase(): String = Files.createTempFile("legado-source-group-test", ".sqlite").toString()
 
     /** 备份导入路径的语义：采用书源自带的 `bookSourceGroup`。 */

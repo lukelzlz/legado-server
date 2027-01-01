@@ -47,6 +47,9 @@ export type GlobalSearchModalProps = {
 /** 输入框 debounce（用户指定 300ms）。 */
 const SEARCH_DEBOUNCE_MS = 300
 
+/** 分批渲染上限：服务端保留全部命中，前端每次先渲染 100 条，滚动到底部再增量追加，避免单字搜索挂载数千 DOM 卡死。 */
+const RENDER_PAGE_SIZE = 100
+
 /** 把命中的关键词包成 `<mark>`；没命中就原样返回。 */
 function highlightSnippet(text: string, query: string): React.ReactNode {
   const needle = query.trim()
@@ -74,15 +77,24 @@ export function GlobalSearchModal({
   )
   const [mode, setMode] = useState<LocalSearchMode>(available[0])
   const [query, setQuery] = useState('')
+  /** 与当前 `items` 匹配的查询词：输入框修改或 IME 组词时绝不拿新词去重绘/重跑高亮正则。 */
+  const [itemsQuery, setItemsQuery] = useState('')
   const [items, setItems] = useState<LocalSearchHit[]>([])
+  const [visibleCount, setVisibleCount] = useState(RENDER_PAGE_SIZE)
   const [truncated, setTruncated] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   /** 是否已经真正发过一次查询（区分「还没搜」与「搜了没结果」）。 */
   const [searched, setSearched] = useState(false)
+  /** 中文输入法组词期间暂停触发查询，避免中间拼音单字母扫爆正文缓存。 */
+  const [composing, setComposing] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const backdropRef = useRef<HTMLDivElement>(null)
   const resultsRef = useRef<HTMLDivElement>(null)
+  const onPickRef = useRef(onPick)
+  onPickRef.current = onPick
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
   /** 「重试」按钮：只是让下面的查询 effect 再跑一次。 */
   const [retryTick, setRetryTick] = useState(0)
 
@@ -123,6 +135,8 @@ export function GlobalSearchModal({
    */
   useEffect(() => {
     setItems([])
+    setItemsQuery('')
+    setVisibleCount(RENDER_PAGE_SIZE)
     setTruncated(false)
     setSearched(false)
     setError('')
@@ -133,7 +147,7 @@ export function GlobalSearchModal({
   useEffect(() => {
     const list = resultsRef.current
     if (list) list.scrollTop = 0
-  }, [mode, query, items])
+  }, [mode, items])
 
   // Rely on CSS overscroll-behavior: contain to block background scroll bleed.
 
@@ -147,10 +161,13 @@ export function GlobalSearchModal({
   const bookUrl = scope?.bookUrl ?? ''
 
   useEffect(() => {
+    if (composing) return
     const trimmed = query.trim()
     if (!trimmed) {
       // 空查询不发请求（服务端也会直接回空，但没必要占一次往返）
       setItems([])
+      setItemsQuery('')
+      setVisibleCount(RENDER_PAGE_SIZE)
       setTruncated(false)
       setSearched(false)
       setError('')
@@ -174,12 +191,16 @@ export function GlobalSearchModal({
         .then(result => {
           if (controller.signal.aborted) return
           setItems(result.items ?? [])
+          setItemsQuery(trimmed)
+          setVisibleCount(RENDER_PAGE_SIZE)
           setTruncated(Boolean(result.truncated))
           setSearched(true)
         })
         .catch(err => {
           if (controller.signal.aborted) return
           setItems([])
+          setItemsQuery(trimmed)
+          setVisibleCount(RENDER_PAGE_SIZE)
           setTruncated(false)
           setSearched(true)
           setError(err instanceof Error ? err.message : '搜索失败')
@@ -193,7 +214,7 @@ export function GlobalSearchModal({
       controller.abort()
       setLoading(false)
     }
-  }, [query, mode, sourceId, bookUrl, retryTick])
+  }, [query, mode, sourceId, bookUrl, retryTick, composing])
 
   const modeLabel = (value: LocalSearchMode): string => {
     if (value === 'shelf') return '书架'
@@ -207,9 +228,50 @@ export function GlobalSearchModal({
     return '在已缓存的正文里查找（只包含缓存过的章节）'
   }
 
-  const pick = (hit: LocalSearchHit) => {
-    onPick(hit)
-    onClose()
+  const renderedItems = useMemo(() => {
+    const slice = items.slice(0, visibleCount)
+    return slice.map((hit, index) => (
+      <button
+        key={`${hit.sourceId}\u0000${hit.bookUrl}\u0000${hit.chapterUrl ?? ''}\u0000${index}`}
+        type="button"
+        className={`global-search-item global-search-item-${hit.kind}`}
+        onClick={() => {
+          onPickRef.current(hit)
+          onCloseRef.current()
+        }}
+      >
+        {hit.kind === 'shelf' ? (
+          <>
+            <span className="global-search-cover">
+              <BookCover coverKey={hit.coverKey} name={hit.bookName || ''} className="global-search-cover-img" fallbackClassName="global-search-cover-fallback" />
+            </span>
+            <span className="global-search-body">
+              <strong className="global-search-book-name">{hit.bookName}</strong>
+              <small className="global-search-book-author">{hit.bookAuthor || '未知作者'}</small>
+            </span>
+          </>
+        ) : (
+          <span className="global-search-body">
+            <strong className="global-search-book-name">{hit.bookName || '未知书名'}</strong>
+            <span className="global-search-chapter">{chapterLabel(hit)}</span>
+            {hit.kind === 'content' && hit.snippet && (
+              <span className="global-search-snippet">{highlightSnippet(hit.snippet, itemsQuery)}</span>
+            )}
+          </span>
+        )}
+        <Icon name="arrowRight" />
+      </button>
+    ))
+  }, [items, itemsQuery, visibleCount])
+
+  const hasMoreToRender = items.length > visibleCount
+
+  const handleResultsScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    if (!hasMoreToRender) return
+    const el = event.currentTarget
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 240) {
+      setVisibleCount(prev => Math.min(items.length, prev + RENDER_PAGE_SIZE))
+    }
   }
 
   const chapterLabel = (hit: LocalSearchHit): string => {
@@ -270,6 +332,11 @@ export function GlobalSearchModal({
             ref={inputRef}
             value={query}
             onChange={event => setQuery(event.target.value)}
+            onCompositionStart={() => setComposing(true)}
+            onCompositionEnd={event => {
+              setComposing(false)
+              setQuery(event.currentTarget.value)
+            }}
             placeholder="输入书名、作者或章节关键字…"
             aria-label={hintOf(mode)}
           />
@@ -288,7 +355,7 @@ export function GlobalSearchModal({
 
         <p className="global-search-hint">{hintOf(mode)}</p>
 
-        <div className="global-search-results" ref={resultsRef}>
+        <div className="global-search-results" ref={resultsRef} onScroll={handleResultsScroll}>
           {loading && items.length === 0 && <p className="reader-status">正在搜索…</p>}
           {!loading && error && (
             <div className="global-search-error">
@@ -302,35 +369,17 @@ export function GlobalSearchModal({
           {!loading && !error && searched && items.length === 0 && (
             <p className="reader-status">没有找到匹配的内容</p>
           )}
-          {items.map((hit, index) => (
+          {renderedItems}
+          {hasMoreToRender && (
             <button
-              key={`${hit.sourceId}\u0000${hit.bookUrl}\u0000${hit.chapterUrl ?? ''}\u0000${index}`}
               type="button"
-              className={`global-search-item global-search-item-${hit.kind}`}
-              onClick={() => pick(hit)}
+              className="subtle-button"
+              onClick={() => setVisibleCount(prev => Math.min(items.length, prev + RENDER_PAGE_SIZE))}
+              style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}
             >
-              {hit.kind === 'shelf' ? (
-                <>
-                  <span className="global-search-cover">
-                    <BookCover coverKey={hit.coverKey} name={hit.bookName || ''} className="global-search-cover-img" fallbackClassName="global-search-cover-fallback" />
-                  </span>
-                  <span className="global-search-body">
-                    <strong className="global-search-book-name">{hit.bookName}</strong>
-                    <small className="global-search-book-author">{hit.bookAuthor || '未知作者'}</small>
-                  </span>
-                </>
-              ) : (
-                <span className="global-search-body">
-                  <strong className="global-search-book-name">{hit.bookName || '未知书名'}</strong>
-                  <span className="global-search-chapter">{chapterLabel(hit)}</span>
-                  {hit.kind === 'content' && hit.snippet && (
-                    <span className="global-search-snippet">{highlightSnippet(hit.snippet, query)}</span>
-                  )}
-                </span>
-              )}
-              <Icon name="arrowRight" />
+              {`显示更多（已显示 ${Math.min(visibleCount, items.length)} / ${items.length} 条）`}
             </button>
-          ))}
+          )}
           {truncated && (
             <p className="global-search-truncated">
               结果过多，只显示了一部分，请细化关键词

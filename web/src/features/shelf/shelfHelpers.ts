@@ -68,11 +68,13 @@ export function computeBookProgressPercent(item: {
   completed?: boolean
   chapterIndex?: number
   totalChapters?: number
+  lastChapterTotal?: number
   cachedChapters?: number
 }): number {
   if (item.completed) return 100
   if (typeof item.chapterIndex !== 'number' || item.chapterIndex < 0) return 0
-  const total = Math.max(1, item.totalChapters || item.cachedChapters || 1)
+  const total = Math.max(item.totalChapters || 0, item.lastChapterTotal || 0, item.cachedChapters || 0)
+  if (total <= 0) return 0
   return Math.max(0, Math.min(100, Math.round(((item.chapterIndex + 1) / total) * 100)))
 }
 

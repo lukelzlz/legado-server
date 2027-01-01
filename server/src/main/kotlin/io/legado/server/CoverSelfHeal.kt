@@ -96,6 +96,10 @@ class CoverSelfHeal(
      */
     fun runOnce(force: Boolean = false, limitOverride: Int? = null): CoverSelfHealResult {
         if (!enabled) return CoverSelfHealResult(ran = false)
+        if (!force && !database.isAutoCoverBackfillEnabled()) {
+            note("cover self-heal: skipped (auto cover backfill disabled in settings)")
+            return CoverSelfHealResult(ran = false, round = rounds.get())
+        }
         // 上一轮还没跑完（手动触发撞上定时巡检）⇒ 直接让路，不重复请求同一批上游。
         if (!running.compareAndSet(false, true)) {
             note("cover self-heal: skipped (previous round still running)")

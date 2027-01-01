@@ -157,16 +157,14 @@ test('BookManageModal - online book renders editorial hero, progress bar, cache 
   assert.ok(html.includes('book-detail-progress-track'))
   assert.ok(html.includes('book-detail-group-pill'))
   assert.ok(html.includes('shelf-card-tag-novel'))
-  assert.ok(html.includes('重新缓存 / 校验全本'))
-  assert.ok(html.includes('清除缓存'))
-  assert.equal(html.includes('重新解析本地文件'), false)
-  assert.equal(html.includes('manage-sheet-actions" hidden'), false, '操作区不应再隐藏')
+  assert.ok(html.includes('书籍信息编辑'), '右上角应展示编辑书籍信息快捷按钮')
+  assert.equal(html.includes('book-detail-secondary-actions'), false, '简介下方不再平铺冗余操作卡片')
 })
 
-test('BookManageModal - local book hides cache/clear and renders reparse-local action', () => {
+test('BookManageModal - local book shows local tag and zero-total progress stays 0%', () => {
   const html = renderToStaticMarkup(
     React.createElement(BookManageModal, {
-      item: sampleBook({ sourceId: 'loc_book', bookUrl: 'local://demo.epub', bookKind: 'local' }),
+      item: sampleBook({ sourceId: 'loc_book', bookUrl: 'local://demo.epub', bookKind: 'local', totalChapters: 0, cachedChapters: 0, chapterIndex: 6, completed: false }),
       groups: [],
       theme: 'paper',
       inShelf: true,
@@ -187,9 +185,8 @@ test('BookManageModal - local book hides cache/clear and renders reparse-local a
     }),
   )
   assert.ok(html.includes('shelf-card-tag-local'))
-  assert.ok(html.includes('重新解析本地文件'))
-  assert.equal(html.includes('离线缓存全本'), false)
-  assert.equal(html.includes('清除缓存'), false)
+  assert.ok(html.includes('aria-valuenow="0"'), '总章数为 0 时进度条不得虚报 100%')
+  assert.equal(html.includes('已读 100%'), false)
 })
 
 test('BookDetailPage - SSR renders first-class book-detail-route container', () => {

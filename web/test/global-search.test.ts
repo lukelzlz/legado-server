@@ -79,8 +79,10 @@ test('GlobalSearchModal - 三种结果各有对应展示（封面 / 章名 / 高
   assert.match(modal, /hit\.kind === 'shelf' \?/)
   assert.match(modal, /<BookCover coverKey=\{hit\.coverKey\}/)
   assert.match(modal, /global-search-chapter/)
-  assert.match(modal, /highlightSnippet\(hit\.snippet, query\)/)
+  assert.match(modal, /highlightSnippet\(hit\.snippet, itemsQuery\)/)
   assert.match(modal, /<mark key=\{index\} className="global-search-mark">/)
+  assert.match(modal, /onCompositionStart/)
+  assert.match(modal, /const RENDER_PAGE_SIZE = 100/)
 })
 
 test('GlobalSearchModal - 空态 / 加载态 / 错误态三件套都在', () => {

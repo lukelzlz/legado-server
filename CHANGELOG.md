@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.1.0](https://github.com/lukelzlz/legado-server/compare/v1.0.0...v1.1.0) (2027-01-01)
+
+
+### Features
+
+* **cover:** 支持在设置页开关自动补封面 ([#135](https://github.com/lukelzlz/legado-server/issues/135)) ([f5437b6](https://github.com/lukelzlz/legado-server/commit/f5437b6da44f9048a019951b5c9b85a315e1d084))
+* **search:** PostgreSQL 后台构建中文正文索引 ([#142](https://github.com/lukelzlz/legado-server/issues/142)) ([a204ca7](https://github.com/lukelzlz/legado-server/commit/a204ca7f1a449ccd73bc7012baa30c73aa66cb11))
+* **shelf:** 修正分组隐藏语义并新增独立密码隐私空间 ([#136](https://github.com/lukelzlz/legado-server/issues/136)) ([9e546a2](https://github.com/lukelzlz/legado-server/commit/9e546a221c9163a46dfeba42bbb10bfe130ce461))
+* 支持视频书源播放、书架即时更新提醒与默认打开书架 ([#130](https://github.com/lukelzlz/legado-server/issues/130)) ([bcdd4ec](https://github.com/lukelzlz/legado-server/commit/bcdd4ec2358d09a9a6be8fce7797cd2e8b4af15e))
+* 数据目录默认值、分卷缓存与 emoji 路径修复 ([#141](https://github.com/lukelzlz/legado-server/issues/141)) ([6748a32](https://github.com/lukelzlz/legado-server/commit/6748a32d50a8d85648be108df88ce07e12d85c4d))
+
+
+### Bug Fixes
+
+* **cache,search:** 修复批量调试缓存无法取消卡死与换源扫描显示 undefined ([#139](https://github.com/lukelzlz/legado-server/issues/139)) ([b556d1d](https://github.com/lukelzlz/legado-server/commit/b556d1db481ca2cf63bcedcd9d6569aa24bf8ccb))
+* **search:** 修复书架正文搜索修改关键词卡死与 LIMIT 溢出 ([#140](https://github.com/lukelzlz/legado-server/issues/140)) ([8e79f9a](https://github.com/lukelzlz/legado-server/commit/8e79f9a8f744ecea273ecfe493c912b0be0227bb))
+* **search:** 修复全局搜索结果渲染时 chapterLabel 触发 TDZ 崩溃 ([#143](https://github.com/lukelzlz/legado-server/issues/143)) ([9c2daad](https://github.com/lukelzlz/legado-server/commit/9c2daad04ab4069159bf44ddaf0b566caf28b0f6))
+* **ui:** 精简书籍详情页、修复进度条/多分组搜索及侧栏按钮排版 ([#134](https://github.com/lukelzlz/legado-server/issues/134)) ([f70bf9f](https://github.com/lukelzlz/legado-server/commit/f70bf9ff5e1782c98e5063c081f241b94701a6c0))
+
+
+### Performance Improvements
+
+* 优化使用体验 ([#138](https://github.com/lukelzlz/legado-server/issues/138)) ([c81fa88](https://github.com/lukelzlz/legado-server/commit/c81fa88a4daa988306dab325cc13fc4137589a2b))
+
 ## [1.0.0](https://github.com/lukelzlz/legado-server/compare/v0.5.0...v1.0.0) (2026-12-27)
 
 

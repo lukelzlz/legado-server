@@ -293,6 +293,21 @@ fun Route.apiRoutes(
                 call.respond(scheduler.runNow())
             }
         }
+        route("/auto-tasks") {
+            get("/settings") {
+                if (auth.requireSession(call) == null) return@get
+                call.respond(database.getAutoTaskSettings())
+            }
+            put("/settings") {
+                if (auth.requireSession(call, csrfRequired = true) == null) return@put
+                val request = runCatching { call.receive<AutoTaskSettingsPatch>() }.getOrNull()
+                if (request == null) {
+                    call.respondApiError(HttpStatusCode.BadRequest, "invalid_auto_task_settings", "缺少自动任务设置")
+                    return@put
+                }
+                call.respond(database.updateAutoTaskSettings(request))
+            }
+        }
         route("/explore") {
             get("/sources") {
                 if (auth.requireSession(call) == null) return@get

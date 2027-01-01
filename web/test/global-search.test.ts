@@ -83,6 +83,10 @@ test('GlobalSearchModal - 三种结果各有对应展示（封面 / 章名 / 高
   assert.match(modal, /<mark key=\{index\} className="global-search-mark">/)
   assert.match(modal, /onCompositionStart/)
   assert.match(modal, /const RENDER_PAGE_SIZE = 100/)
+  // chapterLabel 必须在 renderedItems 的 useMemo 之前声明，防止生产包触发 TDZ：Cannot access 'x' before initialization
+  const chapterLabelDef = modal.indexOf('function chapterLabel(')
+  const renderedMemoDef = modal.indexOf('const renderedItems = useMemo(')
+  assert.ok(chapterLabelDef >= 0 && chapterLabelDef < renderedMemoDef, 'chapterLabel 必须在 renderedItems useMemo 之前声明')
 })
 
 test('GlobalSearchModal - 空态 / 加载态 / 错误态三件套都在', () => {

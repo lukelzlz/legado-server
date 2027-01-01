@@ -2956,7 +2956,7 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
      * 只建在 PG 上；SQLite 不受影响。上次中断留下的 INVALID 索引会在下次启动时丢弃重建。
      */
     fun startPostgresContentIndexBuild() {
-        if (engine != DatabaseEngine.POSTGRES || postgresContentTrigramIndexReady) return
+        if (isClosed || engine != DatabaseEngine.POSTGRES || postgresContentTrigramIndexReady) return
         if (!postgresContentIndexBuildStarted.compareAndSet(false, true)) return
         Thread({ buildPostgresContentTrigramIndex() }, "legado-pg-content-index").apply { isDaemon = true }.start()
     }
@@ -2965,6 +2965,7 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
         val startedAt = System.currentTimeMillis()
         val lockKey = 728_123_456_789L
         try {
+            if (isClosed) return
             spec.openExternalConnection().use { conn ->
                 conn.autoCommit = true
                 val locked = conn.prepareStatement("select pg_try_advisory_lock(?)").use { ps ->
@@ -2976,15 +2977,18 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
                     return
                 }
                 try {
+                    if (isClosed) return
                     if (isPostgresContentTrigramIndexReady(conn)) {
                         postgresContentTrigramIndexReady = true
                         return
                     }
                     conn.createStatement().use { it.executeUpdate("create extension if not exists pg_trgm") }
+                    if (isClosed) return
                     // 上次进程中断可能留下 INVALID 索引；CONCURRENTLY 重建。
                     conn.createStatement().use {
                         it.executeUpdate("drop index concurrently if exists idx_book_content_cache_content_trgm_sentinel")
                     }
+                    if (isClosed) return
                     println("[db] 开始后台构建 PostgreSQL 中文正文索引（服务继续提供）...")
                     conn.createStatement().use {
                         it.executeUpdate(
@@ -2992,8 +2996,10 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
                                 "on book_content_cache using gin ((regexp_replace(lower(content), '(.)', '\\1a', 'g')) gin_trgm_ops)",
                         )
                     }
-                    postgresContentTrigramIndexReady = true
-                    println("[db] PostgreSQL 中文正文索引构建完成，耗时 ${System.currentTimeMillis() - startedAt}ms")
+                    if (!isClosed) {
+                        postgresContentTrigramIndexReady = true
+                        println("[db] PostgreSQL 中文正文索引构建完成，耗时 ${System.currentTimeMillis() - startedAt}ms")
+                    }
                 } finally {
                     runCatching {
                         conn.prepareStatement("select pg_advisory_unlock(?)").use { ps ->
@@ -3005,7 +3011,7 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             }
         } catch (error: Throwable) {
             postgresContentTrigramIndexReady = false
-            println("[db] 中文正文索引构建失败，回退 LIKE 扫描：${error.message}")
+            println("[db] 中文正文索引构建失败（若账号无建扩展权限，请由 DBA 预装 pg_trgm），回退 LIKE 扫描：${error.message}")
         } finally {
             postgresContentIndexBuildStarted.set(false)
         }
@@ -3022,9 +3028,12 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
     /**
      * pg_trgm 的三元组对 2 字中文查询帮助有限；在每个字符后插入哨兵 a，
      * 使 2 字词在索引表达式里至少形成 3 个字符。查询词用同样变换。
+     *
+     * 含换行（PG 正则 `.` 默认不匹配）或 LIKE/ILIKE 元字符（`\`, `%`, `_`）时返回 null 回退原 LIKE，
+     * 避免 `\` 把哨兵 `a` 转义导致漏查（假阴性）或通配符放宽候选集。
      */
-    private fun postgresSentinelPattern(query: String): String? {
-        if (query.isEmpty() || query.any { it == '\n' || it == '\r' }) return null
+    internal fun postgresSentinelPattern(query: String): String? {
+        if (query.isEmpty() || query.any { it == '\n' || it == '\r' || it == '\\' || it == '%' || it == '_' }) return null
         val codePoints = query.lowercase().codePoints().toArray()
         if (codePoints.size < 2) return null
         val transformed = StringBuilder(codePoints.size * 2)

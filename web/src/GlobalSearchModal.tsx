@@ -63,6 +63,15 @@ function highlightSnippet(text: string, query: string): React.ReactNode {
   )
 }
 
+/** 章节展示名：优先标题，退而用序号兜底。放在组件外避免 useMemo 渲染期命中 TDZ。 */
+function chapterLabel(hit: LocalSearchHit): string {
+  if (hit.chapterTitle) return hit.chapterTitle
+  if (typeof hit.chapterIndex === 'number') {
+    return `第 ${hit.chapterIndex + 1} 章`
+  }
+  return ''
+}
+
 export function GlobalSearchModal({
   theme,
   modes = ['shelf', 'toc', 'content'],
@@ -272,14 +281,6 @@ export function GlobalSearchModal({
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 240) {
       setVisibleCount(prev => Math.min(items.length, prev + RENDER_PAGE_SIZE))
     }
-  }
-
-  const chapterLabel = (hit: LocalSearchHit): string => {
-    if (hit.chapterTitle) return hit.chapterTitle
-    if (typeof hit.chapterIndex === 'number') {
-      return `第 ${hit.chapterIndex + 1} 章`
-    }
-    return ''
   }
 
   return createPortal(

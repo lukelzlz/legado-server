@@ -372,26 +372,40 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
      * - 聚合用 `collate nocase`：范围过滤（[listSearchSourceRecords]）本身就是大小写不敏感的，
      *   若这里区分大小写，列表会把 `News`/`news` 显示成两组、而点选任一组都会同时命中两者。
      */
+    private fun splitSourceGroupTags(raw: String?): List<String> =
+        raw.orEmpty()
+            .split(',', '，', ';', '；')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+
     fun listSourceGroups(): List<SourceGroupSummary> = connect { db ->
+        data class GroupAcc(var displayName: String, var sourceCount: Int, var enabledCount: Int)
+        val grouped = linkedMapOf<String, GroupAcc>()
         db.prepareStatement(
             """
-            select min(trim(source_group)) as group_name,
-                   count(*) as source_count,
-                   sum(case when enabled = 1 then 1 else 0 end) as enabled_count
+            select source_group, enabled
             from source
             where source_group is not null and trim(source_group) <> ''
-            group by lower(trim(source_group))
-            order by group_name
             """.trimIndent()
         ).use { statement ->
             statement.executeQuery().use { rs ->
-                buildList {
-                    while (rs.next()) {
-                        add(SourceGroupSummary(name = rs.getString(1), sourceCount = rs.getInt(2), enabledCount = rs.getInt(3)))
+                while (rs.next()) {
+                    val rawGroup = rs.getString(1)
+                    val enabled = rs.getInt(2) == 1
+                    splitSourceGroupTags(rawGroup).forEach { tag ->
+                        val key = tag.lowercase()
+                        val acc = grouped.getOrPut(key) { GroupAcc(tag, 0, 0) }
+                        if (tag < acc.displayName) acc.displayName = tag
+                        acc.sourceCount++
+                        if (enabled) acc.enabledCount++
                     }
                 }
             }
         }
+        grouped.values
+            .sortedBy { it.displayName }
+            .map { SourceGroupSummary(name = it.displayName, sourceCount = it.sourceCount, enabledCount = it.enabledCount) }
     }
 
     /**
@@ -498,20 +512,26 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
         }
 
         if (groupNames.isNotEmpty()) {
-            val groupConditions = mutableListOf<String>()
-            val params = mutableListOf<String>()
-            groupNames.forEach { group ->
-                if (group == SourceGroupFilter.UNGROUPED) {
-                    groupConditions += "(source_group is null or trim(source_group) = '')"
-                } else {
-                    groupConditions += "source_group = ? collate nocase"
-                    params += group
+            val wantUngrouped = groupNames.any { it == SourceGroupFilter.UNGROUPED }
+            val wantLower = groupNames.filter { it != SourceGroupFilter.UNGROUPED }.map { it.lowercase() }.toSet()
+            db.prepareStatement(
+                "select id, payload, version, updated_at, source_group from source where enabled = 1 order by name collate nocase"
+            ).use { statement ->
+                statement.executeQuery().use { rs ->
+                    while (rs.next()) {
+                        val tags = splitSourceGroupTags(rs.getString(5))
+                        val matched = if (tags.isEmpty()) {
+                            wantUngrouped
+                        } else {
+                            tags.any { it.lowercase() in wantLower }
+                        }
+                        if (matched) {
+                            val id = rs.getString(1)
+                            result.putIfAbsent(id, SourceRecord(id, rs.getString(2), rs.getLong(3), rs.getLong(4)))
+                        }
+                    }
                 }
             }
-            read(
-                "select id, payload, version, updated_at from source where enabled = 1 and (${groupConditions.joinToString(" or ")}) order by name collate nocase",
-                params,
-            )
         }
         ids.chunked(500).forEach { chunk ->
             val placeholders = chunk.joinToString(",") { "?" }

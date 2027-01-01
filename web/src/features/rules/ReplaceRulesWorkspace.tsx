@@ -825,7 +825,7 @@ export function ReplaceRulesWorkspace({
               }}
             >
               <Icon name="list" />
-              <span>{isBatchMode ? '确定' : '批量管理'}</span>
+              <span>{isBatchMode ? '退出批量' : '批量管理'}</span>
             </button>
             <button
               type="button"

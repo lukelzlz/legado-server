@@ -47,6 +47,8 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
     private val readPool = ConcurrentLinkedQueue<Connection>()
     private val maxPoolSize = 16
     @Volatile private var isClosed = false
+    @Volatile private var postgresContentTrigramIndexReady = false
+    private val postgresContentIndexBuildStarted = java.util.concurrent.atomic.AtomicBoolean(false)
     private var _writeConnection: Connection? = null
 
     private val sqliteConfig = SQLiteConfig().apply {
@@ -156,6 +158,11 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
         migrateSourceTable(db)
         migrateSubscriptionTable(db)
         migrateBookContentCache(db)
+        if (engine == DatabaseEngine.POSTGRES) {
+            // 已经建好的索引直接复用；未建好/无效的索引绝不在启动线程里同步构建，
+            // 由 startPostgresContentIndexBuild() 在服务可访问后后台 CONCURRENTLY 构建。
+            postgresContentTrigramIndexReady = runCatching { isPostgresContentTrigramIndexReady(db) }.getOrDefault(false)
+        }
         migrateMangaImageCache(db)
         migrateCacheFilePaths(db)
         migrateBookTocCache(db)
@@ -2875,8 +2882,26 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
      */
     fun searchContent(query: String, limit: Int, sourceId: String? = null, bookUrl: String? = null): List<SearchHit> = connect { db ->
         val like = "%$query%"
-        val where = StringBuilder("lower(cc.content) like lower(?)")
-        val params = mutableListOf<String>(like)
+        val sentinelPattern = if (engine == DatabaseEngine.POSTGRES && postgresContentTrigramIndexReady) {
+            postgresSentinelPattern(query)
+        } else {
+            null
+        }
+        val where = if (sentinelPattern != null) {
+            // 在字符之间插入哨兵 a，让 2 字中文查询也进入 pg_trgm 的三元组索引；
+            // 原 LIKE 条件做最终精确子串校验。
+            StringBuilder("regexp_replace(lower(cc.content), '(.)', '\\1a', 'g') ilike ?")
+        } else {
+            StringBuilder("lower(cc.content) like lower(?)")
+        }
+        val params = mutableListOf<String>()
+        if (sentinelPattern != null) {
+            params.add(sentinelPattern)
+            where.append(" and lower(cc.content) like lower(?)")
+            params.add(like)
+        } else {
+            params.add(like)
+        }
         if (!sourceId.isNullOrBlank()) { where.append(" and cc.source_id = ?"); params.add(sourceId) }
         if (!bookUrl.isNullOrBlank()) { where.append(" and cc.book_url = ?"); params.add(bookUrl) }
         val sql = """
@@ -2922,6 +2947,101 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
                 }
             }
         }
+    }
+
+    /**
+     * PostgreSQL 专用的中文正文索引：使用 pg_trgm 对正文建立 GIN 三元组索引。
+     * 建索引动作在服务启动后由**后台线程** `CREATE INDEX CONCURRENTLY` 完成，不占启动线程；
+     * 构建期间 `searchContent` 自动继续使用原来的 `lower(content) like`，完成后切到 `content ilike ?`。
+     * 只建在 PG 上；SQLite 不受影响。上次中断留下的 INVALID 索引会在下次启动时丢弃重建。
+     */
+    fun startPostgresContentIndexBuild() {
+        if (isClosed || engine != DatabaseEngine.POSTGRES || postgresContentTrigramIndexReady) return
+        if (!postgresContentIndexBuildStarted.compareAndSet(false, true)) return
+        Thread({ buildPostgresContentTrigramIndex() }, "legado-pg-content-index").apply { isDaemon = true }.start()
+    }
+
+    private fun buildPostgresContentTrigramIndex() {
+        val startedAt = System.currentTimeMillis()
+        val lockKey = 728_123_456_789L
+        try {
+            if (isClosed) return
+            spec.openExternalConnection().use { conn ->
+                conn.autoCommit = true
+                val locked = conn.prepareStatement("select pg_try_advisory_lock(?)").use { ps ->
+                    ps.setLong(1, lockKey)
+                    ps.executeQuery().use { rs -> rs.next() && rs.getBoolean(1) }
+                }
+                if (!locked) {
+                    println("[db] 中文正文索引正在由其他实例构建，本实例暂时使用 LIKE")
+                    return
+                }
+                try {
+                    if (isClosed) return
+                    if (isPostgresContentTrigramIndexReady(conn)) {
+                        postgresContentTrigramIndexReady = true
+                        return
+                    }
+                    conn.createStatement().use { it.executeUpdate("create extension if not exists pg_trgm") }
+                    if (isClosed) return
+                    // 上次进程中断可能留下 INVALID 索引；CONCURRENTLY 重建。
+                    conn.createStatement().use {
+                        it.executeUpdate("drop index concurrently if exists idx_book_content_cache_content_trgm_sentinel")
+                    }
+                    if (isClosed) return
+                    println("[db] 开始后台构建 PostgreSQL 中文正文索引（服务继续提供）...")
+                    conn.createStatement().use {
+                        it.executeUpdate(
+                            "create index concurrently idx_book_content_cache_content_trgm_sentinel " +
+                                "on book_content_cache using gin ((regexp_replace(lower(content), '(.)', '\\1a', 'g')) gin_trgm_ops)",
+                        )
+                    }
+                    if (!isClosed) {
+                        postgresContentTrigramIndexReady = true
+                        println("[db] PostgreSQL 中文正文索引构建完成，耗时 ${System.currentTimeMillis() - startedAt}ms")
+                    }
+                } finally {
+                    runCatching {
+                        conn.prepareStatement("select pg_advisory_unlock(?)").use { ps ->
+                            ps.setLong(1, lockKey)
+                            ps.executeQuery().close()
+                        }
+                    }
+                }
+            }
+        } catch (error: Throwable) {
+            postgresContentTrigramIndexReady = false
+            println("[db] 中文正文索引构建失败（若账号无建扩展权限，请由 DBA 预装 pg_trgm），回退 LIKE 扫描：${error.message}")
+        } finally {
+            postgresContentIndexBuildStarted.set(false)
+        }
+    }
+
+    private fun isPostgresContentTrigramIndexReady(db: Connection): Boolean =
+        db.prepareStatement(
+            "select i.indisvalid from pg_index i " +
+                "where i.indexrelid = to_regclass('idx_book_content_cache_content_trgm_sentinel')",
+        ).use { stmt ->
+            stmt.executeQuery().use { rs -> rs.next() && rs.getBoolean(1) }
+        }
+
+    /**
+     * pg_trgm 的三元组对 2 字中文查询帮助有限；在每个字符后插入哨兵 a，
+     * 使 2 字词在索引表达式里至少形成 3 个字符。查询词用同样变换。
+     *
+     * 含换行（PG 正则 `.` 默认不匹配）或 LIKE/ILIKE 元字符（`\`, `%`, `_`）时返回 null 回退原 LIKE，
+     * 避免 `\` 把哨兵 `a` 转义导致漏查（假阴性）或通配符放宽候选集。
+     */
+    internal fun postgresSentinelPattern(query: String): String? {
+        if (query.isEmpty() || query.any { it == '\n' || it == '\r' || it == '\\' || it == '%' || it == '_' }) return null
+        val codePoints = query.lowercase().codePoints().toArray()
+        if (codePoints.size < 2) return null
+        val transformed = StringBuilder(codePoints.size * 2)
+        for (codePoint in codePoints) {
+            transformed.appendCodePoint(codePoint)
+            transformed.append('a')
+        }
+        return "%$transformed%"
     }
 
     /**

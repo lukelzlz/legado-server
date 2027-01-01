@@ -65,6 +65,8 @@ fun Application.legadoApplication(
 ) {
     val database = Database(config.databaseSpec())
     database.initialize(config.initialAdminPassword)
+    // PG 中文正文索引在服务启动后后台构建；构建期间搜索自动回退 LIKE，不阻塞启动。
+    database.startPostgresContentIndexBuild()
     // 缓存目录结构升级到 v3 的唯一入口（同一套 `app_setting.cache_layout` 版本判断）：
     // - v2 → v3：漫画根 `images` 改名成 `comic`，动作是**移动**（布局没变 ⇒ 用户零数据损失），
     //   顺带把封面文件名从 `covers/<key>` 改成 `covers/<书名 (书哈希).扩展名>`；

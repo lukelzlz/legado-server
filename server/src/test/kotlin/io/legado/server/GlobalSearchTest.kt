@@ -14,6 +14,7 @@ import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.file.Files
@@ -388,6 +389,28 @@ class GlobalSearchTest {
                 "https://b.test/book/1/c/1",
                 ChapterContent(title = "第一章 白衣", content = "北凉的风雪里，白衣少年缓步而来。"),
             )
+        }
+    }
+
+    @Test
+    fun `postgresSentinelPattern 处理边界字符并避免转义假阴性`() {
+        val dbPath = Files.createTempFile("legado-search-sentinel", ".sqlite").toString()
+        try {
+            Database(dbPath).use { db ->
+                assertNull(db.postgresSentinelPattern(""))
+                assertNull("单字走 LIKE 回退", db.postgresSentinelPattern("剑"))
+                assertEquals("%女a帝a%", db.postgresSentinelPattern("女帝"))
+                assertEquals("%aaba%", db.postgresSentinelPattern("AB"))
+                assertEquals("%😀a剑a%", db.postgresSentinelPattern("😀剑"))
+                assertNull("单个 emoji 码点仍按 1 字回退", db.postgresSentinelPattern("😀"))
+                assertNull(db.postgresSentinelPattern("第一\n章"))
+                assertNull(db.postgresSentinelPattern("第一\r章"))
+                assertNull("反斜杠会转义哨兵 a 造成漏查，必须回退 LIKE", db.postgresSentinelPattern("""a\b"""))
+                assertNull("含 % 通配符回退 LIKE", db.postgresSentinelPattern("50%"))
+                assertNull("含 _ 通配符回退 LIKE", db.postgresSentinelPattern("a_b"))
+            }
+        } finally {
+            deleteSqlite(dbPath)
         }
     }
 

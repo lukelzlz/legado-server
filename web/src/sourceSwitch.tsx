@@ -281,8 +281,10 @@ export function SourceSwitchModal({
     })
   }, [candidates])
 
-  const progressPercent = searchProgress?.totalSources
-    ? Math.round((searchProgress.completedSources / searchProgress.totalSources) * 100)
+  const totalSources = searchProgress?.totalSources ?? 0
+  const completedSources = searchProgress?.completedSources ?? 0
+  const progressPercent = totalSources > 0
+    ? Math.round((completedSources / totalSources) * 100)
     : 0
 
   return (
@@ -320,7 +322,7 @@ export function SourceSwitchModal({
             </span>
             <small>
               {searchProgress
-                ? `已扫描 ${searchProgress.completedSources} / ${searchProgress.totalSources} 个书源`
+                ? `已扫描 ${completedSources} / ${totalSources} 个书源`
                 : '准备检索...'}
             </small>
           </div>

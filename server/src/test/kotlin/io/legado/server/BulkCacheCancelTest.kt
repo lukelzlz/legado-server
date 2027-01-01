@@ -88,6 +88,56 @@ class BulkCacheCancelTest {
         }
     }
 
+    @Test
+    fun `cancelling blocked bulk toc cache hides it from status immediately and interrupts work`() = runBlocking {
+        val path = Files.createTempFile("legado-bulk-toc-cancel", ".sqlite").toString()
+        val database = Database(path)
+        val entered = CountDownLatch(1)
+        val interrupted = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val bookCache = BookCacheService(database, RuleRunner { error("不应触发正文缓存") }) {}
+        val blockingRunner = RuleRunner { url ->
+            entered.countDown()
+            try {
+                release.await(15, TimeUnit.SECONDS)
+            } catch (_: InterruptedException) {
+                interrupted.countDown()
+                throw InterruptedException("cancelled")
+            }
+            """{"data":[{"title":"第1章","url":"$url/c1"}]}"""
+        }
+        try {
+            database.initialize("test-pass")
+            val sourceJson = """{"bookSourceUrl":"https://s.test","ruleToc":{"chapterList":"$.data","chapterName":"$.title","chapterUrl":"$.url"}}"""
+            database.saveSource(SourceCodec.parse(sourceJson), null)
+            database.saveBookshelf(
+                BookshelfWriteRequest("https://s.test", "https://book.test/0", "卡死取消测试", tocUrl = "https://book.test/0/toc"),
+                null,
+            )
+
+            val bulk = BulkShelfCacheService(database, blockingRunner, bookCache, null, null, scope) {}
+            try {
+                assertEquals("started", bulk.start("tocs").status)
+                assertTrue("应进入阻塞目录抓取", entered.await(5, TimeUnit.SECONDS))
+                assertTrue("运行中状态应包含 tocs", bulk.status().running.any { it.action == "tocs" })
+
+                assertEquals("cancelled", bulk.cancel("tocs").status)
+                assertTrue("取消后状态列表必须立即剔除 tocs，避免前端轮询复活", bulk.status().running.none { it.action == "tocs" })
+                assertEquals("idle", bulk.cancel("tocs").status)
+                assertTrue("阻塞目录抓取应被 runInterruptible 中断", interrupted.await(5, TimeUnit.SECONDS))
+            } finally {
+                bulk.stop()
+            }
+        } finally {
+            release.countDown()
+            bookCache.stop()
+            scope.cancel()
+            database.close()
+            Files.deleteIfExists(Path.of(path))
+        }
+    }
+
     private companion object {
         const val BOOK_COUNT = 10
     }

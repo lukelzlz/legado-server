@@ -950,12 +950,12 @@ fun Route.apiRoutes(
             val request = (incoming.receive() as? Frame.Text)?.readText()?.let { text -> runCatching { Json.decodeFromString<SearchRequest>(text) }.getOrNull() }
             val kw = request?.effectiveKeyword
             if (kw.isNullOrBlank()) {
-                send(Frame.Text(Json.encodeToString(SearchStreamEvent("error", message = "请输入搜索关键词"))))
+                send(Frame.Text(searchStreamJson.encodeToString(SearchStreamEvent("error", message = "请输入搜索关键词"))))
                 close(CloseReason(CloseReason.Codes.CANNOT_ACCEPT, "搜索条件无效"))
                 return@webSocket
             }
             val sourceRecords = database.listSearchSourceRecordsForScope(request.sourceIds, request.groups, request.group)
-            send(Frame.Text(Json.encodeToString(SearchStreamEvent("start", totalSources = sourceRecords.size))))
+            send(Frame.Text(searchStreamJson.encodeToString(SearchStreamEvent("start", totalSources = sourceRecords.size))))
             coroutineScope {
                 val events = Channel<SearchStreamEvent>(Channel.BUFFERED)
                 val counters = SearchStreamCounters(sourceRecords.size)
@@ -995,7 +995,7 @@ fun Route.apiRoutes(
                     }
                 }
                 try {
-                    for (event in events) send(Frame.Text(Json.encodeToString(event)))
+                    for (event in events) send(Frame.Text(searchStreamJson.encodeToString(event)))
                 } catch (_: Throwable) {
                     // Socket closed or disconnected
                 } finally {
@@ -3565,6 +3565,8 @@ private fun validateSubscriptionUrl(value: String) {
 
 /** 订阅源在内置浏览器里的会话 id 前缀（与书源 id 分开命名空间）。 */
 internal const val RSS_BROWSER_PREFIX = "rss::"
+
+private val searchStreamJson = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
 
 private const val SEARCH_TIMEOUT_MS = 30_000L
 

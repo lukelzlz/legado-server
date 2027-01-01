@@ -906,8 +906,8 @@ fun Route.apiRoutes(
             val mode = request.mode.trim().lowercase()
             val sourceId = request.sourceId?.trim()?.takeIf { it.isNotEmpty() }
             val bookUrl = request.bookUrl?.trim()?.takeIf { it.isNotEmpty() }
-            // 多取一条用于判断"是否被截断"，不为统计单独跑一次 count(*)。
-            val probe = limit + 1
+            // 多取一条用于判断"是否被截断"，不为统计单独跑一次 count(*)；避免 Int.MAX_VALUE + 1 溢出为负数。
+            val probe = if (limit == Int.MAX_VALUE) Int.MAX_VALUE else limit + 1
             val hits = try {
                 when (mode) {
                     "shelf" -> database.searchShelf(query, probe)
@@ -924,7 +924,7 @@ fun Route.apiRoutes(
                 call.respondApiError(HttpStatusCode.InternalServerError, "search_failed", "搜索失败，请稍后重试")
                 return@post
             }
-            val truncated = hits.size > limit
+            val truncated = limit != Int.MAX_VALUE && hits.size > limit
             val items = if (truncated) hits.take(limit) else hits
             call.respond(SearchResponse(items = items, total = items.size, truncated = truncated))
         }

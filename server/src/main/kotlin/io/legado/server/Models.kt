@@ -443,6 +443,8 @@ data class SourceLoginStateRecord(
     val wordCount: String? = null,
     /** 视频源的「卷 / 线路 / 季」条目（ruleToc.isVolume）：本身不是可播放剧集，用于前端分线路选集。 */
     val isVolume: Boolean = false,
+    /** 小说/漫画/有声书所属分卷名（仅在源明确标出非占位卷名时写入，兼容旧缓存为空）。 */
+    val volume: String? = null,
 )
 @Serializable data class ContentRequest(
     val sourceId: String,

@@ -61,8 +61,8 @@ object ConfigFile {
           port: ${v("server.port", "8080")}
 
         data:
-          # 数据根目录（等价 LEGADO_DATA_DIR）。默认 = 运行目录下的 data 目录
-          # 相对路径按「启动时的工作目录」解析
+          # 数据根目录（等价 LEGADO_DATA_DIR）。首次自动生成时默认写入运行目录下的 data 目录；
+          # 若手动写为相对路径，按「启动时的工作目录」解析
           dir: ${v("data.dir", "./data")}
 
         # 抓取书源时使用的默认请求头。

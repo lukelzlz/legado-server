@@ -541,6 +541,7 @@ class RuleRunner internal constructor(
                 // 某些书的源数据会给无分卷书一个占位卷名「第一卷：默认」：过滤掉，只保留真正的更新时间。
                 val rawTag = listOfNotNull(if (isVideoSource) null else currentVolume, updateTime).joinToString(" | ").takeIf { it.isNotEmpty() }
                 val tag = rawTag?.let(::normalizeChapterTag)
+                val volume = if (isVideoSource) null else normalizeVolumeLabel(currentVolume)
                 chapterList.add(
                     Chapter(
                         index = chapterList.size,
@@ -548,6 +549,7 @@ class RuleRunner internal constructor(
                         url = chUrl,
                         tag = tag,
                         wordCount = wordCount,
+                        volume = volume,
                     )
                 )
             }
@@ -1219,11 +1221,18 @@ class RuleRunner internal constructor(
     private fun normalizeChapterTag(raw: String?): String? {
         val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val parts = value.split("|").map { it.trim() }.filter { it.isNotEmpty() }
-        val kept = parts.filterNot { part ->
-            val label = part.trim()
-            label == "默认" || label == "正文" || (label.contains("卷") && label.endsWith("默认"))
-        }
+        val kept = parts.filterNot(::isPlaceholderVolumeLabel)
         return kept.joinToString(" | ").takeIf { it.isNotEmpty() }
+    }
+
+    private fun normalizeVolumeLabel(raw: String?): String? {
+        val label = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return label.takeUnless(::isPlaceholderVolumeLabel)
+    }
+
+    private fun isPlaceholderVolumeLabel(label: String): Boolean {
+        val trimmed = label.trim()
+        return trimmed == "默认" || trimmed == "正文" || (trimmed.contains("卷") && trimmed.endsWith("默认"))
     }
 
     private fun fetchUrl(

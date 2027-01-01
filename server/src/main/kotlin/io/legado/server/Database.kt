@@ -1106,13 +1106,13 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
     }
 
     /**
-     * 章节所属分卷（缓存目录用）。从目录缓存的 `Chapter.tag` 中取第一段卷名；
-     * 没有分卷、或 tag 只有更新时间时返回 null。
+     * 章节所属分卷（缓存目录用）。优先使用目录缓存的 `Chapter.volume`；
+     * 旧缓存没有该字段时，再从 `Chapter.tag` 里兜底解析卷名。
      */
     fun cacheChapterVolume(sourceId: String, bookUrl: String, chapterUrl: String, chapterIndex: Int): String? {
         val chapters = cachedChaptersForPath(sourceId, bookUrl) ?: return null
         val chapter = chapters.firstOrNull { it.url == chapterUrl } ?: chapters.firstOrNull { it.index == chapterIndex }
-        return chapterVolumeFromTag(chapter?.tag)
+        return chapter?.volume?.takeIf { it.isNotBlank() } ?: chapterVolumeFromTag(chapter?.tag)
     }
 
     private fun cachedChaptersForPath(sourceId: String, bookUrl: String): List<Chapter>? =
@@ -1644,17 +1644,23 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
     }
 
     /**
-     * 把三张媒体缓存表的 `file_path` 从 `oldDir/...` 改为 `newDir/...`。
-     * 目录迁移（分卷文件夹）期间用；不匹配的路径保持原样。
+     * 把媒体缓存表的 `file_path` 从 `oldDir/...` 改为 `newDir/...`。
+     * 目录迁移（分卷文件夹）期间用；可指定目标表避免无谓扫描，不匹配的路径保持原样。
      */
-    fun rewriteCacheFilePaths(oldDir: String, newDir: String): Int = write { db ->
+    fun rewriteCacheFilePaths(
+        oldDir: String,
+        newDir: String,
+        tables: List<String> = CACHE_PATH_TABLES,
+    ): Int = write { db ->
+        val validTables = tables.filter { it in CACHE_PATH_TABLES }
+        if (validTables.isEmpty()) return@write 0
         val oldPrefix = "$oldDir/"
         val newPrefix = "$newDir/"
         // SQLite/PG 的 substr 按字符（码点）计数，Kotlin String.length 按 UTF-16 码元；
         // 书名/路径里可能有 emoji（代理对），必须用码点数，否则前缀判断会静默匹配不到。
         val oldPrefixChars = oldPrefix.codePointCount(0, oldPrefix.length)
         var affected = 0
-        listOf("manga_image_cache", "audio_cache", "illustration_cache").forEach { table ->
+        validTables.forEach { table ->
             db.prepareStatement(
                 "update $table set file_path = ? || substr(file_path, ?) where substr(file_path, 1, ?) = ?",
             ).use { stmt ->
@@ -5690,6 +5696,7 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
         const val SETTING_AUTO_REFRESH_TOC = "auto_refresh_toc"
         const val SETTING_AUTO_CHECK_SHELF_UPDATE = "auto_check_shelf_update"
 
+        private val CACHE_PATH_TABLES = listOf("manga_image_cache", "audio_cache", "illustration_cache")
         private const val SESSION_TTL = 30L * 24 * 60 * 60 * 1000
         /** 漫画章节清单的列顺序必须与 `toMangaChapter()` 的取值下标逐一对齐。 */
         private const val MANGA_CHAPTER_SELECT =

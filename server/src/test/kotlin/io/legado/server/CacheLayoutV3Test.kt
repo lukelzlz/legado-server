@@ -112,6 +112,17 @@ class CacheLayoutV3Test {
         assertEquals("第二卷：风起", chapterVolumeFromTag("第二卷：风起 | 2026-07-01 00:05:19"))
         assertEquals("第二卷：风起", chapterVolumeFromTag("第二卷：风起"))
         assertNull(chapterVolumeFromTag("2026-07-01 00:05:19"))
+        assertNull(chapterVolumeFromTag("2026-07-01T00:05:19Z"))
+        assertNull(chapterVolumeFromTag("2026-07-01T00:05:19+08:00"))
+        assertNull(chapterVolumeFromTag("2026年7月1日"))
+        assertNull(chapterVolumeFromTag("07-01 12:00"))
+        assertNull(chapterVolumeFromTag("3小时前"))
+        assertNull(chapterVolumeFromTag("昨天 20:10"))
+        assertNull(chapterVolumeFromTag("更新于 2026-07-01"))
+        assertNull(volumeCacheFolder(null))
+        assertNull(volumeCacheFolder("   "))
+        assertNull(volumeCacheFolder("///:*?"))
+        assertNull(volumeCacheFolder("..."))
 
         withTempLayout("legado-v4-volume") { database, dir ->
             val bookName = "分卷测试😀"
@@ -165,6 +176,51 @@ class CacheLayoutV3Test {
             val volumeDir = comicRoot.resolve(bookFolder).resolve(volumeFolder)
             Files.move(volumeDir, comicRoot.resolve(bookFolder).resolve("拷问卷"))
             assertNotNull("卷目录改名后仍要读得到", imageCache.fileFor(stored.cacheKey))
+        }
+    }
+
+    @Test
+    fun `explicit chapter volume overrides tag and lookup handles mixed 2-level and 3-level chapters`() {
+        withTempLayout("legado-v4-explicit-volume") { database, dir ->
+            val bookName = "混合目录测试"
+            val explicitVolume = "外传：星海"
+            val volChapterUrl = "$sourceId/chapter/explicit-vol"
+            val flatChapterUrl = "$sourceId/chapter/flat-only"
+            database.saveBookshelf(
+                BookshelfWriteRequest(sourceId = sourceId, bookUrl = bookUrl, name = bookName, tocUrl = bookUrl),
+                null,
+            )
+            database.saveTocCache(
+                sourceId,
+                bookUrl,
+                listOf(
+                    Chapter(0, "第一章", volChapterUrl, tag = "3小时前", volume = explicitVolume),
+                    Chapter(1, "第二章", flatChapterUrl, tag = "2026年7月1日"),
+                ),
+            )
+            val comicRoot = dir.resolve("comic")
+            val imageCache = ImageCache(comicRoot, database)
+            val volStored = imageCache.put(
+                sourceId, bookUrl, volChapterUrl, "https://img.example/explicit-1.jpg",
+                "image/jpeg", jpegBytes(), chapterIndex = 0, segmentIndex = 0,
+            )
+            val flatStored = imageCache.put(
+                sourceId, bookUrl, flatChapterUrl, "https://img.example/flat-1.jpg",
+                "image/jpeg", jpegBytes(), chapterIndex = 1, segmentIndex = 0,
+            )
+            val bookFolder = bookCacheFolder(bookName, sourceId, bookUrl)
+            assertEquals(
+                "$bookFolder/${volumeCacheFolder(explicitVolume)}/${chapterCacheFolder("第一章", sourceId, bookUrl, volChapterUrl)}/${segmentFileName(0, "image/jpeg")}",
+                database.findMangaImageByUrlHash(volStored.urlHash)?.filePath,
+            )
+            assertEquals(
+                "$bookFolder/${chapterCacheFolder("第二章", sourceId, bookUrl, flatChapterUrl)}/${segmentFileName(0, "image/jpeg")}",
+                database.findMangaImageByUrlHash(flatStored.urlHash)?.filePath,
+            )
+            val store = AtomicFileStore(comicRoot)
+            val bookHash = bookCacheHash(sourceId, bookUrl)
+            assertNotNull(store.findByNameFree(bookHash, chapterCacheHash(sourceId, bookUrl, volChapterUrl), 0))
+            assertNotNull(store.findByNameFree(bookHash, chapterCacheHash(sourceId, bookUrl, flatChapterUrl), 0))
         }
     }
 

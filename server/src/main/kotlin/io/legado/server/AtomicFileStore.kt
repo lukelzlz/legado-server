@@ -283,19 +283,36 @@ class AtomicFileStore(val root: Path) {
         }
         val suffix = "($chapterHash)"
         val found = runCatching {
-            // 兼容没有分卷的两级结构，以及有分卷的三级结构：
-            // bookDir/<chapter> 或 bookDir/<volume>/<chapter>。
-            Files.walk(bookDir, 2).use { entries ->
-                entries.filter {
-                    it != bookDir && Files.isDirectory(it) && it.fileName.toString().lowercase().endsWith(suffix)
-                }
-                    .findFirst()
-                    .orElse(null)
+            // 兼容没有分卷的两级结构（bookDir/<chapter>）以及有分卷的三级结构（bookDir/<volume>/<chapter>）。
+            // 只向「不是章节目录」的一级子目录（潜在卷目录）再下钻一层，避免 Files.walk 扫遍两级章节里的全部分片文件。
+            val firstLevelDirs = Files.list(bookDir).use { entries ->
+                entries.filter { Files.isDirectory(it) }.toList()
             }
+            firstLevelDirs.firstOrNull { it.fileName.toString().lowercase().endsWith(suffix) }
+                ?: firstLevelDirs
+                    .asSequence()
+                    .filterNot { isChapterFolderName(it.fileName.toString()) }
+                    .mapNotNull { volumeDir ->
+                        runCatching {
+                            Files.list(volumeDir).use { entries ->
+                                entries.filter {
+                                    Files.isDirectory(it) && it.fileName.toString().lowercase().endsWith(suffix)
+                                }
+                                    .findFirst()
+                                    .orElse(null)
+                            }
+                        }.getOrNull()
+                    }
+                    .firstOrNull()
         }.getOrNull() ?: return null
-        chapterDirCache[key] = bookDir.relativize(found).toString()
+        chapterDirCache[key] = bookDir.relativize(found).toString().replace('\\', '/')
         return found
     }
+
+    private fun isChapterFolderName(name: String): Boolean =
+        chapterFolderSuffixPattern.containsMatchIn(name.lowercase())
+
+    private val chapterFolderSuffixPattern = Regex("""\([0-9a-f]{${CHAPTER_HASH_LENGTH}}\)$""")
 
     // ------------------------------------------------------------------
     // 扁平目录的无中文定位（封面：`<书名 (书哈希).扩展名>`）
@@ -551,20 +568,33 @@ fun chapterCacheFolder(title: String?, sourceId: String, bookUrl: String, chapte
     return "$safe (${chapterCacheHash(sourceId, bookUrl, chapterUrl)})"
 }
 
-/** 从 `Chapter.tag`（`卷名 | 更新时间` 或单独的卷名/更新时间）里取分卷名。 */
-private val TAG_TIMESTAMP = Regex("""^\d{4}[-/]\d{1,2}[-/]\d{1,2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?$""")
+/** 从 `Chapter.tag`（`卷名 | 更新时间` 或单独的卷名/更新时间）里取分卷名（旧 TOC 缓存兼容兜底）。 */
+private val TAG_TIMESTAMP = Regex(
+    """^(?:""" +
+        """\d{4}[-/]\d{1,2}[-/]\d{1,2}(?:[ T]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?""" +
+        """|\d{4}年\d{1,2}月\d{1,2}日(?:\s*\d{1,2}:\d{2}(?::\d{2})?)?""" +
+        """|\d{1,2}[-/]\d{1,2}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?""" +
+        """|\d{1,2}月\d{1,2}日(?:\s*\d{1,2}:\d{2})?""" +
+        """|\d{1,2}:\d{2}(?::\d{2})?""" +
+        """|\d+\s*(?:秒|分钟|小时|天|周|个月|月|年)前""" +
+        """|(?:刚刚|今天|昨天|前天)(?:\s*\d{1,2}:\d{2})?""" +
+        """|(?:更新于|最后更新[:：\s]*).+""" +
+        """)$""",
+    RegexOption.IGNORE_CASE,
+)
 fun chapterVolumeFromTag(tag: String?): String? {
     val parts = tag?.split('|')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: return null
     if (parts.isEmpty()) return null
-    // 正常格式：卷名 | 更新时间；只有一段时，日期时间视为更新时间，否则视为卷名。
-    if (parts.size >= 2) return parts.first()
-    return parts.first().takeIf { !TAG_TIMESTAMP.matches(it) }
+    // 正常格式：卷名 | 更新时间；只有一段时，日期时间/相对时间视为更新时间，否则视为卷名。
+    val candidate = parts.first()
+    return candidate.takeIf { !TAG_TIMESTAMP.matches(it) }
 }
 
-/** 分卷目录名（可读装饰）；无卷返回 null，卷名非法时回退 `未命名`。 */
+/** 分卷目录名（可读装饰）；无卷或清洗后无有效字符返回 null（不生成目录层）。 */
 fun volumeCacheFolder(volume: String?): String? {
     val raw = volume?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    return cacheSafeName(raw, CACHE_CHAPTER_TITLE_MAX)
+    if (raw.none { !it.isISOControl() && it !in CACHE_ILLEGAL_CHARS && !it.isWhitespace() && it != '.' }) return null
+    return safeNameOrNull(raw, CACHE_CHAPTER_TITLE_MAX)
 }
 
 /** 分段文件名：`8 位补零分段序号 + . + 真实扩展名`（如 `00000001.mp3`）。 */
@@ -688,11 +718,16 @@ fun migrateCacheLayout(
         .onFailure { log("小说插图目录创建失败：$illustrationRoot（${it.message}）") }
     val current = database.getSetting(CACHE_LAYOUT_KEY)
     if (current == CACHE_LAYOUT_VERSION) return false
+    val volumeRoots = listOf(
+        comicRoot to "manga_image_cache",
+        illustrationRoot to "illustration_cache",
+        audioRoot to "audio_cache",
+    )
     if (current == CACHE_LAYOUT_VERSION_V2) {
         // 只改了根目录名 ⇒ 移动，绝不清理（v2 的"清掉重下"是针对 v1 的散列布局，别张冠李戴）
         val moved = moveCacheRoot(illustrationRoot, comicRoot, log)
         val covers = migrateCoverFileNames(database, coverRoot, log)
-        val volumes = migrateCacheVolumeFolders(database, listOf(comicRoot, illustrationRoot, audioRoot), log)
+        val volumes = migrateCacheVolumeFolders(database, volumeRoots, log)
         database.setSetting(CACHE_LAYOUT_KEY, CACHE_LAYOUT_VERSION)
         log(
             "缓存目录结构升级到 $CACHE_LAYOUT_VERSION：漫画根 images -> comic " +
@@ -703,7 +738,7 @@ fun migrateCacheLayout(
         return true
     }
     if (current == CACHE_LAYOUT_VERSION_V3) {
-        val volumes = migrateCacheVolumeFolders(database, listOf(comicRoot, illustrationRoot, audioRoot), log)
+        val volumes = migrateCacheVolumeFolders(database, volumeRoots, log)
         database.setSetting(CACHE_LAYOUT_KEY, CACHE_LAYOUT_VERSION)
         log(
             "缓存目录结构升级到 $CACHE_LAYOUT_VERSION：分卷目录 " +
@@ -743,11 +778,12 @@ private data class VolumeMigrationResult(
  *
  * - 只搬直接位于书目录下的旧章节目录；已经带卷目录的不会重复搬。
  * - 目录名里的章节哈希决定身份；卷名只作可读目录，不匹配卷名的变化也不影响读取（读取走哈希）。
- * - 落盘成功后才更新三张缓存表的 `file_path`；失败只记日志，原目录保持不动（宁可留旧结构）。
+ * - 每个缓存根只更新其对应的表；目录移动失败时原目录保持不动，若已移动但回写路径失败则单独告警
+ *   （下次读取会靠哈希兜底定位并自动回填 `file_path`）。
  */
 private fun migrateCacheVolumeFolders(
     database: Database,
-    roots: List<Path>,
+    rootsWithTables: List<Pair<Path, String>>,
     log: (String) -> Unit = {},
 ): VolumeMigrationResult {
     val volumeByChapter = buildVolumeFolderMap(database)
@@ -756,7 +792,7 @@ private fun migrateCacheVolumeFolders(
     var rows = 0
     var skipped = 0
     var failed = 0
-    roots.forEach { root ->
+    rootsWithTables.forEach { (root, table) ->
         if (!Files.isDirectory(root)) return@forEach
         val books = runCatching {
             Files.list(root).use { stream -> stream.filter { Files.isDirectory(it) }.toList() }
@@ -775,16 +811,22 @@ private fun migrateCacheVolumeFolders(
                     skipped++
                     return@forEach
                 }
-                runCatching {
+                val movedOk = runCatching {
                     Files.createDirectories(targetDir)
                     Files.move(chapterDir, target)
-                    val oldRelative = root.relativize(chapterDir).toString().replace('\\', '/')
-                    val newRelative = root.relativize(target).toString().replace('\\', '/')
-                    moved++
-                    rows += database.rewriteCacheFilePaths(oldRelative, newRelative)
                 }.onFailure {
                     failed++
-                    log("分卷缓存目录迁移失败：$chapterDir -> $target（${it.message}）")
+                    log("分卷缓存目录迁移失败（原目录未动）：$chapterDir -> $target（${it.message}）")
+                }.isSuccess
+                if (!movedOk) return@forEach
+                moved++
+                val oldRelative = root.relativize(chapterDir).toString().replace('\\', '/')
+                val newRelative = root.relativize(target).toString().replace('\\', '/')
+                runCatching {
+                    rows += database.rewriteCacheFilePaths(oldRelative, newRelative, listOf(table))
+                }.onFailure {
+                    failed++
+                    log("分卷缓存目录已移动但路径回写失败（下次读取将按哈希回填）：$oldRelative -> $newRelative（${it.message}）")
                 }
             }
         }
@@ -799,13 +841,14 @@ private fun buildVolumeFolderMap(database: Database): Map<String, String> {
         val chapters = listOfNotNull(
             shelf.bookUrl,
             "${shelf.bookUrl}/toc",
-            shelf.tocUrl,
+            shelf.tocUrl.takeIf { it.isNotBlank() },
         ).firstNotNullOfOrNull { url -> runCatching { database.getTocCache(shelf.sourceId, url) }.getOrNull() }
             ?: return@forEach
         val bookHash = bookCacheHash(shelf.sourceId, shelf.bookUrl)
         chapters.forEach { chapter ->
             if (chapter.isVolume || chapter.url.isBlank()) return@forEach
-            val volume = volumeCacheFolder(chapterVolumeFromTag(chapter.tag)) ?: return@forEach
+            val rawVolume = chapter.volume?.takeIf { it.isNotBlank() } ?: chapterVolumeFromTag(chapter.tag)
+            val volume = volumeCacheFolder(rawVolume) ?: return@forEach
             val chapterHash = chapterCacheHash(shelf.sourceId, shelf.bookUrl, chapter.url)
             result["$bookHash\n$chapterHash"] = volume
         }

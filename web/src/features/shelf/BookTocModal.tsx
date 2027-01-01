@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { api, type BookshelfItem, type Chapter } from '../../api'
+import { type BookshelfItem, type Chapter } from '../../api'
 import type { ReaderTheme } from '../../readerSettings'
 import { Icon } from '../../icons'
 import { ButtonSpinner } from '../../ButtonSpinner'
 import { useEscapeKey } from '../../ui/useEscapeKey'
+import { fetchToc, getCachedToc } from './tocCache'
 
 /** 书籍详情页的目录弹窗：懒加载目录，当前章高亮并滚到中间，点章直接进阅读器落章。 */
 export function BookTocModal({
@@ -19,8 +20,9 @@ export function BookTocModal({
   onPick: (chapter: Chapter) => void
 }) {
   useEscapeKey(true, onClose)
-  const [chapters, setChapters] = useState<Chapter[]>([])
-  const [loading, setLoading] = useState(true)
+  const cachedOnMount = getCachedToc(item.sourceId, item.bookUrl)
+  const [chapters, setChapters] = useState<Chapter[]>(() => cachedOnMount ?? [])
+  const [loading, setLoading] = useState(() => !cachedOnMount)
   const [failed, setFailed] = useState(false)
   const [query, setQuery] = useState('')
   const [reloadTick, setReloadTick] = useState(0)
@@ -39,24 +41,29 @@ export function BookTocModal({
 
   useEffect(() => {
     let active = true
-    setLoading(true)
+    const cached = getCachedToc(item.sourceId, item.bookUrl)
+    if (cached) {
+      setChapters(cached)
+      setLoading(false)
+    } else {
+      setLoading(true)
+    }
     setFailed(false)
-    ;(async () => {
-      try {
-        let list = await api.chapters(item.sourceId, item.tocUrl)
-        if (list.length === 0 && item.bookUrl !== item.tocUrl) {
-          list = await api.chapters(item.sourceId, item.bookUrl)
+    fetchToc(item.sourceId, item.tocUrl, item.bookUrl)
+      .then(list => {
+        if (!active) return
+        // 刷新失败/返回空时保留已有列表；首次加载才用空结果提示“无目录”。
+        if (list.length > 0 || !cached) setChapters(list)
+        setLoading(false)
+      })
+      .catch(() => {
+        if (!active) return
+        if (!cached) {
+          setChapters([])
+          setFailed(true)
         }
-        if (!active) return
-        setChapters(list)
-      } catch {
-        if (!active) return
-        setChapters([])
-        setFailed(true)
-      } finally {
-        if (active) setLoading(false)
-      }
-    })()
+        setLoading(false)
+      })
     return () => { active = false }
   }, [item.sourceId, item.tocUrl, item.bookUrl, reloadTick])
 

@@ -21,6 +21,7 @@ import { BookInfoEditModal } from './BookInfoEditModal'
 import { BookIntroModal } from './BookIntroModal'
 import { RemoveBookConfirmModal } from './RemoveBookConfirmModal'
 import { BookTocModal } from './BookTocModal'
+import { prefetchToc } from './tocCache'
 import { VariableEditorModal } from './VariableEditorModal'
 import { ClearCacheScopeModal } from './ClearCacheScopeModal'
 import { CACHE_POLL_GRACE_MS, computeBookProgressPercent, formatSourceLabel, readCustomVariable, resolveShelfCover, type BookmarkJumpTarget } from './shelfHelpers'
@@ -87,6 +88,11 @@ export function BookManageModal({
   const [groupPickerOpen, setGroupPickerOpen] = useState(false)
   const [pickedGroups, setPickedGroups] = useState<string[]>(() => splitBookGroups(item.groupName))
   const [savingGroups, setSavingGroups] = useState(false)
+
+  // 详情页打开时就预取目录：目录弹窗不再每次从源/接口等一遍。
+  useEffect(() => {
+    prefetchToc(item.sourceId, item.tocUrl, item.bookUrl)
+  }, [item.sourceId, item.tocUrl, item.bookUrl])
 
   const shareBook = async () => {
     try {

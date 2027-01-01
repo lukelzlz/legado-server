@@ -11,11 +11,15 @@ import { useEscapeKey } from '../../ui/useEscapeKey'
 export function GroupManageModal({
   groups,
   theme,
+  hideAllGroupTab,
+  onToggleHideAllGroupTab,
   onClose,
   onGroupsChanged,
 }: {
   groups: BookGroup[]
   theme?: ReaderTheme
+  hideAllGroupTab?: boolean
+  onToggleHideAllGroupTab?: (next: boolean) => void
   onClose: () => void
   onGroupsChanged: () => Promise<void>
 }) {
@@ -77,7 +81,9 @@ export function GroupManageModal({
       const next = !group.isPrivate
       await api.updateBookGroupPrivacy(group.name, next)
       await onGroupsChanged()
-      toast.success(next ? `已将分组「${group.name}」设为隐藏` : `已将分组「${group.name}」恢复为公开`)
+      toast.success(next
+        ? `已隐藏分组入口「${group.name}」（书籍仍保留在书架）`
+        : `已恢复显示分组入口「${group.name}」`)
     } catch (err) {
       setError(err instanceof Error ? err.message : '更新分组隐藏状态失败')
     } finally {
@@ -150,7 +156,32 @@ export function GroupManageModal({
 
           {error && <p className="form-error">{error}</p>}
 
+          <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--muted)' }}>
+            隐藏分组仅隐藏书架顶部的分组入口，不会隐藏书籍本身；如需隐藏书籍，请使用「隐私空间」。
+          </p>
+
           <div className="group-list">
+            {onToggleHideAllGroupTab && (
+              <div className="group-item-row">
+                <div className="group-item-info">
+                  <span className="group-item-name">
+                    {hideAllGroupTab && <span className="group-private-badge" title="隐藏入口"><Icon name="eyeOff" /></span>}
+                    全部
+                  </span>
+                  <span className="group-item-count">内置分组</span>
+                </div>
+                <div className="group-item-actions">
+                  <button
+                    type="button"
+                    className={`subtle-button ${hideAllGroupTab ? 'active' : ''}`}
+                    onClick={() => onToggleHideAllGroupTab(!hideAllGroupTab)}
+                    title={hideAllGroupTab ? '显示分组入口' : '隐藏分组入口'}
+                  >
+                    <Icon name={hideAllGroupTab ? 'eyeOff' : 'eye'} />
+                  </button>
+                </div>
+              </div>
+            )}
             {groups.length === 0 ? (
               <p className="group-list-empty">暂无自定义分组，创建后可自由归类书籍</p>
             ) : (
@@ -180,7 +211,7 @@ export function GroupManageModal({
                     <>
                       <div className="group-item-info">
                         <span className="group-item-name">
-                          {group.isPrivate && <span className="group-private-badge" title="隐藏"><Icon name="lock" /></span>}
+                          {group.isPrivate && <span className="group-private-badge" title="隐藏入口"><Icon name="eyeOff" /></span>}
                           {group.name}
                         </span>
                         <span className="group-item-count">{`${group.bookCount} 本书`}</span>
@@ -191,7 +222,7 @@ export function GroupManageModal({
                           className={`subtle-button ${group.isPrivate ? 'active' : ''}`}
                           disabled={busy}
                           onClick={() => void handleTogglePrivacy(group)}
-                          title={group.isPrivate ? '恢复公开显示' : '设为隐藏分组'}
+                          title={group.isPrivate ? '显示分组入口' : '隐藏分组入口（不隐藏书籍）'}
                         >
                           <Icon name={group.isPrivate ? 'eyeOff' : 'eye'} />
                         </button>

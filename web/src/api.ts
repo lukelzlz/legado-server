@@ -220,7 +220,8 @@ export type BulkShelfCacheRunning = {
 }
 export type BulkShelfCacheStatus = { running: BulkShelfCacheRunning[] }
 export type ProgressMergeResponse = { source: 'file' | 'database'; progress?: ReadingProgress; fileFound: boolean; alignedIndex?: number }
-export type BookshelfItem = { sourceId: string; bookUrl: string; name: string; author?: string; tocUrl: string; coverKey?: string; coverUrl?: string; chapterIndex?: number; chapterTitle?: string; scrollPosition?: number; positionMs?: number | null; chapterPos?: number | null; lastReadAt: number; cachedChapters: number; totalChapters: number; cacheState: 'idle' | 'caching' | 'ready' | 'failed'; cacheError?: string; completed: boolean; intro?: string; sourceTags?: string[]; alternateSources?: SearchResult[]; groupName?: string; bookKind?: string; variable?: string; allowUpdate?: boolean; deleteAlert?: boolean; newChapters?: number; lastChapterTotal?: number; lastUpdateCheckAt?: number; updateSourceId?: string; updateBookUrl?: string }
+export type BookshelfItem = { sourceId: string; bookUrl: string; name: string; author?: string; tocUrl: string; coverKey?: string; coverUrl?: string; chapterIndex?: number; chapterTitle?: string; scrollPosition?: number; positionMs?: number | null; chapterPos?: number | null; lastReadAt: number; cachedChapters: number; totalChapters: number; cacheState: 'idle' | 'caching' | 'ready' | 'failed'; cacheError?: string; completed: boolean; intro?: string; sourceTags?: string[]; alternateSources?: SearchResult[]; groupName?: string; bookKind?: string; variable?: string; allowUpdate?: boolean; deleteAlert?: boolean; newChapters?: number; lastChapterTotal?: number; lastUpdateCheckAt?: number; updateSourceId?: string; updateBookUrl?: string; inVault?: boolean }
+export type VaultStatus = { hasPassword: boolean; unlocked: boolean; bookCount: number }
 export type AutoTaskSettings = {
   autoCoverBackfill: boolean
   autoRefreshIntro: boolean
@@ -1252,6 +1253,13 @@ export const api = {
   renameBookGroup: (oldName: string, newName: string) => request<BookGroup>('/api/bookshelf/groups/rename', { method: 'PUT', body: JSON.stringify({ oldName, newName }) }),
   reorderBookGroups: (groupNames: string[]) => request<BookGroup[]>('/api/bookshelf/groups/order', { method: 'PUT', body: JSON.stringify({ groupNames }) }),
   updateBookGroupPrivacy: (name: string, isPrivate: boolean) => request<BookGroup>('/api/bookshelf/groups/privacy', { method: 'PUT', body: JSON.stringify({ name, isPrivate }) }),
+  vaultStatus: () => request<VaultStatus>('/api/vault/status'),
+  setVaultPassword: (newPassword: string, currentPassword?: string) => request<VaultStatus>('/api/vault/password', { method: 'POST', body: JSON.stringify({ newPassword, currentPassword }) }),
+  clearVaultPassword: (password: string) => request<VaultStatus>('/api/vault/password', { method: 'DELETE', body: JSON.stringify({ password }) }),
+  unlockVault: (password: string) => request<VaultStatus>('/api/vault/unlock', { method: 'POST', body: JSON.stringify({ password }) }),
+  lockVault: () => request<VaultStatus>('/api/vault/lock', { method: 'POST' }),
+  vaultBooks: () => request<BookshelfItem[]>('/api/vault/books'),
+  setBooksVault: (books: Array<{ sourceId: string; bookUrl: string }>, inVault: boolean) => request<{ affected: number; inVault: boolean }>('/api/bookshelf/vault', { method: 'PUT', body: JSON.stringify({ books, inVault }) }),
   autoTaskSettings: () => request<AutoTaskSettings>('/api/auto-tasks/settings'),
   updateAutoTaskSettings: (patch: Partial<AutoTaskSettings>) => request<AutoTaskSettings>('/api/auto-tasks/settings', { method: 'PUT', body: JSON.stringify(patch) }),
   deleteBookGroup: (name: string) => request<void>(`/api/bookshelf/groups?name=${encodeURIComponent(name)}`, { method: 'DELETE' }),

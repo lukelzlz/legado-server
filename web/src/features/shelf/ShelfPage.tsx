@@ -17,6 +17,7 @@ import { Button } from '../../ui/Button'
 import { navigateToRoute } from '../../app/router'
 import { GroupManageModal } from './GroupManageModal'
 import { BatchMoveGroupModal } from './BatchMoveGroupModal'
+import { PrivacyVaultModal } from './PrivacyVaultModal'
 import {
   CACHE_POLL_GRACE_MS,
   computeBookProgressPercent,
@@ -80,6 +81,21 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
   const previousStateRef = useRef<Map<string, string>>(new Map())
   /** 全局搜索弹窗（书架页顶栏「搜索」按钮打开）。 */
   const [showGlobalSearch, setShowGlobalSearch] = useState(false)
+  const [showVault, setShowVault] = useState(false)
+  const [hideAllGroupTab, setHideAllGroupTab] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return false
+    try { return window.localStorage.getItem('legado.hideAllGroupTab.v1') === '1' } catch { return false }
+  })
+  const handleToggleHideAllGroupTab = (next: boolean) => {
+    setHideAllGroupTab(next)
+    if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+      try { window.localStorage.setItem('legado.hideAllGroupTab.v1', next ? '1' : '0') } catch { /* ignore */ }
+    }
+    if (next && selectedGroup === 'all') {
+      const firstVisible = groups.find(g => !g.isPrivate)?.name ?? '__ungrouped__'
+      setSelectedGroup(firstVisible)
+    }
+  }
   /** 书架视图模式（网格 / 列表），持久化到 localStorage。 */
   const [viewMode, setViewMode] = useState<ShelfViewMode>(() => readShelfViewMode())
 
@@ -276,28 +292,27 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
     return null
   }
 
-  const hiddenGroupNames = useMemo(() => new Set(groups.filter(g => g.isPrivate).map(g => g.name.toLowerCase())), [groups])
-
-  // 若当前选中的分组被设为隐藏，自动安全退回「全部」
+  // 若当前选中的分组被设为隐藏（仅隐藏入口，不隐藏书籍），自动切到「全部」或第一个可见分组
   useEffect(() => {
+    if (selectedGroup === 'all' && hideAllGroupTab) {
+      const firstVisible = groups.find(g => !g.isPrivate)?.name ?? '__ungrouped__'
+      setSelectedGroup(firstVisible)
+      return
+    }
     if (selectedGroup !== 'all' && selectedGroup !== '__ungrouped__') {
       const isCurrentGroupHidden = groups.some(g => g.name === selectedGroup && g.isPrivate)
       if (isCurrentGroupHidden) {
-        setSelectedGroup('all')
+        setSelectedGroup(hideAllGroupTab ? (groups.find(g => !g.isPrivate)?.name ?? '__ungrouped__') : 'all')
       }
     }
-  }, [selectedGroup, groups])
+  }, [selectedGroup, groups, hideAllGroupTab])
 
   const groupFilteredItems = useMemo(() => {
-    if (selectedGroup === 'all') {
-      return items.filter(i => {
-        const names = splitBookGroups(i.groupName)
-        return names.length === 0 || names.some(name => !hiddenGroupNames.has(name.toLowerCase()))
-      })
-    }
+    // 分组隐藏只隐藏分组入口（Tab），不隐藏书籍本身；隐藏书籍走独立「隐私空间」
+    if (selectedGroup === 'all') return items
     if (selectedGroup === '__ungrouped__') return items.filter(i => splitBookGroups(i.groupName).length === 0)
     return items.filter(i => bookInGroup(i, selectedGroup))
-  }, [items, selectedGroup, hiddenGroupNames])
+  }, [items, selectedGroup])
 
   const visibleItems = useMemo(() => {
     if (statusFilter === 'all') return groupFilteredItems
@@ -366,16 +381,32 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
 
   const groupCounts = useMemo(() => {
     let ungrouped = 0
-    let visibleTotal = 0
     items.forEach(i => {
       const names = splitBookGroups(i.groupName)
       if (names.length === 0) ungrouped++
-      if (names.length === 0 || names.some(name => !hiddenGroupNames.has(name.toLowerCase()))) {
-        visibleTotal++
-      }
     })
-    return { ungrouped, all: visibleTotal }
-  }, [items, hiddenGroupNames])
+    return { ungrouped, all: items.length }
+  }, [items])
+
+  const handleBatchMoveToVault = async () => {
+    const selected = items.filter(i => selectedKeys.has(`${i.sourceId}::${i.bookUrl}`))
+    if (selected.length === 0) return
+    try {
+      const status = await api.vaultStatus()
+      if (!status.hasPassword) {
+        toast.info('请先为隐私空间设置独立密码')
+        setShowVault(true)
+        return
+      }
+      await api.setBooksVault(selected.map(i => ({ sourceId: i.sourceId, bookUrl: i.bookUrl })), true)
+      toast.success(`已将 ${selected.length} 本书移入隐私空间`)
+      setSelectedKeys(new Set())
+      setBatchMode(false)
+      await load()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '隐私空间操作失败')
+    }
+  }
 
   const statusCounts = useMemo(() => ({
     all: groupFilteredItems.length,
@@ -558,6 +589,16 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
             <button
               type="button"
               className="shelf-search-btn"
+              onClick={() => setShowVault(true)}
+              title="隐私空间"
+              aria-label="隐私空间"
+            >
+              <Icon name="lock" />
+              <span>隐私空间</span>
+            </button>
+            <button
+              type="button"
+              className="shelf-search-btn"
               disabled={items.length === 0}
               onClick={() => setShowGlobalSearch(true)}
               title="搜索"
@@ -615,14 +656,16 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
 
       {items.length > 0 && (
         <div className="shelf-group-tabs-row">
-          <nav className="shelf-tabs shelf-group-tabs" aria-label="分组管理">
-            <button
-              type="button"
-              className={selectedGroup === 'all' ? 'active' : ''}
-              onClick={() => handleSelectGroup('all')}
-            >
-              全部<small>{groupCounts.all}</small>
-            </button>
+          <nav className="shelf-tabs shelf-group-tabs" aria-label="书架分组">
+            {!hideAllGroupTab && (
+              <button
+                type="button"
+                className={selectedGroup === 'all' ? 'active' : ''}
+                onClick={() => handleSelectGroup('all')}
+              >
+                全部<small>{groupCounts.all}</small>
+              </button>
+            )}
             <button
               type="button"
               className={selectedGroup === '__ungrouped__' ? 'active' : ''}
@@ -1028,6 +1071,15 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
               type="button"
               className="shelf-batch-action-btn"
               disabled={selectedKeys.size === 0}
+              onClick={() => void handleBatchMoveToVault()}
+            >
+              <Icon name="lock" />
+              <span>移入隐私空间</span>
+            </button>
+            <button
+              type="button"
+              className="shelf-batch-action-btn"
+              disabled={selectedKeys.size === 0}
               onClick={() => void handleBatchMarkCompleted(true)}
             >
               <Icon name="check" />
@@ -1079,8 +1131,20 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
         <GroupManageModal
           groups={groups}
           theme={theme}
+          hideAllGroupTab={hideAllGroupTab}
+          onToggleHideAllGroupTab={handleToggleHideAllGroupTab}
           onClose={() => setManagingGroups(false)}
           onGroupsChanged={load}
+        />
+      )}
+
+      {/* Privacy Vault Modal */}
+      {showVault && (
+        <PrivacyVaultModal
+          theme={theme}
+          onClose={() => setShowVault(false)}
+          onOpenBook={openBook}
+          onChanged={load}
         />
       )}
 

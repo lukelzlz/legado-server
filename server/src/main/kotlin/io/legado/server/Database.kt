@@ -1819,16 +1819,85 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
         return getAutoTaskSettings()
     }
 
-    fun listBookshelf(): List<BookshelfItem> = connect { db -> db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert,p.chapter_pos,
+    fun hasVaultPassword(): Boolean = !getSetting(SETTING_VAULT_PASSWORD_HASH).isNullOrBlank()
+
+    fun setVaultPassword(password: String) {
+        require(password.length >= 4) { "隐私空间密码至少需要 4 位字符" }
+        setSetting(SETTING_VAULT_PASSWORD_HASH, passwordHash(password))
+    }
+
+    fun verifyVaultPassword(password: String): Boolean {
+        val stored = getSetting(SETTING_VAULT_PASSWORD_HASH) ?: return false
+        return verifyPassword(stored, password)
+    }
+
+    /** 清除隐私空间密码，并把空间内书籍自动移回普通书架避免数据不可访问。 */
+    fun clearVaultPassword(): Int = write { db ->
+        db.prepareStatement("delete from app_setting where key=?").use { stmt ->
+            stmt.setString(1, SETTING_VAULT_PASSWORD_HASH)
+            stmt.executeUpdate()
+        }
+        db.prepareStatement("update book_shelf set in_vault=0 where in_vault=1").use { stmt ->
+            stmt.executeUpdate()
+        }
+    }
+
+    fun listBookshelf(includeVault: Boolean = true): List<BookshelfItem> = connect { db ->
+        val whereClause = if (includeVault) "" else " where coalesce(s.in_vault,0)=0"
+        db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert,p.chapter_pos,
  coalesce(
    (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_url=p.chapter_url limit 1),
    (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_index=p.chapter_index limit 1)
- ) as chapter_title,s.source_tags,s.new_chapters,s.last_chapter_total,s.last_update_check_at,s.update_source_id,s.update_book_url from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url order by s.last_read_at desc""").use { query -> query.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.toShelf()) } } } }
+ ) as chapter_title,s.source_tags,s.new_chapters,s.last_chapter_total,s.last_update_check_at,s.update_source_id,s.update_book_url,coalesce(s.in_vault,0) from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url$whereClause order by s.last_read_at desc""").use { query -> query.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.toShelf()) } } }
+    }
+
+    fun listVaultBooks(): List<BookshelfItem> = connect { db ->
+        db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert,p.chapter_pos,
+ coalesce(
+   (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_url=p.chapter_url limit 1),
+   (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_index=p.chapter_index limit 1)
+ ) as chapter_title,s.source_tags,s.new_chapters,s.last_chapter_total,s.last_update_check_at,s.update_source_id,s.update_book_url,coalesce(s.in_vault,0) from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url where coalesce(s.in_vault,0)=1 order by s.last_read_at desc""").use { query -> query.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.toShelf()) } } }
+    }
+
+    fun countVaultBooks(): Int = connect { db ->
+        db.prepareStatement("select count(*) from book_shelf where coalesce(in_vault,0)=1").use { stmt ->
+            stmt.executeQuery().use { rs -> if (rs.next()) rs.getInt(1) else 0 }
+        }
+    }
+
+    fun setBooksVault(keys: List<Pair<String, String>>, inVault: Boolean): Int {
+        if (keys.isEmpty()) return 0
+        return write { db ->
+            var affected = 0
+            db.prepareStatement("update book_shelf set in_vault=? where source_id=? and book_url=?").use { stmt ->
+                keys.forEach { (sourceId, bookUrl) ->
+                    stmt.setInt(1, if (inVault) 1 else 0)
+                    stmt.setString(2, sourceId)
+                    stmt.setString(3, bookUrl)
+                    affected += stmt.executeUpdate()
+                }
+            }
+            affected
+        }
+    }
+
+    fun vaultBookIdentities(): Set<Pair<String, String>> = connect { db ->
+        db.prepareStatement("select name, coalesce(author, '') from book_shelf where coalesce(in_vault,0)=1").use { stmt ->
+            stmt.executeQuery().use { rs ->
+                buildSet {
+                    while (rs.next()) {
+                        add(rs.getString(1).trim().lowercase() to rs.getString(2).trim().lowercase())
+                    }
+                }
+            }
+        }
+    }
+
     fun getShelfBookByUrl(bookUrl: String): BookshelfItem? = connect { db -> db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(c.total_chapters,0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert,p.chapter_pos,
  coalesce(
    (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_url=p.chapter_url limit 1),
    (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_index=p.chapter_index limit 1)
- ) as chapter_title,s.source_tags,s.new_chapters,s.last_chapter_total,s.last_update_check_at,s.update_source_id,s.update_book_url from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url where s.book_url=?""").use { it.setString(1, bookUrl); it.executeQuery().use { rs -> if (rs.next()) rs.toShelf() else null } } }
+ ) as chapter_title,s.source_tags,s.new_chapters,s.last_chapter_total,s.last_update_check_at,s.update_source_id,s.update_book_url,coalesce(s.in_vault,0) from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url where s.book_url=?""").use { it.setString(1, bookUrl); it.executeQuery().use { rs -> if (rs.next()) rs.toShelf() else null } } }
     fun setBookshelfFlags(sourceId: String, bookUrl: String, allowUpdate: Boolean?, deleteAlert: Boolean?): BookshelfItem? = write { db ->
         val sets = mutableListOf<String>()
         val values = mutableListOf<Any>()
@@ -2262,7 +2331,7 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
      */
     private fun countBooksByGroup(db: java.sql.Connection): Map<String, Int> {
         val counts = mutableMapOf<String, Int>()
-        db.prepareStatement("select group_name from book_shelf where group_name is not null and group_name != ''").use { stmt ->
+        db.prepareStatement("select group_name from book_shelf where coalesce(in_vault,0)=0 and group_name is not null and group_name != ''").use { stmt ->
             stmt.executeQuery().use { rs ->
                 while (rs.next()) {
                     splitGroupNameList(rs.getString(1)).forEach { name ->
@@ -4867,6 +4936,7 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             sourceTags = runCatching { getString(26) }.getOrNull()?.takeIf { it.isNotBlank() }
                 ?.let { raw -> runCatching { Json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList()) }
                 ?: emptyList(),
+            inVault = runCatching { getInt(32) != 0 }.getOrDefault(false),
         )
     }
 
@@ -5222,7 +5292,7 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
  coalesce(
    (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_url=p.chapter_url limit 1),
    (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_index=p.chapter_index limit 1)
- ) as chapter_title,s.source_tags,s.new_chapters,s.last_chapter_total,s.last_update_check_at,s.update_source_id,s.update_book_url from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url where s.source_id=? and s.book_url=?""").use { it.setString(1, sourceId); it.setString(2, bookUrl); it.executeQuery().use { rs -> if (rs.next()) rs.toShelf() else null } }
+ ) as chapter_title,s.source_tags,s.new_chapters,s.last_chapter_total,s.last_update_check_at,s.update_source_id,s.update_book_url,coalesce(s.in_vault,0) from book_shelf s left join reading_progress p on p.source_id=s.source_id and p.book_url=s.book_url left join book_cache_status c on c.source_id=s.source_id and c.book_url=s.book_url where s.source_id=? and s.book_url=?""").use { it.setString(1, sourceId); it.setString(2, bookUrl); it.executeQuery().use { rs -> if (rs.next()) rs.toShelf() else null } }
 
     /**
      * 判断 `coverUrl` 是否为本服务自己的封面接口地址（自引用）。
@@ -5292,6 +5362,7 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
         if ("last_update_check_at" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column last_update_check_at integer not null default 0") }
         if ("update_source_id" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column update_source_id text") }
         if ("update_book_url" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column update_book_url text") }
+        if ("in_vault" !in columns) db.createStatement().use { it.executeUpdate("alter table book_shelf add column in_vault integer not null default 0") }
         backfillBookKind(db)
     }
 
@@ -5575,6 +5646,7 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
          * （`🍅大灰狼聚合` 源：`book.getVariable('custom')` 取音色编号）。
          */
         const val CUSTOM_VARIABLE_KEY = "custom"
+        const val SETTING_VAULT_PASSWORD_HASH = "privacy_vault_password_hash"
         const val SETTING_AUTO_COVER_BACKFILL = "auto_cover_backfill"
         const val SETTING_AUTO_REFRESH_INTRO = "auto_refresh_intro"
         const val SETTING_AUTO_REFRESH_TOC = "auto_refresh_toc"

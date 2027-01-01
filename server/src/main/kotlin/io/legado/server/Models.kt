@@ -921,6 +921,44 @@ data class CachedBookRequest(
     val updateSourceId: String? = null,
     /** 发现新章时实际命中的书 URL（与 [updateSourceId] 成对）。 */
     val updateBookUrl: String? = null,
+    /** 是否位于隐私空间中（默认 false；位于隐私空间时普通书架与全局检索默认隐藏）。 */
+    val inVault: Boolean = false,
+)
+
+@Serializable
+data class VaultStatusResponse(
+    val hasPassword: Boolean,
+    val unlocked: Boolean,
+    val bookCount: Int = 0,
+)
+
+@Serializable
+data class VaultPasswordRequest(
+    val currentPassword: String? = null,
+    val newPassword: String,
+)
+
+@Serializable
+data class VaultUnlockRequest(
+    val password: String,
+)
+
+@Serializable
+data class BookVaultKey(
+    val sourceId: String,
+    val bookUrl: String,
+)
+
+@Serializable
+data class BookVaultUpdateRequest(
+    val books: List<BookVaultKey>,
+    val inVault: Boolean,
+)
+
+@Serializable
+data class BookVaultUpdateResponse(
+    val affected: Int,
+    val inVault: Boolean,
 )
 
 @Serializable

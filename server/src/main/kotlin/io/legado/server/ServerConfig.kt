@@ -191,12 +191,12 @@ data class ServerConfig(
             val templateValues = if (java.nio.file.Files.exists(explicitFile)) {
                 emptyMap()
             } else {
-                effectiveValues(fromSources(emptyMap(), env))
+                effectiveValues(fromSources(emptyMap(), env, baseDir.resolve("data")))
             }
             val (file, generated) = runCatching { ConfigFile.ensureDefaultAt(explicitFile, templateValues) }
                 .getOrElse { error ->
                     log("[config] 无法在 $explicitFile 生成 config.yaml：${error.message}（继续用环境变量/默认值）")
-                    return LoadResult.Ready(fromSources(emptyMap(), env))
+                    return LoadResult.Ready(fromSources(emptyMap(), env, baseDir.resolve("data")))
                 }
             if (generated) {
                 log("[config] 已生成默认配置文件：$file")
@@ -205,7 +205,7 @@ data class ServerConfig(
                 // 只要检测到环境变量已把关键项配好，就不中断启动，直接 Ready。
                 if (isEnvDriven(env)) {
                     log("[config] 检测到环境变量部署（无需等待人工改配置），本次直接启动")
-                    return LoadResult.Ready(fromSources(emptyMap(), env))
+                    return LoadResult.Ready(fromSources(emptyMap(), env, baseDir.resolve("data")))
                 }
                 // 桌面 / 裸 jar：让用户先按注释把数据库、端口、密码改好再启动。
                 return LoadResult.FirstRun(file)
@@ -213,10 +213,10 @@ data class ServerConfig(
             val values = ConfigFile.readValues(file)
             if (values == null) {
                 log("[config] 解析失败：$file 不是合法 YAML，已回落到环境变量/默认值")
-                return LoadResult.Ready(fromSources(emptyMap(), env))
+                return LoadResult.Ready(fromSources(emptyMap(), env, baseDir.resolve("data")))
             }
             log("[config] 已加载配置文件：$file（共 ${values.size} 项；环境变量优先）")
-            return LoadResult.Ready(fromSources(values, env))
+            return LoadResult.Ready(fromSources(values, env, baseDir.resolve("data")))
         }
 
         /**
@@ -279,7 +279,12 @@ data class ServerConfig(
          * 真正的装配逻辑：`fileValues` 是 config.yaml 扁平化后的键值（如 `server.port`），
          * `env` 里的同名环境变量优先。
          */
-        fun fromSources(fileValues: ConfigFile.Values = emptyMap(), env: Map<String, String> = System.getenv()): ServerConfig {
+        fun fromSources(
+            fileValues: ConfigFile.Values = emptyMap(),
+            env: Map<String, String> = System.getenv(),
+            /** 未配置 `data.dir` / `LEGADO_DATA_DIR` 时的数据根目录；默认是运行目录下的 `data` 目录。 */
+            defaultDataDir: Path = ConfigFile.jarDirectory().resolve("data"),
+        ): ServerConfig {
             /** 环境变量 > 配置文件；空串视为「没配」。 */
             fun pick(envKey: String, fileKey: String): String? =
                 env[envKey]?.takeIf { it.isNotBlank() } ?: fileValues[fileKey]?.takeIf { it.isNotBlank() }
@@ -295,14 +300,7 @@ data class ServerConfig(
                     .takeIf { it > 0 }?.let { (it * 1024 * 1024 * 1024).toLong() }
                     ?: (defaultGb * 1024 * 1024 * 1024).toLong()
 
-            val rawDataDir = pick("LEGADO_DATA_DIR", "data.dir") ?: run {
-                val rootData = Path.of("/data")
-                if (java.nio.file.Files.isDirectory(rootData) && java.nio.file.Files.isWritable(rootData)) {
-                    "/data"
-                } else {
-                    "./data"
-                }
-            }
+            val rawDataDir = pick("LEGADO_DATA_DIR", "data.dir") ?: defaultDataDir.toAbsolutePath().toString()
             val dataDir = Path.of(rawDataDir).toAbsolutePath()
             // 数据库类型只解析一次：`mysql` 已移除 ⇒ 这里**明确报错**（绝不静默回落 sqlite）
             val databaseType = databaseTypeOf(pick("LEGADO_DB_TYPE", "database.type"))

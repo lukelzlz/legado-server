@@ -108,6 +108,123 @@ class CacheLayoutV3Test {
     }
 
     @Test
+    fun `v4 migration moves volumed chapter cache into the volume folder and updates file paths`() {
+        assertEquals("第二卷：风起", chapterVolumeFromTag("第二卷：风起 | 2026-07-01 00:05:19"))
+        assertEquals("第二卷：风起", chapterVolumeFromTag("第二卷：风起"))
+        assertNull(chapterVolumeFromTag("2026-07-01 00:05:19"))
+        assertNull(chapterVolumeFromTag("2026-07-01T00:05:19Z"))
+        assertNull(chapterVolumeFromTag("2026-07-01T00:05:19+08:00"))
+        assertNull(chapterVolumeFromTag("2026年7月1日"))
+        assertNull(chapterVolumeFromTag("07-01 12:00"))
+        assertNull(chapterVolumeFromTag("3小时前"))
+        assertNull(chapterVolumeFromTag("昨天 20:10"))
+        assertNull(chapterVolumeFromTag("更新于 2026-07-01"))
+        assertNull(volumeCacheFolder(null))
+        assertNull(volumeCacheFolder("   "))
+        assertNull(volumeCacheFolder("///:*?"))
+        assertNull(volumeCacheFolder("..."))
+
+        withTempLayout("legado-v4-volume") { database, dir ->
+            val bookName = "分卷测试😀"
+            val volume = "第二卷：风起"
+            val chapterTitle = "第一章 起点"
+            val chapterUrl = "$sourceId/chapter/vol-1"
+            database.saveBookshelf(
+                BookshelfWriteRequest(sourceId = sourceId, bookUrl = bookUrl, name = bookName, tocUrl = bookUrl),
+                null,
+            )
+            database.saveTocCache(
+                sourceId,
+                bookUrl,
+                listOf(Chapter(0, chapterTitle, chapterUrl, tag = "$volume | 2026-07-01 00:05:19")),
+            )
+            val comicRoot = dir.resolve("comic")
+            val imageCache = ImageCache(comicRoot, database)
+            val stored = imageCache.put(
+                sourceId, bookUrl, chapterUrl, "https://img.example/vol-1.jpg",
+                "image/jpeg", jpegBytes(), chapterIndex = 0, segmentIndex = 0,
+            )
+            val imageRow = database.findMangaImageByUrlHash(stored.urlHash)!!
+            val bookFolder = bookCacheFolder(bookName, sourceId, bookUrl)
+            val volumeFolder = volumeCacheFolder(volume)!!
+            val chapterFolder = chapterCacheFolder(chapterTitle, sourceId, bookUrl, chapterUrl)
+            val newDir = "$bookFolder/$volumeFolder/$chapterFolder"
+            val oldDir = "$bookFolder/$chapterFolder"
+            assertEquals("$newDir/${segmentFileName(0, "image/jpeg")}", imageRow.filePath)
+
+            // 造出 v3 旧形态：章节目录直接挂在书目录下。
+            Files.createDirectories(comicRoot.resolve(oldDir).parent)
+            Files.move(comicRoot.resolve(newDir), comicRoot.resolve(oldDir))
+            val oldFilePath = "$oldDir/${segmentFileName(0, "image/jpeg")}"
+            database.updateMangaImageFilePath(stored.urlHash, oldFilePath)
+            database.setSetting(CACHE_LAYOUT_KEY, CACHE_LAYOUT_VERSION_V3)
+
+            val logs = mutableListOf<String>()
+            assertTrue(
+                "v3 → v4 必须搬动分卷目录",
+                migrateCacheLayout(database, comicRoot, dir.resolve("images"), dir.resolve("audio"), dir.resolve("covers")) { logs += it },
+            )
+
+            val newFilePath = "$newDir/${segmentFileName(0, "image/jpeg")}"
+            assertEquals(newFilePath, database.findMangaImageByUrlHash(stored.urlHash)?.filePath)
+            assertTrue("分卷目录里必须有文件", Files.isRegularFile(comicRoot.resolve(newFilePath)))
+            assertFalse("旧的两级目录不能残留文件", Files.exists(comicRoot.resolve(oldFilePath)))
+            assertEquals(CACHE_LAYOUT_VERSION, database.getSetting(CACHE_LAYOUT_KEY))
+            assertTrue("日志要汇报分卷迁移：$logs", logs.any { it.contains("移动章=1") })
+
+            // 读取不依赖中文：把卷目录改名后，仍按两个哈希 + 分段号命中。
+            val volumeDir = comicRoot.resolve(bookFolder).resolve(volumeFolder)
+            Files.move(volumeDir, comicRoot.resolve(bookFolder).resolve("拷问卷"))
+            assertNotNull("卷目录改名后仍要读得到", imageCache.fileFor(stored.cacheKey))
+        }
+    }
+
+    @Test
+    fun `explicit chapter volume overrides tag and lookup handles mixed 2-level and 3-level chapters`() {
+        withTempLayout("legado-v4-explicit-volume") { database, dir ->
+            val bookName = "混合目录测试"
+            val explicitVolume = "外传：星海"
+            val volChapterUrl = "$sourceId/chapter/explicit-vol"
+            val flatChapterUrl = "$sourceId/chapter/flat-only"
+            database.saveBookshelf(
+                BookshelfWriteRequest(sourceId = sourceId, bookUrl = bookUrl, name = bookName, tocUrl = bookUrl),
+                null,
+            )
+            database.saveTocCache(
+                sourceId,
+                bookUrl,
+                listOf(
+                    Chapter(0, "第一章", volChapterUrl, tag = "3小时前", volume = explicitVolume),
+                    Chapter(1, "第二章", flatChapterUrl, tag = "2026年7月1日"),
+                ),
+            )
+            val comicRoot = dir.resolve("comic")
+            val imageCache = ImageCache(comicRoot, database)
+            val volStored = imageCache.put(
+                sourceId, bookUrl, volChapterUrl, "https://img.example/explicit-1.jpg",
+                "image/jpeg", jpegBytes(), chapterIndex = 0, segmentIndex = 0,
+            )
+            val flatStored = imageCache.put(
+                sourceId, bookUrl, flatChapterUrl, "https://img.example/flat-1.jpg",
+                "image/jpeg", jpegBytes(), chapterIndex = 1, segmentIndex = 0,
+            )
+            val bookFolder = bookCacheFolder(bookName, sourceId, bookUrl)
+            assertEquals(
+                "$bookFolder/${volumeCacheFolder(explicitVolume)}/${chapterCacheFolder("第一章", sourceId, bookUrl, volChapterUrl)}/${segmentFileName(0, "image/jpeg")}",
+                database.findMangaImageByUrlHash(volStored.urlHash)?.filePath,
+            )
+            assertEquals(
+                "$bookFolder/${chapterCacheFolder("第二章", sourceId, bookUrl, flatChapterUrl)}/${segmentFileName(0, "image/jpeg")}",
+                database.findMangaImageByUrlHash(flatStored.urlHash)?.filePath,
+            )
+            val store = AtomicFileStore(comicRoot)
+            val bookHash = bookCacheHash(sourceId, bookUrl)
+            assertNotNull(store.findByNameFree(bookHash, chapterCacheHash(sourceId, bookUrl, volChapterUrl), 0))
+            assertNotNull(store.findByNameFree(bookHash, chapterCacheHash(sourceId, bookUrl, flatChapterUrl), 0))
+        }
+    }
+
+    @Test
     fun `v3 migration skips an existing target instead of overwriting it`() {
         val dir = Files.createTempDirectory("legado-v3-skip")
         try {

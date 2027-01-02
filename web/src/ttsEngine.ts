@@ -1,4 +1,4 @@
-import { api, TtsSessionChunkRequest } from './api'
+import { api, TtsSpeakRequest } from './api'
 import { ensureValidTtsSettings, ReaderSettings } from './readerSettings'
 
 export type TtsPlayState = 'idle' | 'buffering' | 'playing' | 'paused'
@@ -156,127 +156,54 @@ export function isPlayInterruptedError(err: unknown): boolean {
 }
 
 /**
- * HTTP / Edge-TTS audio stream engine with sliding-window pre-buffering
+ * HTTP / Edge-TTS audio engine.
+ *
+ * Each chunk is synthesized to a finite audio blob and played with a regular
+ * HTMLAudioElement. The old implementation pointed the element at an endless
+ * chunked MP3 response; Chromium/Edge do not start playback until that response
+ * ends, so TTS stayed silent. The reader already prefetches the next five
+ * chunks, so keep that look-ahead but fetch finite chunks via `/api/tts/speak`.
  */
 export class HttpAudioTtsEngine implements ITtsEngine {
   private audio: HTMLAudioElement | null = null
-  private sessionId: string | null = null
-  private sessionAlive = false
-  private sessionSettingsKey: string | null = null
-  private sessionPromise: Promise<void> | null = null
-  private sessionAbortController: AbortController | null = null
-  private eventSource: EventSource | null = null
+  private current: CurrentAudio | null = null
   private generation = 0
   private itemSequence = 0
-  private pendingItems: StreamItem[] = []
-  private submittedItems = new Set<string>()
-  private completedItems = new Set<string>()
-  private readyItems = new Map<string, { audioEndMs: number | null; durationMs: number | null }>()
-  private callbacks = new Map<string, { onEnd: () => void; onError: (err: Error) => void }>()
-  private currentItemId: string | null = null
-  private currentItem: StreamItem | null = null
-  private currentSettings: ReaderSettings | null = null
-  private currentItemAnchorMs: number | null = null
-  private lastPlaybackCurrentTime = -1
-  private lastPlaybackAdvanceAt = 0
-  private lastError: Error | null = null
-  private recoveryAttempts = 0
-  private playbackTimer: number | null = null
   private isPaused = false
+  private prefetchJobs = new Map<string, PrefetchJob>()
+  private readonly maxPrefetchedAudio = 12
 
   private getAudio(): HTMLAudioElement {
     if (!this.audio) {
-      this.audio = new Audio()
-      this.audio.preload = 'auto'
-      this.audio.addEventListener('error', () => {
-        if (!this.sessionId) return
-        const err = this.audio?.error
-        this.recoverOrReport(new Error(err?.message || '音频播放遇到错误'))
-      })
-      this.audio.addEventListener('ended', () => {
-        this.stopPlaybackMonitor()
-        this.recoverOrReport(new Error('音频流意外结束'))
-      })
-      this.audio.addEventListener('play', () => this.startPlaybackMonitor())
-      this.audio.addEventListener('playing', () => {
-        this.startPlaybackMonitor()
-        this.drainPlayback()
-      })
-      this.audio.addEventListener('pause', () => this.stopPlaybackMonitor())
-      this.audio.addEventListener('waiting', () => {
-        this.drainPlayback()
-        if (!this.isPaused && this.sessionId) {
-          this.audio?.play().catch(err => {
-            if (isPlayInterruptedError(err)) return
-          })
-        }
-      })
-      this.audio.addEventListener('stalled', () => {
-        this.drainPlayback()
-        if (!this.isPaused && this.sessionId) {
-          this.audio?.play().catch(err => {
-            if (isPlayInterruptedError(err)) return
-          })
-        }
-      })
-      this.audio.addEventListener('timeupdate', () => this.drainPlayback())
+      const audio = new Audio()
+      audio.preload = 'auto'
+      audio.addEventListener('ended', () => this.handleEnded())
+      audio.addEventListener('error', () => this.handleAudioError())
+      this.audio = audio
     }
     return this.audio
-  }
-
-  private startPlaybackMonitor() {
-    this.stopPlaybackMonitor()
-    this.playbackTimer = window.setInterval(() => {
-      if (this.audio && !this.audio.paused) {
-        this.drainPlayback()
-        // If audio is not paused but currentTime hasn't moved for > 500ms while waiting/stalled,
-        // poke audio.play() to nudge the media pipeline.
-        if (
-          !this.isPaused &&
-          this.sessionId &&
-          this.lastPlaybackAdvanceAt > 0 &&
-          Date.now() - this.lastPlaybackAdvanceAt > 500
-        ) {
-          this.audio.play().catch(err => {
-            if (isPlayInterruptedError(err)) return
-          })
-        }
-      } else if (this.audio && this.audio.paused && !this.isPaused && this.sessionId && this.currentItemId) {
-        if (this.readyItems.has(this.currentItemId)) {
-          this.audio.play().catch(err => {
-            if (isPlayInterruptedError(err)) return
-          })
-        }
-      }
-    }, 100)
-  }
-
-  private stopPlaybackMonitor() {
-    if (this.playbackTimer !== null) {
-      window.clearInterval(this.playbackTimer)
-      this.playbackTimer = null
-    }
   }
 
   async prefetch(text: string, rawSettings: ReaderSettings, context: TtsChunkContext = {}): Promise<void> {
     const clean = text.trim()
     if (!isEffectiveText(clean)) return
-    if (!this.sessionId && !this.sessionPromise) return
     const settings = ensureValidTtsSettings(rawSettings)
-    const key = this.getCacheKey(clean, settings)
-    const chunkId = context.chunkId || ''
-    if (
-      this.pendingItems.some(item => item.key === key || (chunkId && item.id === chunkId)) ||
-      this.currentItem?.key === key ||
-      (chunkId && this.submittedItems.has(chunkId))
-    ) {
-      return
+    const settingsKey = this.getSettingsKey(settings)
+    const id = context.chunkId || `client-${++this.itemSequence}`
+    if (this.current?.id === id) return
+    const existing = this.prefetchJobs.get(id)
+    if (existing) {
+      if (existing.settingsKey === settingsKey) {
+        await existing.promise.then(() => undefined, () => undefined)
+        return
+      }
+      this.prefetchJobs.delete(id)
+      this.disposeJob(existing)
     }
-    const item = this.createItem(clean, settings, context)
-    this.pendingItems.push(item)
-    if (this.sessionId && this.sessionSettingsKey === this.getSettingsKey(settings)) {
-      await this.submitItem(item, this.generation)
-    }
+    const job = this.startFetch(id, clean, settings, settingsKey)
+    this.prefetchJobs.set(id, job)
+    this.evictOldPrefetch()
+    await job.promise.then(() => undefined, () => undefined)
   }
 
   speak(
@@ -293,369 +220,199 @@ export class HttpAudioTtsEngine implements ITtsEngine {
       return
     }
     const settings = ensureValidTtsSettings(rawSettings)
-    if (mode === 'replace' || (this.sessionId && this.sessionSettingsKey !== this.getSettingsKey(settings))) {
-      this.resetSession()
-    }
+    const settingsKey = this.getSettingsKey(settings)
+    const id = context.chunkId || `client-${++this.itemSequence}`
+    const generation = ++this.generation
+    this.resetCurrent()
+    if (mode === 'replace') this.clearPrefetched()
     this.isPaused = false
-    // Synchronously warm up HTMLAudioElement in user gesture context
-    this.getAudio()
 
-    const key = this.getCacheKey(clean, settings)
-    const item = this.takePendingItem(key) ?? this.createItem(clean, settings, context)
-    const previousItemId = this.currentItemId
-    if (previousItemId !== item.id) {
-      this.currentItemAnchorMs = this.audio && Number.isFinite(this.audio.currentTime) ? this.audio.currentTime * 1000 : null
-      this.lastPlaybackCurrentTime = this.currentItemAnchorMs ?? -1
-      this.lastPlaybackAdvanceAt = Date.now()
+    let job = this.prefetchJobs.get(id)
+    if (job) {
+      this.prefetchJobs.delete(id)
+      if (job.settingsKey !== settingsKey || job.controller.signal.aborted) {
+        this.disposeJob(job)
+        job = undefined
+      }
     }
-    this.currentItemId = item.id
-    this.currentItem = item
-    this.currentSettings = settings
-    if (mode === 'replace' || previousItemId !== item.id) this.recoveryAttempts = 0
-    this.lastError = null
-    this.callbacks.set(item.id, { onEnd, onError })
-    if (this.completedItems.has(item.id)) {
-      this.completedItems.delete(item.id)
-      setTimeout(onEnd, 0)
-      return
-    }
-    if (this.readyItems.has(item.id)) this.drainPlayback()
+    if (!job) job = this.startFetch(id, clean, settings, settingsKey)
 
-    if (!this.sessionId) {
-      this.pendingItems = [item, ...this.pendingItems.filter(pending => pending.id !== item.id)]
-      if (!this.sessionPromise) this.startSession(settings)
-    } else {
-      void this.submitItem(item, this.generation)
-    }
+    const current: CurrentAudio = { id, generation, onEnd, onError, job, url: null }
+    this.current = current
+    job.promise.then(url => {
+      if (current.generation !== this.generation || this.current !== current) {
+        URL.revokeObjectURL(url)
+        return
+      }
+      current.url = url
+      this.playCurrent(current)
+    }).catch(error => {
+      if (current.generation !== this.generation || this.current !== current) return
+      if (isPlayInterruptedError(error)) return
+      this.current = null
+      this.disposeJob(current.job)
+      onError(error instanceof Error ? error : new Error('TTS 合成失败'))
+    })
   }
 
   pause(): void {
     this.isPaused = true
     this.audio?.pause()
-    this.sendControl('pause')
   }
 
   resume(): void {
     this.isPaused = false
-    if (this.lastError) {
-      this.restartCurrentItem()
-      return
-    }
-    this.sendControl('resume')
-    this.audio?.play().catch(err => {
-      if (isPlayInterruptedError(err)) return
-      this.reportError(err instanceof Error ? err : new Error('无法继续播放音频'))
+    const current = this.current
+    if (!current?.url) return
+    const audio = this.getAudio()
+    if (audio.src !== current.url) audio.src = current.url
+    void audio.play().catch(error => {
+      if (this.current !== current || isPlayInterruptedError(error)) return
+      this.current = null
+      this.disposeJob(current.job)
+      current.onError(error instanceof Error ? error : new Error('音频播放失败'))
     })
   }
 
   stop(): void {
-    this.resetSession()
+    this.generation++
+    this.isPaused = false
+    this.clearPrefetched()
+    this.resetCurrent()
   }
 
   clearPreloadCache(): void {
-    this.pendingItems = []
+    this.clearPrefetched()
   }
 
-  private getCacheKey(text: string, settings: ReaderSettings): string {
-    return `${settings.ttsEngine}:${settings.ttsVoice}:${settings.ttsSpeed}:${settings.ttsPitch}:${text}`
+  private startFetch(id: string, text: string, settings: ReaderSettings, settingsKey: string): PrefetchJob {
+    const controller = new AbortController()
+    const job: PrefetchJob = { settingsKey, controller, promise: Promise.resolve(''), url: null }
+    job.promise = api.fetchTtsAudioBlob(this.createRequest(text, settings), controller.signal).then(blob => {
+      if (controller.signal.aborted) throw abortError()
+      const url = URL.createObjectURL(blob)
+      job.url = url
+      return url
+    }).catch(error => {
+      if (this.prefetchJobs.get(id) === job) this.prefetchJobs.delete(id)
+      throw error
+    })
+    void job.promise.catch(() => undefined)
+    return job
   }
 
-  private getSettingsKey(settings: ReaderSettings): string {
-    return `${settings.ttsEngine}:${settings.ttsVoice}:${settings.ttsSpeed}:${settings.ttsPitch}:${settings.ttsHttpTtsId}:${settings.ttsCustomUrl}:${settings.ttsCustomHeader}:${settings.ttsCustomMethod}:${settings.ttsCustomBody}`
-  }
-
-  private createItem(text: string, settings: ReaderSettings, context: TtsChunkContext = {}): StreamItem {
-    const id = context.chunkId || `client-${++this.itemSequence}`
-    return {
-      id,
-      key: this.getCacheKey(text, settings),
-      request: this.createChunkRequest(id, text, settings, context),
-    }
-  }
-
-  private createChunkRequest(id: string, text: string, settings: ReaderSettings, context: TtsChunkContext): TtsSessionChunkRequest {
-    const ratePercent = Math.round((settings.ttsSpeed - 1.0) * 100)
-    const pitchHz = Math.round((settings.ttsPitch - 1.0) * 50)
-    return {
-      chunkId: id,
-      text,
-      chapterIndex: context.chapterIndex ?? -1,
-      paragraphIndex: context.paragraphIndex ?? -1,
-      engine: settings.ttsEngine,
-      voice: settings.ttsVoice || 'zh-CN-XiaoxiaoNeural',
-      rate: ratePercent,
-      pitch: pitchHz,
-      httpTtsId: settings.ttsHttpTtsId,
-      customUrl: settings.ttsCustomUrl,
-      customHeader: settings.ttsCustomHeader,
-      customMethod: settings.ttsCustomMethod,
-      customBody: settings.ttsCustomBody,
-    }
-  }
-
-  private takePendingItem(key: string): StreamItem | undefined {
-    const index = this.pendingItems.findIndex(item => item.key === key)
-    if (index < 0) return undefined
-    const [item] = this.pendingItems.splice(index, 1)
-    return item
-  }
-
-  private async startSession(settings: ReaderSettings): Promise<void> {
-    const generation = ++this.generation
-    const abortController = new AbortController()
-    this.sessionAbortController = abortController
-    this.sessionSettingsKey = this.getSettingsKey(settings)
-    this.sessionPromise = api.createTtsSession(abortController.signal)
-      .then(async session => {
-        if (generation !== this.generation) {
-          void api.deleteTtsSession(session.sessionId).catch(() => undefined)
-          return
-        }
-        this.sessionId = session.sessionId
-        this.sessionAlive = true
-        this.eventSource = this.openEvents(session.eventsUrl, generation)
-        const audio = this.getAudio()
-        audio.src = session.audioUrl
-        audio.playbackRate = 1.0
-        const items = [...this.pendingItems]
-        this.pendingItems = []
-        for (const item of items) await this.submitItem(item, generation)
-        if (generation !== this.generation) return
-        if (this.isPaused) return
-        await audio.play().catch(err => {
-          if (isPlayInterruptedError(err)) return
-          this.reportError(err instanceof Error ? err : new Error('无法播放音频，请检查网络或点击页面授予音频权限'))
-        })
-      })
-      .catch(error => {
-        if (generation === this.generation) this.reportError(error instanceof Error ? error : new Error('创建 TTS 音频流失败'))
-      })
-      .finally(() => {
-        if (generation === this.generation) {
-          this.sessionPromise = null
-          this.sessionAbortController = null
-        }
-      })
-  }
-
-  private async submitItem(item: StreamItem, generation: number): Promise<void> {
-    if (!this.sessionId || generation !== this.generation || this.submittedItems.has(item.id)) return
-    this.submittedItems.add(item.id)
-    try {
-      await api.appendTtsSessionChunk(this.sessionId, item.request)
-    } catch (error) {
-      this.submittedItems.delete(item.id)
-      if (isSessionGoneError(error)) {
-        this.sessionAlive = false
-        this.sessionId = null
-      }
-      if (generation === this.generation) this.reportError(error instanceof Error ? error : new Error('提交 TTS 朗读分片失败'))
-    }
-  }
-
-  private openEvents(url: string, generation: number): EventSource {
-    const source = new EventSource(url)
-    for (const type of ['chunk_end', 'tts_error', 'stopped']) {
-      source.addEventListener(type, event => {
-        if (generation !== this.generation) return
-        let data: TtsStreamEvent
-        try {
-          data = JSON.parse((event as MessageEvent).data) as TtsStreamEvent
-        } catch {
-          this.reportError(new Error('TTS 进度事件格式无效'))
-          return
-        }
-        if (type === 'chunk_end' && data.chunkId) {
-          this.readyItems.set(data.chunkId, {
-            audioEndMs: data.audioEndMs ?? null,
-            durationMs: data.durationMs ?? null,
-          })
-          this.drainPlayback()
-        } else if (type === 'tts_error') {
-          this.recoverOrReport(new Error(data.message || '语音合成失败'))
-        } else if (type === 'stopped') {
-          this.sessionAlive = false
-          if (data.message !== 'stopped' && data.message !== 'removed') {
-            this.recoverOrReport(new Error('TTS 音频流已停止'))
-          }
-        }
-      })
-    }
-    // EventSource reconnects automatically. Audio playback remains independent
-    // from this metadata channel, so a transient event disconnect is harmless.
-    source.onerror = () => undefined
-    return source
-  }
-
-  private reportError(error: Error) {
-    if (isPlayInterruptedError(error)) return
-    if (this.lastError?.message === error.message) return
-    this.lastError = error
-    const callback = this.currentItemId ? this.callbacks.get(this.currentItemId) : undefined
-    callback?.onError(error)
-  }
-
-  private recoverOrReport(error: Error) {
-    const item = this.currentItem
-    if (item && this.currentSettings && this.recoveryAttempts < 1) {
-      this.recoveryAttempts++
-      const settings = this.currentSettings
-      const callback = this.callbacks.get(item.id)
-      this.resetSession()
-      if (callback) this.callbacks.set(item.id, callback)
-      this.currentItemId = item.id
-      this.currentItem = item
-      this.currentSettings = settings
-      this.pendingItems = [item]
-      this.startSession(settings)
-      return
-    }
-    this.reportError(error)
-  }
-
-  private restartCurrentItem() {
-    const item = this.currentItem
-    const settings = this.currentSettings
-    const callback = item ? this.callbacks.get(item.id) : undefined
-    this.resetSession()
-    if (!item || !settings) return
-    this.currentItemId = item.id
-    this.currentItem = item
-    this.currentSettings = settings
-    if (callback) this.callbacks.set(item.id, callback)
-    this.pendingItems = [item]
-    this.recoveryAttempts = 0
-    this.startSession(settings)
-  }
-
-  private drainPlayback() {
-    if (!this.audio) return
-    const nowMs = this.audio.currentTime * 1000
-    const now = Date.now()
-
-    if (!this.audio.paused && Number.isFinite(nowMs)) {
-      if (Math.abs(nowMs - this.lastPlaybackCurrentTime) > 10) {
-        this.lastPlaybackCurrentTime = nowMs
-        this.lastPlaybackAdvanceAt = now
-      }
-    }
-
-    const currentId = this.currentItemId
-    if (!currentId) return
-
-    const readyInfo = this.readyItems.get(currentId)
-    if (!readyInfo) return
-
-    if (this.currentItemAnchorMs === null && Number.isFinite(nowMs)) {
-      this.currentItemAnchorMs = nowMs
-    }
-
-    const anchor = this.currentItemAnchorMs ?? nowMs
-    const durationMs = readyInfo.durationMs
-    const endMs = readyInfo.audioEndMs
-
-    let isFinished = false
-
-    if (durationMs != null && durationMs > 0 && Number.isFinite(nowMs)) {
-      if (nowMs >= anchor + durationMs - 60) {
-        isFinished = true
-      } else if (
-        nowMs >= anchor + durationMs - 600 &&
-        this.lastPlaybackAdvanceAt > 0 &&
-        now - this.lastPlaybackAdvanceAt > 350
-      ) {
-        isFinished = true
-      }
-    } else if (endMs != null && Number.isFinite(nowMs)) {
-      if (nowMs + 180 >= endMs) {
-        isFinished = true
-      } else if (
-        nowMs + 600 >= endMs &&
-        this.lastPlaybackAdvanceAt > 0 &&
-        now - this.lastPlaybackAdvanceAt > 350
-      ) {
-        isFinished = true
-      }
-    } else if (durationMs == null && endMs == null) {
-      isFinished = true
-    }
-
-    if (isFinished) {
-      this.readyItems.delete(currentId)
-      this.completedItems.add(currentId)
-      this.currentItemAnchorMs = Number.isFinite(nowMs) ? nowMs : null
-      const callback = this.callbacks.get(currentId)
-      if (callback) {
-        this.callbacks.delete(currentId)
-        callback.onEnd()
-      }
-    }
-  }
-
-  private sendControl(action: 'pause' | 'resume' | 'stop') {
-    const sessionId = this.sessionId
-    if (!sessionId || !this.sessionAlive) return
-    void api.controlTtsSession(sessionId, action).catch(error => {
-      if (isSessionGoneError(error) && this.sessionId === sessionId) {
-        this.sessionAlive = false
-        this.sessionId = null
-      }
+  private playCurrent(current: CurrentAudio): void {
+    if (!current.url) return
+    const audio = this.getAudio()
+    audio.src = current.url
+    if (this.isPaused) return
+    void audio.play().catch(error => {
+      if (current.generation !== this.generation || this.current !== current) return
+      if (isPlayInterruptedError(error)) return
+      this.current = null
+      this.disposeJob(current.job)
+      current.onError(error instanceof Error ? error : new Error('音频播放失败'))
     })
   }
 
-  private resetSession() {
-    const sessionId = this.sessionId
-    const wasAlive = this.sessionAlive
-    this.isPaused = false
-    this.sessionAlive = false
-    this.stopPlaybackMonitor()
-    this.generation++
-    this.sessionAbortController?.abort()
-    this.sessionAbortController = null
-    this.eventSource?.close()
-    this.eventSource = null
-    this.sessionId = null
-    this.sessionSettingsKey = null
-    this.sessionPromise = null
-    this.submittedItems.clear()
-    this.completedItems.clear()
-    this.readyItems.clear()
-    this.callbacks.clear()
-    this.currentItemId = null
-    this.currentItem = null
-    this.currentSettings = null
-    this.currentItemAnchorMs = null
-    this.lastPlaybackCurrentTime = -1
-    this.lastPlaybackAdvanceAt = 0
-    this.lastError = null
-    this.pendingItems = []
+  private handleEnded(): void {
+    const current = this.current
+    if (!current) return
+    this.current = null
+    this.releaseCurrent(current)
+    current.onEnd()
+  }
+
+  private handleAudioError(): void {
+    const current = this.current
+    if (!current) return
+    this.current = null
+    this.releaseCurrent(current)
+    current.onError(new Error(this.audio?.error?.message || '音频播放失败'))
+  }
+
+  private releaseCurrent(current: CurrentAudio): void {
+    this.disposeJob(current.job)
+    if (current.url) {
+      URL.revokeObjectURL(current.url)
+      current.url = null
+    }
+    this.audio?.pause()
+  }
+
+  private resetCurrent(): void {
+    const current = this.current
+    if (!current) return
+    this.current = null
+    this.releaseCurrent(current)
     if (this.audio) {
       this.audio.pause()
       this.audio.removeAttribute('src')
       this.audio.load()
     }
-    if (sessionId && wasAlive) {
-      void api.controlTtsSession(sessionId, 'stop').catch(() => undefined)
+  }
+
+  private clearPrefetched(): void {
+    for (const job of this.prefetchJobs.values()) this.disposeJob(job)
+    this.prefetchJobs.clear()
+  }
+
+  private disposeJob(job: PrefetchJob): void {
+    job.controller.abort()
+    if (job.url) {
+      URL.revokeObjectURL(job.url)
+      job.url = null
     }
+  }
+
+  private evictOldPrefetch(): void {
+    while (this.prefetchJobs.size > this.maxPrefetchedAudio) {
+      const first = this.prefetchJobs.keys().next().value
+      if (!first) break
+      const job = this.prefetchJobs.get(first)
+      this.prefetchJobs.delete(first)
+      if (job) this.disposeJob(job)
+    }
+  }
+
+  private createRequest(text: string, settings: ReaderSettings): TtsSpeakRequest {
+    return {
+      text,
+      voice: settings.ttsVoice || 'zh-CN-XiaoxiaoNeural',
+      rate: Math.round((settings.ttsSpeed - 1.0) * 100),
+      pitch: Math.round((settings.ttsPitch - 1.0) * 50),
+      engine: settings.ttsEngine,
+      customUrl: settings.ttsCustomUrl || undefined,
+      customHeader: settings.ttsCustomHeader || undefined,
+      customMethod: settings.ttsCustomMethod || undefined,
+      customBody: settings.ttsCustomBody || undefined,
+      httpTtsId: settings.ttsHttpTtsId,
+    }
+  }
+
+  private getSettingsKey(settings: ReaderSettings): string {
+    return `${settings.ttsEngine}:${settings.ttsVoice}:${settings.ttsSpeed}:${settings.ttsPitch}:${settings.ttsHttpTtsId}:${settings.ttsCustomUrl}:${settings.ttsCustomHeader}:${settings.ttsCustomMethod}:${settings.ttsCustomBody}`
   }
 }
 
-function isSessionGoneError(error: unknown): boolean {
-  const msg = error instanceof Error ? error.message : String(error ?? '')
-  return /\b(404|410)\b|tts_session_not_found|会话不存在/i.test(msg)
+type PrefetchJob = {
+  settingsKey: string
+  controller: AbortController
+  promise: Promise<string>
+  url: string | null
 }
 
-type StreamItem = {
+type CurrentAudio = {
   id: string
-  key: string
-  request: TtsSessionChunkRequest
+  generation: number
+  onEnd: () => void
+  onError: (err: Error) => void
+  job: PrefetchJob
+  url: string | null
 }
 
-type TtsStreamEvent = {
-  type: string
-  sessionId: string
-  chunkId?: string
-  audioEndMs?: number
-  durationMs?: number
-  message?: string
+function abortError(): Error {
+  const error = new Error('Aborted')
+  error.name = 'AbortError'
+  return error
 }

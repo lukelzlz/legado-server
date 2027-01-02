@@ -1364,7 +1364,7 @@ export const api = {
   appendTtsSessionChunk: (sessionId: string, chunk: TtsSessionChunkRequest) => request<{ accepted: boolean }>(`/api/tts/session/${encodeURIComponent(sessionId)}/chunks`, { method: 'POST', body: JSON.stringify(chunk) }),
   controlTtsSession: (sessionId: string, action: 'pause' | 'resume' | 'stop') => request<{ accepted: boolean }>(`/api/tts/session/${encodeURIComponent(sessionId)}/control`, { method: 'POST', body: JSON.stringify({ action }) }),
   deleteTtsSession: (sessionId: string) => request<void>(`/api/tts/session/${encodeURIComponent(sessionId)}`, { method: 'DELETE' }),
-  fetchTtsAudioBlob: async (req: TtsSpeakRequest): Promise<Blob> => {
+  fetchTtsAudioBlob: async (req: TtsSpeakRequest, signal?: AbortSignal): Promise<Blob> => {
     const headers = new Headers({ 'Content-Type': 'application/json' })
     if (csrfToken) headers.set('X-CSRF-Token', csrfToken)
     const response = await fetch('/api/tts/speak', {
@@ -1372,6 +1372,7 @@ export const api = {
       headers,
       credentials: 'same-origin',
       body: JSON.stringify(req),
+      signal,
     })
     if (!response.ok) {
       const err = await response.json().catch(() => ({ message: response.statusText })) as { message?: string }

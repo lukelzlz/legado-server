@@ -1551,6 +1551,8 @@ data class BackupShelfEntry(
     val coverUrl: String?,
     val completed: Boolean,
     val chapterIndex: Int,
+    /** Android `Book.totalChapterNum`：用于阅读进度百分比与更新检查基线。 */
+    val totalChapters: Int = 0,
     val readAt: Long,
     /**
      * 手机端的**章内位置**（`durChapterPos`）。

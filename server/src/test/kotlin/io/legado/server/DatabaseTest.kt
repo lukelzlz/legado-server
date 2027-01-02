@@ -806,6 +806,35 @@ class DatabaseTest {
     }
 
     @Test
+    fun `shelf total chapter count falls back to current TOC when cache status has no total`() {
+        val path = temporaryDatabase()
+        try {
+            val database = Database(path)
+            database.initialize("password-for-test")
+            database.saveBookshelf(BookshelfWriteRequest("s", "https://b", "书", "作", "https://b/toc"), null)
+            database.saveTocCache(
+                "s", "https://b/toc",
+                listOf(
+                    Chapter(0, "第1章", "https://b/c1"),
+                    Chapter(1, "第2章", "https://b/c2"),
+                    Chapter(2, "第3章", "https://b/c3"),
+                ),
+            )
+            database.saveProgress(ReadingProgress("s", "https://b", "https://b/c2", 1, 0.0))
+
+            // 备份导入的书只有目录和阅读进度，可能没有 book_cache_status / last_chapter_total。
+            val item = database.listBookshelf().single()
+            assertEquals(3, item.totalChapters)
+            assertEquals(1, item.chapterIndex)
+            assertEquals(0, item.cachedChapters)
+            assertEquals(3, database.getShelfBookByUrl("https://b")!!.totalChapters)
+            database.close()
+        } finally {
+            Files.deleteIfExists(java.nio.file.Path.of(path))
+        }
+    }
+
+    @Test
     fun `fetchBookDetails prefers stored Android source kind over detail tags`() {
         val path = temporaryDatabase()
         try {

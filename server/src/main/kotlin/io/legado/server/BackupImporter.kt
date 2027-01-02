@@ -7,8 +7,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -19,6 +19,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import java.nio.file.Path
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -86,9 +87,8 @@ class BackupImporter(
     @Volatile
     private var coverBackfillJob: Job? = null
 
-    /** 最近一次后台补目录的 Job（[awaitTocBackfill] 与单测用）。 */
-    @Volatile
-    private var tocBackfillJob: Job? = null
+    /** 后台补目录的所有活跃 Job（[awaitTocBackfill] 与单测用）。 */
+    private val tocBackfillJobs = CopyOnWriteArrayList<Job>()
 
     fun import(file: Path): BackupImportSummary = ZipFile(file.toFile()).use { zip ->
         val entries = zip.entries().asSequence().filter { !it.isDirectory }.toList()
@@ -271,20 +271,36 @@ class BackupImporter(
                 ensurePrefetchChapters(database, engine, sourceId, bookUrl, ::log)
             }
         }
-        val targets = entries
-            .filter { it.sourceId.isNotBlank() && it.bookUrl.isNotBlank() }
-            .filter { runCatching { readCachedToc(database, it.sourceId, it.bookUrl) }.getOrNull() == null }
+        val candidates = entries
+            .filter {
+                it.sourceId.isNotBlank() &&
+                    it.bookUrl.isNotBlank() &&
+                    it.sourceId != LocalBookParser.LOC_BOOK_SOURCE_ID &&
+                    !it.bookUrl.startsWith("local://")
+            }
             .distinctBy { "${it.sourceId}\u0000${it.bookUrl}" }
-        if (targets.isEmpty()) return
-        tocBackfillJob = scope.launch(Dispatchers.IO) {
+        if (candidates.isEmpty()) return
+        val job = scope.launch(Dispatchers.IO) {
+            // 目录缓存查询放到后台协程，避免大备份或远程 PG 阻塞导入 HTTP 响应。
+            val targets = candidates.filter {
+                runCatching { readCachedToc(database, it.sourceId, it.bookUrl) }.getOrNull() == null
+            }
+            if (targets.isEmpty()) return@launch
             runTocBackfill(fetcher, targets) { isActive }
         }
-        log("backup toc queued: ${targets.size} books, backfill continues in background")
+        tocBackfillJobs.add(job)
+        job.invokeOnCompletion { tocBackfillJobs.remove(job) }
+        log("backup toc queued: up to ${candidates.size} books, backfill continues in background")
     }
 
     /** 给单测/运维脚本等待后台补目录结束；生产路径不调用。 */
     suspend fun awaitTocBackfill() {
-        tocBackfillJob?.join()
+        while (true) {
+            val snapshot = tocBackfillJobs.toList()
+            if (snapshot.isEmpty()) return
+            snapshot.forEach { it.join() }
+            tocBackfillJobs.removeAll(snapshot.toSet())
+        }
     }
 
     private suspend fun runTocBackfill(
@@ -292,18 +308,25 @@ class BackupImporter(
         targets: List<BackupShelfEntry>,
         shouldContinue: () -> Boolean,
     ) {
-        val gate = Semaphore(TOC_BACKFILL_CONCURRENCY)
+        val nextIndex = AtomicInteger(0)
         val fetched = AtomicInteger()
         val failed = AtomicInteger()
+        val workerCount = minOf(TOC_BACKFILL_CONCURRENCY, targets.size)
         coroutineScope {
-            targets.forEach { entry ->
+            repeat(workerCount) {
                 launch(Dispatchers.IO) {
-                    if (!shouldContinue()) return@launch
-                    val chapters = gate.withPermit {
-                        if (!shouldContinue()) return@withPermit null
-                        try {
+                    while (shouldContinue()) {
+                        val index = nextIndex.getAndIncrement()
+                        if (index >= targets.size) break
+                        val entry = targets[index]
+                        val chapters = try {
                             withTimeoutOrNull(TOC_BACKFILL_TIMEOUT_MS) {
-                                fetcher(entry.sourceId, entry.bookUrl)
+                                // 包一层 runInterruptible 以便超时时能打断阻塞 HTTP / Rhino JS。
+                                runInterruptible(Dispatchers.IO) {
+                                    runBlocking {
+                                        fetcher(entry.sourceId, entry.bookUrl)
+                                    }
+                                }
                             }
                         } catch (error: CancellationException) {
                             throw error
@@ -311,11 +334,11 @@ class BackupImporter(
                             log("backup toc failed: ${entry.name} [${error.message}]")
                             null
                         }
-                    }
-                    if (chapters.isNullOrEmpty()) {
-                        failed.incrementAndGet()
-                    } else {
-                        fetched.incrementAndGet()
+                        if (chapters.isNullOrEmpty()) {
+                            failed.incrementAndGet()
+                        } else {
+                            fetched.incrementAndGet()
+                        }
                     }
                 }
             }

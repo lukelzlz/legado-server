@@ -243,6 +243,57 @@ class AutoCacheSettingsTest {
     }
 
     @Test
+    fun `new chapter detection turns a ready novel back into an auto-cache candidate`() = withFixture { fixture ->
+        val sourceId = "https://s1.test"
+        val bookUrl = "https://book/new-chapters"
+        fixture.database.saveBookshelf(novel(bookUrl), null)
+        fixture.database.saveTocCache(
+            sourceId, "$bookUrl/toc",
+            listOf(Chapter(0, "第1章", "$bookUrl/1"), Chapter(1, "第2章", "$bookUrl/2")),
+        )
+        fixture.database.cacheBookContent(sourceId, bookUrl, "$bookUrl/1", ChapterContent("第1章", "正文1"))
+        fixture.database.cacheBookContent(sourceId, bookUrl, "$bookUrl/2", ChapterContent("第2章", "正文2"))
+        fixture.database.beginBookCache(sourceId, bookUrl, 2)
+        fixture.database.finishBookCache(sourceId, bookUrl)
+        assertEquals("ready", fixture.database.listBookshelf().single().cacheState)
+
+        // 先建立旧基线，再模拟检查/刷新发现第 3 章；两条任务都走 recordChapterCheck。
+        fixture.database.recordChapterCheck(sourceId, bookUrl, 2)
+        fixture.database.recordChapterCheck(sourceId, bookUrl, 3)
+        val item = fixture.database.listBookshelf().single()
+        assertEquals("failed", item.cacheState)
+        assertEquals(3, item.totalChapters)
+        assertEquals(2, item.cachedChapters)
+
+        applyAutoCacheSettingsUpdate(fixture.database, AutoCacheSettingsUpdate(novelEnabled = true, novelBooksPerRound = 1))
+        runBlocking { fixture.scheduler.tick(now) }
+        assertEquals(listOf(bookUrl), fixture.novels.map { it.bookUrl })
+    }
+
+    @Test
+    fun `a running novel is skipped so the next candidate gets the round`() = withFixture { fixture ->
+        fixture.database.saveBookshelf(novel("https://book/a"), null)
+        fixture.database.saveBookshelf(novel("https://book/b"), null)
+        val candidates = fixture.database.autoCacheNovelCandidates(10)
+        assertTrue("至少两本小说候选", candidates.size >= 2)
+        val first = candidates.first()
+        val activeKey = "${first.sourceId}${Char.MIN_VALUE}${first.bookUrl}"
+        applyAutoCacheSettingsUpdate(fixture.database, AutoCacheSettingsUpdate(novelEnabled = true, novelBooksPerRound = 1))
+
+        val scheduler = AutoCacheScheduler(
+            database = fixture.database,
+            enqueueNovel = { fixture.novels += it },
+            enqueueComic = { 0 },
+            enqueueAudio = { 0 },
+            novelRunning = { setOf(activeKey) },
+        )
+        runBlocking { scheduler.tick(now) }
+
+        assertEquals(1, fixture.novels.size)
+        assertTrue("正在跑的第一本应被跳过，轮到下一本", fixture.novels.single().bookUrl != first.bookUrl)
+    }
+
+    @Test
     fun `books per round caps the batch and the interval gates the next round`() = withFixture { fixture ->
         repeat(3) { index ->
             fixture.database.saveBookshelf(comic("https://comic/$index"), null)

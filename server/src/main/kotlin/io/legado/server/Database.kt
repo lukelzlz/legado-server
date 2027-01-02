@@ -2139,6 +2139,25 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             stmt.setString(7, bookUrl)
             stmt.executeUpdate()
         }
+        if (delta > 0) {
+            // 检查到新章后主动把缓存状态从 ready 改为 failed/待缓存，自动缓存的小说候选
+            // （state <> ready）才会重新选中它。total_chapters 同时跟上新目录，避免下一次
+            // normalizeBookCacheStates 依据旧 total 把它又翻回 ready。
+            db.prepareStatement(
+                """update book_cache_status
+                   set total_chapters=?,
+                       state=case when state='ready' then 'failed' else state end,
+                       last_error=case when state='ready' then '有新章节待缓存' else last_error end,
+                       updated_at=?
+                   where source_id=? and book_url=?""",
+            ).use { stmt ->
+                stmt.setInt(1, effectiveTotal)
+                stmt.setLong(2, System.currentTimeMillis())
+                stmt.setString(3, sourceId)
+                stmt.setString(4, bookUrl)
+                stmt.executeUpdate()
+            }
+        }
         nextNew
     }
 
@@ -3583,11 +3602,19 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
      */
     private fun refreshBookCacheCounts(db: Connection, sourceId: String, bookUrl: String) {
         val cached = currentCachedChapterCount(db, sourceId, bookUrl)
-        db.prepareStatement("update book_cache_status set cached_chapters=?, updated_at=? where source_id=? and book_url=?").use { stmt ->
-            stmt.setInt(1, cached)
-            stmt.setLong(2, System.currentTimeMillis())
-            stmt.setString(3, sourceId)
-            stmt.setString(4, bookUrl)
+        // total_chapters 必须跟当前目录同步；否则目录新增章后旧 total 会让 ready 永远保持 ready，
+        // 自动缓存的小说候选（state <> ready）永远看不见新增章节。
+        val total = db.prepareStatement("select count(*) from book_chapter_index where source_id=? and book_url=?").use { query ->
+            query.setString(1, sourceId)
+            query.setString(2, bookUrl)
+            query.executeQuery().use { rs -> if (rs.next()) rs.getInt(1) else 0 }
+        }
+        db.prepareStatement("update book_cache_status set total_chapters=?, cached_chapters=?, updated_at=? where source_id=? and book_url=?").use { stmt ->
+            stmt.setInt(1, total)
+            stmt.setInt(2, cached)
+            stmt.setLong(3, System.currentTimeMillis())
+            stmt.setString(4, sourceId)
+            stmt.setString(5, bookUrl)
             stmt.executeUpdate()
         }
         normalizeBookCacheStates(db, sourceId, bookUrl)
@@ -3803,13 +3830,22 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             it.executeUpdate()
         }
     }
-    fun finishBookCache(sourceId: String, bookUrl: String, error: String? = null) = write { db ->
-        val state = if (error == null) "ready" else "failed"
+    fun finishBookCache(
+        sourceId: String,
+        bookUrl: String,
+        error: String? = null,
+        /** 全本缓存时，即使调用方没传 error，只要实际缓存数仍小于 total 也不能标 ready；
+         *  用于覆盖 00:00 刷新在缓存进行中又追加新章的情况。 */
+        requireComplete: Boolean = false,
+    ) = write { db ->
         val cachedCount = currentCachedChapterCount(db, sourceId, bookUrl)
         val existingTotal = db.prepareStatement("select total_chapters from book_cache_status where source_id=? and book_url=?").use { it.setString(1, sourceId); it.setString(2, bookUrl); it.executeQuery().use { rs -> if (rs.next()) rs.getInt(1) else 0 } }
         val total = if (existingTotal > 0) existingTotal else cachedCount
+        val incomplete = requireComplete && total > 0 && cachedCount < total
+        val state = if (error == null && !incomplete) "ready" else "failed"
+        val errorMessage = error?.take(500) ?: if (incomplete) "部分章节尚未缓存" else null
         db.prepareStatement("insert into book_cache_status(source_id,book_url,total_chapters,cached_chapters,state,last_error,updated_at) values(?,?,?,?,?,?,?) on conflict(source_id,book_url) do update set total_chapters=excluded.total_chapters,cached_chapters=excluded.cached_chapters,state=excluded.state,last_error=excluded.last_error,updated_at=excluded.updated_at").use {
-            it.setString(1, sourceId); it.setString(2, bookUrl); it.setInt(3, total); it.setInt(4, cachedCount); it.setString(5, state); it.setString(6, error?.take(500)); it.setLong(7, System.currentTimeMillis()); it.executeUpdate()
+            it.setString(1, sourceId); it.setString(2, bookUrl); it.setInt(3, total); it.setInt(4, cachedCount); it.setString(5, state); it.setString(6, errorMessage); it.setLong(7, System.currentTimeMillis()); it.executeUpdate()
         }
     }
 

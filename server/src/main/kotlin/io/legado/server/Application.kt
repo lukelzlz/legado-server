@@ -234,6 +234,7 @@ fun Application.legadoApplication(
                 audioPrefetch.status().filter { it.running }
                     .map { "${it.sourceId}\u0000${it.bookUrl}" }.toSet()
             },
+            novelRunning = { bookCache.activeBookKeys() },
             log = { message -> log.info(message) },
         )
         autoCacheScheduler.start()

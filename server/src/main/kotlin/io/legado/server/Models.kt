@@ -4,6 +4,40 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
 @Serializable data class ApiError(val code: String, val message: String)
+
+@Serializable
+data class DebugLogEntry(
+    val id: Long,
+    val ts: Long,
+    val level: String,
+    val source: String,
+    val message: String,
+    val url: String? = null,
+    val stack: String? = null,
+)
+
+@Serializable
+data class DebugLogResponse(
+    val channel: String,
+    val capacity: Int,
+    val count: Int,
+    val nextId: Long,
+    val entries: List<DebugLogEntry>,
+)
+
+@Serializable
+data class FrontendDebugLogInput(
+    val ts: Long? = null,
+    val level: String = "info",
+    val message: String,
+    val url: String? = null,
+    val stack: String? = null,
+)
+
+@Serializable
+data class FrontendDebugLogBatch(
+    val entries: List<FrontendDebugLogInput>,
+)
 @Serializable data class LoginRequest(val password: String)
 @Serializable data class LoginResponse(val csrfToken: String)
 @Serializable data class SessionResponse(val authenticated: Boolean, val csrfToken: String? = null)

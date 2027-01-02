@@ -3697,6 +3697,64 @@ fun Route.apiRoutes(
                 }
             }
         }
+        route("/debug/logs") {
+            get("/backend") {
+                if (auth.requireSession(call) == null) return@get
+                val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 200
+                val sinceId = call.request.queryParameters["sinceId"]?.toLongOrNull() ?: 0L
+                val level = call.request.queryParameters["level"]
+                val q = call.request.queryParameters["q"]
+                val resp = DebugLogs.backend.query(limit, sinceId, level, q)
+                if (call.request.queryParameters["format"].equals("text", ignoreCase = true)) {
+                    call.respondText(DebugLogBuffer.formatText(resp), ContentType.Text.Plain)
+                } else {
+                    call.respond(resp)
+                }
+            }
+            delete("/backend") {
+                if (auth.requireSession(call, csrfRequired = true) == null) return@delete
+                DebugLogs.backend.clear()
+                call.respond(HttpStatusCode.NoContent)
+            }
+            get("/frontend") {
+                if (auth.requireSession(call) == null) return@get
+                val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 200
+                val sinceId = call.request.queryParameters["sinceId"]?.toLongOrNull() ?: 0L
+                val level = call.request.queryParameters["level"]
+                val q = call.request.queryParameters["q"]
+                val resp = DebugLogs.frontend.query(limit, sinceId, level, q)
+                if (call.request.queryParameters["format"].equals("text", ignoreCase = true)) {
+                    call.respondText(DebugLogBuffer.formatText(resp), ContentType.Text.Plain)
+                } else {
+                    call.respond(resp)
+                }
+            }
+            post("/frontend") {
+                if (auth.requireSession(call, csrfRequired = true) == null) return@post
+                val batch = runCatching { call.receive<FrontendDebugLogBatch>() }.getOrNull()
+                if (batch == null) {
+                    call.respondApiError(HttpStatusCode.BadRequest, "invalid_debug_logs", "日志格式无效")
+                    return@post
+                }
+                val accepted = batch.entries.take(DebugLogBuffer.MAX_BATCH_SIZE)
+                accepted.forEach { item ->
+                    DebugLogs.frontend.append(
+                        level = item.level,
+                        message = item.message,
+                        source = "browser",
+                        ts = item.ts ?: System.currentTimeMillis(),
+                        url = item.url,
+                        stack = item.stack,
+                    )
+                }
+                call.respond(HttpStatusCode.Accepted, mapOf("accepted" to accepted.size))
+            }
+            delete("/frontend") {
+                if (auth.requireSession(call, csrfRequired = true) == null) return@delete
+                DebugLogs.frontend.clear()
+                call.respond(HttpStatusCode.NoContent)
+            }
+        }
     }
 }
 

@@ -81,6 +81,9 @@ fun Application.legadoApplication(
         coverRoot = config.coverCacheDirectory,
         log = { message -> log.info(message) },
     )
+    // 按配置加载开关（默认关闭），并幂等捕获后端日志到内存环形缓冲，供 /api/debug/logs/backend 排查。
+    DebugLogs.loadEnabled(database)
+    DebugLogs.installBackendStderrTee()
     val auth = AuthService(database, config.secureCookies)
     val subscriptions = SubscriptionService(database) { message -> log.info(message) }
     val runner = RuleRunner(database = database, defaultHeaders = config.defaultHeaders)

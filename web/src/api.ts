@@ -622,6 +622,7 @@ async function webDavWrite(path: string, init: RequestInit): Promise<void> {
 
 let csrfToken: string | null = null
 export const setCsrfToken = (token: string | null) => { csrfToken = token }
+export const getCsrfToken = () => csrfToken
 
 export class ApiRequestError extends Error {
   constructor(message: string, readonly status: number) {

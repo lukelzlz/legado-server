@@ -445,10 +445,12 @@
 .source-group-manager .group-manage-body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5) var(--space-6);
   min-height: 0;
   flex: 1 1 auto;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .source-group-manager .sgm-section {

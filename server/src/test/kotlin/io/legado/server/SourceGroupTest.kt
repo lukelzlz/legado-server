@@ -399,6 +399,44 @@ class SourceGroupTest {
         }
     }
 
+    @Test
+    fun `clearSourceGroup and renameSourceGroup update comma-separated multi-group sources`() {
+        val path = temporaryDatabase()
+        val database = Database(path)
+        try {
+            database.initialize("password-for-test")
+            importGrouped(
+                database,
+                listOf(
+                    sourceJson("https://multi.example", "聚合源", "QQ阅读,七猫,书旗"),
+                    sourceJson("https://single.example", "单组源", "QQ阅读"),
+                ),
+            )
+
+            // 删除多分组中的一个：单组源置空（未分组），多分组源保留其余分组。
+            assertEquals(2, database.clearSourceGroup("QQ阅读"))
+            val afterClear = database.listSources(null).associateBy { it.id }
+            assertNull(afterClear.getValue("https://single.example").group)
+            assertEquals("七猫,书旗", afterClear.getValue("https://multi.example").group)
+            assertEquals(listOf("七猫", "书旗"), database.listSourceGroups().map { it.name })
+
+            // 重命名多分组中的一个并合并到已存在分组：去重不留重复标签。
+            assertEquals(1, database.renameSourceGroup("七猫", "书旗"))
+            val afterRename = database.listSources(null).associateBy { it.id }
+            assertEquals("书旗", afterRename.getValue("https://multi.example").group)
+            assertEquals(listOf("书旗"), database.listSourceGroups().map { it.name })
+
+            // 再删除最后一个分组：彻底变回未分组。
+            assertEquals(1, database.clearSourceGroup("书旗"))
+            val afterLastClear = database.listSources(null).associateBy { it.id }
+            assertNull(afterLastClear.getValue("https://multi.example").group)
+            assertTrue(database.listSourceGroups().isEmpty())
+        } finally {
+            database.close()
+            Files.deleteIfExists(java.nio.file.Path.of(path))
+        }
+    }
+
     private fun temporaryDatabase(): String = Files.createTempFile("legado-source-group-test", ".sqlite").toString()
 
     /** 备份导入路径的语义：采用书源自带的 `bookSourceGroup`。 */

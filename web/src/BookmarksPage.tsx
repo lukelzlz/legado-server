@@ -158,7 +158,7 @@ export function BookmarksPage({ onOpenBookmark }: BookmarksPageProps = {}) {
   }
 
   const removeMark = async (item: BookmarkRecord) => {
-    const ok = await confirm({ message: "删除这条书签？\\n删除后不可恢复！", tone: 'danger' })
+    const ok = await confirm({ message: '删除这条书签？\n删除后不可恢复！', tone: 'danger' })
     if (!ok) return
     setBusy(true)
     try {
@@ -191,7 +191,7 @@ export function BookmarksPage({ onOpenBookmark }: BookmarksPageProps = {}) {
     if (rightSelected.size === 0) return
     const count = rightSelected.size
     const ok = await confirm({
-      message: `删除选中的 ${count} 条书签？\\n删除后不可恢复！`,
+      message: `删除选中的 ${count} 条书签？\n删除后不可恢复！`,
       tone: 'danger',
     })
     if (!ok) return
@@ -213,7 +213,7 @@ export function BookmarksPage({ onOpenBookmark }: BookmarksPageProps = {}) {
   const deleteAllMarksOfBook = async () => {
     if (!selectedBook) return
     const ok = await confirm({
-      message: `删除《${selectedBook.bookName}》的全部书签？\\n删除后不可恢复！`,
+      message: `删除《${selectedBook.bookName}》的全部书签？\n删除后不可恢复！`,
       tone: 'danger',
     })
     if (!ok) return
@@ -239,7 +239,7 @@ export function BookmarksPage({ onOpenBookmark }: BookmarksPageProps = {}) {
     if (targets.length === 0) return
     const names = targets.map(book => book.bookName).join('、')
     const ok = await confirm({
-      message: `删除选中的 ${targets.length} 本书的全部书签？\\n（${names}）\\n删除后不可恢复！`,
+      message: `删除选中的 ${targets.length} 本书的全部书签？\n（${names}）\n删除后不可恢复！`,
       tone: 'danger',
     })
     if (!ok) return

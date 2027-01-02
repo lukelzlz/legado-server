@@ -947,6 +947,7 @@
 
 /* SourceGroupManagerModal flat row hierarchy (D09) */
 .source-group-manager .sgm-section {
+  padding: var(--space-4);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--surface);

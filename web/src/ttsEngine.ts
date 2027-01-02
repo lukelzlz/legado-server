@@ -10,9 +10,10 @@ export type TtsChunkContext = {
 }
 
 /**
- * Guard: returns true only if the text has >= 2 meaningful characters after stripping
- * punctuation, quotes, and brackets.  Prevents sending bare quotes/punctuation like `"` or `。`
- * to the TTS backend, which would return 0-byte audio and cause ERR_REQUEST_RANGE_NOT_SATISFIABLE.
+ * Guard: returns true only if the text has >= 1 meaningful character after stripping
+ * punctuation, quotes, and brackets. Prevents sending bare quotes/punctuation like `"` or `。`
+ * to the TTS backend (which would return 0-byte audio), while still speaking single-character
+ * interjections like `唔...` or `呕”`.
  */
 function isEffectiveText(text: string): boolean {
   if (!text) return false
@@ -21,7 +22,7 @@ function isEffectiveText(text: string): boolean {
     /[\s\u0000-\u002F\u003A-\u0040\u005B-\u0060\u007B-\u00BF\u2000-\u206F\u2018\u2019\u201C\u201D\u3000-\u303F\uFF00-\uFFEF]/g,
     '',
   )
-  return stripped.length >= 2
+  return stripped.length >= 1
 }
 
 export interface ITtsEngine {

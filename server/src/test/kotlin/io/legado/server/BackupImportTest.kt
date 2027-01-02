@@ -1,5 +1,10 @@
 package io.legado.server
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -7,6 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -69,6 +75,99 @@ class BackupImportTest {
      * 若书架查询不 SELECT `cover_url`，前端既拿不到 key 也拿不到 url，
      * 整架书的封面都会退化成文字占位符（用户可见现象：封面加载不出来）。
      */
+    @Test
+    fun `backup import queues toc backfill for imported books`() {
+        val directory = Files.createTempDirectory("legado-backup-toc")
+        val database = Database(directory.resolve("legado.sqlite").toString())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            database.initialize("password-for-test")
+            val archive = directory.resolve("backup.zip")
+            writeArchive(
+                archive,
+                mapOf(
+                    "bookshelf.json" to
+                        """[{"name":"十日终焉","bookUrl":"https://example.com/book/1","origin":"https://example.com/","tocUrl":"https://example.com/book/1","coverUrl":"https://example.com/cover.jpg"}]""",
+                ),
+            )
+            val calls = AtomicInteger()
+            val importer = BackupImporter(
+                database,
+                tocBackfillScope = scope,
+                tocFetcher = { _, _ ->
+                    calls.incrementAndGet()
+                    listOf(Chapter(0, "第1章", "https://example.com/book/1/0"))
+                },
+            )
+            importer.import(archive)
+            runBlocking { importer.awaitTocBackfill() }
+
+            assertEquals("导入应自动排入目录补取", 1, calls.get())
+        } finally {
+            scope.cancel()
+            database.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `toc backfill skips cached and local books and awaits multiple imports`() {
+        val directory = Files.createTempDirectory("legado-backup-toc-filter")
+        val database = Database(directory.resolve("legado.sqlite").toString())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            database.initialize("password-for-test")
+            database.saveTocCache(
+                "https://example.com/",
+                "https://example.com/book/cached",
+                listOf(Chapter(0, "已缓存章节", "https://example.com/book/cached/0")),
+            )
+            val archive1 = directory.resolve("backup1.zip")
+            writeArchive(
+                archive1,
+                mapOf(
+                    "bookshelf.json" to """[
+                        {"name":"已有目录","bookUrl":"https://example.com/book/cached","origin":"https://example.com/","tocUrl":"https://example.com/book/cached"},
+                        {"name":"本地书","bookUrl":"local://book-1","origin":"loc_book","tocUrl":"local://book-1"},
+                        {"name":"本地前缀书","bookUrl":"local://book-2","origin":"https://example.com/","tocUrl":"local://book-2"},
+                        {"name":"待补1","bookUrl":"https://example.com/book/new-1","origin":"https://example.com/","tocUrl":"https://example.com/book/new-1"}
+                    ]""",
+                ),
+            )
+            val archive2 = directory.resolve("backup2.zip")
+            writeArchive(
+                archive2,
+                mapOf(
+                    "bookshelf.json" to """[
+                        {"name":"待补2","bookUrl":"https://example.com/book/new-2","origin":"https://example.com/","tocUrl":"https://example.com/book/new-2"}
+                    ]""",
+                ),
+            )
+            val fetchedUrls = java.util.Collections.synchronizedList(mutableListOf<String>())
+            val importer = BackupImporter(
+                database,
+                tocBackfillScope = scope,
+                tocFetcher = { _, bookUrl ->
+                    if (bookUrl.endsWith("new-1")) Thread.sleep(150)
+                    fetchedUrls.add(bookUrl)
+                    listOf(Chapter(0, "第1章", "$bookUrl/0"))
+                },
+            )
+            importer.import(archive1)
+            importer.import(archive2)
+            runBlocking { importer.awaitTocBackfill() }
+
+            assertEquals(
+                setOf("https://example.com/book/new-1", "https://example.com/book/new-2"),
+                fetchedUrls.toSet(),
+            )
+        } finally {
+            scope.cancel()
+            database.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
     @Test
     fun `shelf items expose coverUrl after backup import`() {
         val directory = Files.createTempDirectory("legado-backup-coverurl")

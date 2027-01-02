@@ -283,6 +283,7 @@ AI 与人类协作时必须明确当前达到的完成度阶梯，严禁混淆�
 - **[备份导入/进度] Android `bookshelf.json` 的 `totalChapterNum` 之前被导入器丢弃**：进度百分比依赖总章数，导入后大量书 `last_chapter_total=0`、进度条恒 0%。`BackupShelfEntry` 需保留 `totalChapterNum`，`importLibrary` 写入 `last_chapter_total`（本机已有正数时不回退）；存量数据可从原始备份回填，只更新 `last_chapter_total=0` 的行。
 - **[PostgreSQL/类型] `reading_progress.chapter_index` 在 PG schema 是 `bigint`，`ResultSet.getObject() as? Int` 会得到 null**：读后进度条恒为 0%，但 `chapterTitle` 正常；若 `book_cache_status` 无记录，`total_chapters` 也会是 0。修复：JDBC 数字列统一用 `(getObject(...) as? Number)?.toInt()` 或 `getInt()+wasNull()`，并让书架总章数在缓存状态缺失时回退到 `book_chapter_index` 计数。SQLite 测试不会暴露该问题，必须用 PG/真实 API 复验。2027-01-02 ARM 服务已实测：`chapterIndex=326`、`totalChapters=348`。
 - **[PG/书架] 书源简介里的“阅读至：未开始”不是 App 阅读进度**：该文本属于 `book_shelf.details`（书源返回的 intro），App 进度来自 `reading_progress` 与 `chapterIndex`；两者不要混为一谈。ARM 实测 `details` 开头就是“当前服务/欢迎回来/数据来源/阅读至”等 FQ 源信息。
+- **[备份导入/目录] 备份导入后自动后台补目录（与封面补抓同模式）**：只在 `tocBackfillScope`（生产传 `Application`）下异步执行，导入接口立即返回；只处理当前无 TOC 缓存的在线书，`distinctBy(sourceId+bookUrl)`，并发 4、单本 180s 超时，失败只计数不阻断；走阅读路径同一入口 `ensurePrefetchChapters`，不复制章节解析逻辑。单测可通过 `tocFetcher` 注入断言入队；`awaitTocBackfill()` 供测试等待。回归：`BackupImportTest`。
 
 ## 6. 标准文档体系索引 (Proposals, Decisions & Sessions Index)
 
@@ -485,6 +486,7 @@ AI 与人类协作时必须明确当前达到的完成度阶梯，严禁混淆�
 | 2026-11-29 | Review+Fix | **书架大列表分页（Issue #103 / PROPOSAL-038）对抗审查与三处实测返工**：① 分页算术抽成纯模块 `web/src/shelfPaging.ts` + `web/test/shelf-pagination.test.ts` 17 例（0/1/47/48/49/96/371/1200 本逐页翻完「不重不漏」穷举）—— 原实现只能在 JSX 里 grep 源码，等于没测；② **删除 `.shelf-card` 的 `content-visibility: auto`**：实测分页后收益归零（p95 77ms vs 77ms、长任务 0ms vs 0ms），代价却是滚动条累计漂移 **278px** 且**无障碍树 48 张卡只剩 18 张**（书名节点 30 vs 144，且检查器不报错）；`contain-intrinsic-size` 换任何数值只会改变漂移方向（`auto 357px` 变成 −45px）；③ **修复悬浮翻页钮吞掉卡片点击**：`elementFromPoint` 实测 375px 下点首列卡片封面左上角命中的是 `.prev` 按钮（点封面变成翻页），320–1180px 全区间均重叠（内距 `clamp` 上限 48px < 贴边 8 + 按钮 42 = 50）；改为 `<1180px` 内距 54px、`≤720px` 内距 30px，七种宽度复测全部命中卡片；④ **修复「全选当前」跨筛选语义**：原按 `selectedKeys.size === visibleItems.length` 判定会误显示/误灰，改为逐个 key 比对，并把范围写进标签「全选当前 371 本」、批量栏披露「其中 323 本不在当前筛选内」（否则筛出 48 本后批量移出会连带删掉屏幕上看不见的 323 本）；⑤ 顺带补齐 `prefers-reduced-motion` 降级与页码器 `aria-live`。验证：`check` rc=0、前端 **404/404**（基线 387 + 17）、`build` rc=0；真实 Chromium 跑通 0/1/47/48/49/371/1200 本 × 7 种宽度 × 4 语言。存量问题（`en-US` 375px 顶栏溢出、PWA 横幅）经 stash 回基线复现确认为**非本次引入**，未夹带修。 | [`docs/sessions/SESSION-061-bookshelf-pagination.md`](docs/sessions/SESSION-061-bookshelf-pagination.md) | Tested（待用户验收） |
 
 | 2027-01-02 | Fix | 修复 ARM/PG 阅读进度条 0%：`chapter_index` bigint 被 `getObject as? Int` 误判为 null；书架总章数在缓存状态缺失时回退 `last_chapter_total`/目录计数；备份导入补 `totalChapterNum` 并回填 394 本 | - | Tested & Deployed（ARM） |
+| 2027-01-02 | Feat | 备份导入后自动后台补取在线书目录（同封面补抓模式）：跳过已有缓存、并发4、单本180s、失败不阻断导入；走 `ensurePrefetchChapters` | - | Tested |
 
 ---
 

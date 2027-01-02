@@ -417,25 +417,24 @@ export function ReplaceRuleGroupManagerModal({ groups, onChanged, onClose }: Rep
                 })
               )}
             </div>
-
-            <div className="sgm-selected-summary">
-              <span>{`已勾选 ${selectedIds.size} / ${visibleRules.length} 条规则`}</span>
-            </div>
           </section>
         </div>
 
         <footer className="group-manage-footer">
-          <button type="button" className="subtle-button" onClick={onClose} disabled={busy}>
-            关闭
-          </button>
-          <button
-            type="button"
-            className="primary-button"
-            disabled={busy || selectedIds.size === 0 || (!target || (target === NEW_RULE_GROUP_OPTION && !newGroupName.trim()))}
-            onClick={() => void handleApplyGroup()}
-          >
-            {busy ? '加载中...' : '将所选规则加入该分组'}
-          </button>
+          <span className="sgm-footer-hint">{`已勾选 ${selectedIds.size} / ${visibleRules.length} 条规则`}</span>
+          <div className="sgm-footer-actions">
+            <button type="button" className="subtle-button" onClick={onClose} disabled={busy}>
+              关闭
+            </button>
+            <button
+              type="button"
+              className="primary-button"
+              disabled={busy || selectedIds.size === 0 || (!target || (target === NEW_RULE_GROUP_OPTION && !newGroupName.trim()))}
+              onClick={() => void handleApplyGroup()}
+            >
+              {busy ? '加载中...' : '将所选规则加入该分组'}
+            </button>
+          </div>
         </footer>
       </div>
     </div>

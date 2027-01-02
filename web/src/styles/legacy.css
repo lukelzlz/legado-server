@@ -461,10 +461,10 @@ button[aria-busy="true"] {
 .sidebar-notice { margin: 0 16px 10px; color: var(--muted); font-size: 12px; line-height: 1.55; }
 .source-list-label { display: flex; justify-content: space-between; padding: 10px 20px; color: var(--muted); border-top: 1px solid var(--line); font-size: 12px; }
 .source-list { display: grid; overflow-y: auto; overflow-x: hidden; align-content: start; min-width: 0; flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; }
-.source-list button { min-height: 58px; display: grid; gap: 5px; padding: 10px 16px; background: transparent; color: var(--ink); text-align: left; border-left: 3px solid transparent; width: 100%; box-sizing: border-box; min-width: 0; }
+.source-list button { min-height: 58px; display: grid; gap: 5px; padding: 10px 16px; background: transparent; color: var(--ink); text-align: left; border-left: 3px solid transparent; width: 100%; box-sizing: border-box; min-width: 0; overflow: hidden; }
 .source-list button:hover { background: var(--surface-muted); }
 .source-list button.selected { background: var(--accent-soft); border-left-color: var(--accent); color: var(--accent-ink); }
-.source-list small { color: var(--muted); font-size: 12px; }
+.source-list small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .source-sidebar footer { margin-top: auto; display: flex; align-items: center; justify-content: space-between; padding: 15px 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 .workspace-themes { display: flex; gap: 6px; }
 .workspace-themes button { width: 18px; height: 18px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: #fff; }
@@ -4549,8 +4549,15 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .source-list-item.batch-item {
   display: flex;
   align-items: center;
-  padding: 8px 14px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 58px;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 10px 16px;
   gap: 10px;
+  border-left: 3px solid transparent;
   border-bottom: 1px solid color-mix(in oklab, var(--line) 40%, transparent);
   cursor: pointer;
   transition: background 0.15s ease;
@@ -4569,6 +4576,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   cursor: pointer;
   padding: 2px;
 }
@@ -4583,6 +4591,7 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .source-list-item-content {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -4591,6 +4600,9 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
 .source-list-item-content small {
   color: var(--muted);
   font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Floating Batch Action Bar */
@@ -4672,9 +4684,9 @@ mark.search-highlight { background: var(--accent-soft); color: var(--accent); fo
   white-space: nowrap;
 }
 
-/* Sources page container padding when batch bar is active */
-.sources-page.batch-mode-active .source-sidebar {
-  padding-bottom: 80px;
+/* Keep sidebar height stable when batch bar is active; pad the scrollable list instead. */
+.sources-page.batch-mode-active .source-list {
+  padding-bottom: 88px;
 }
 
 /* Health check modal */

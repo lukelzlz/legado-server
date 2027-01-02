@@ -81,10 +81,13 @@ class EdgeTtsTest {
     }
 
     @Test
-    fun `sec ms gec token generation produces 64-char uppercase hex string`() {
+    fun `sec ms gec v2 token matches format and reference vector`() {
         val token = EdgeTtsService.generateSecMsGec()
-        assertEquals(64, token.length)
-        assertTrue(token.matches(Regex("^[0-9A-F]{64}$")))
+        assertTrue(token.matches(Regex("^[0-9A-F]{16}-[0-9A-F]{64}$")))
+        assertEquals(
+            "67D4606652D0E339-4A36D7ADB5EBD0520807D0A3D36656BF2FF52ED2501E598C7608A263887D9C6F",
+            EdgeTtsService.generateSecMsGec(1767326400L),
+        )
     }
 
     @Test

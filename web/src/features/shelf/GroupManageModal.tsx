@@ -13,6 +13,8 @@ export function GroupManageModal({
   theme,
   hideAllGroupTab,
   onToggleHideAllGroupTab,
+  hideUngroupedTab,
+  onToggleHideUngroupedTab,
   onClose,
   onGroupsChanged,
 }: {
@@ -20,6 +22,8 @@ export function GroupManageModal({
   theme?: ReaderTheme
   hideAllGroupTab?: boolean
   onToggleHideAllGroupTab?: (next: boolean) => void
+  hideUngroupedTab?: boolean
+  onToggleHideUngroupedTab?: (next: boolean) => void
   onClose: () => void
   onGroupsChanged: () => Promise<void>
 }) {
@@ -178,6 +182,27 @@ export function GroupManageModal({
                     title={hideAllGroupTab ? '显示分组入口' : '隐藏分组入口'}
                   >
                     <Icon name={hideAllGroupTab ? 'eyeOff' : 'eye'} />
+                  </button>
+                </div>
+              </div>
+            )}
+            {onToggleHideUngroupedTab && (
+              <div className="group-item-row">
+                <div className="group-item-info">
+                  <span className="group-item-name">
+                    {hideUngroupedTab && <span className="group-private-badge" title="隐藏入口"><Icon name="eyeOff" /></span>}
+                    未分组
+                  </span>
+                  <span className="group-item-count">内置分组</span>
+                </div>
+                <div className="group-item-actions">
+                  <button
+                    type="button"
+                    className={`subtle-button ${hideUngroupedTab ? 'active' : ''}`}
+                    onClick={() => onToggleHideUngroupedTab(!hideUngroupedTab)}
+                    title={hideUngroupedTab ? '显示分组入口' : '隐藏分组入口'}
+                  >
+                    <Icon name={hideUngroupedTab ? 'eyeOff' : 'eye'} />
                   </button>
                 </div>
               </div>

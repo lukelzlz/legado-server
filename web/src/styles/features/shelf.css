@@ -1207,9 +1207,9 @@
 }
 
 .book-detail-fab {
-  position: fixed;
-  right: max(var(--space-5), var(--safe-right));
+  position: sticky;
   bottom: calc(20px + var(--safe-bottom));
+  justify-self: end;
   z-index: var(--z-floating);
   display: inline-flex;
   align-items: center;
@@ -1419,7 +1419,6 @@
 
   .book-detail-fab {
     bottom: calc(var(--bottom-nav-height) + var(--safe-bottom) + 12px);
-    right: max(var(--space-4), var(--safe-right));
   }
 
   .book-detail-hero {

@@ -88,6 +88,9 @@ class BookCacheService(
             bookUrl.startsWith("file://")
     }
 
+    /** 当前真正在跑的小说缓存任务 key（`sourceId\u0000bookUrl`），供自动缓存挑书时跳过。 */
+    fun activeBookKeys(): Set<String> = jobs.filterValues { it.isActive }.keys.toSet()
+
     fun enqueue(book: CachedBookRequest) {
         enqueueInternal(book, expectedResumeGeneration = null)
     }
@@ -272,7 +275,12 @@ class BookCacheService(
                 if (reason == null) "$totalFailures 章未缓存" else "$totalFailures 章未缓存（首条原因：$reason）"
             }
             coroutineContext.ensureActive()
-            database.finishBookCache(book.sourceId, book.bookUrl, error)
+            database.finishBookCache(
+                book.sourceId,
+                book.bookUrl,
+                error,
+                requireComplete = book.startIndex == null && book.endIndex == null && book.count == null,
+            )
             val illustrationNote = if (illustrationFailures.get() == 0) {
                 "插图=$illustrationsCached"
             } else {

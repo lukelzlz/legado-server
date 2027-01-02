@@ -835,6 +835,69 @@ class DatabaseTest {
     }
 
     @Test
+    fun `saving an expanded TOC marks a ready novel incomplete for auto cache`() {
+        val path = temporaryDatabase()
+        try {
+            val database = Database(path)
+            database.initialize("password-for-test")
+            database.saveBookshelf(BookshelfWriteRequest("s", "https://b", "书", "作", "https://b/toc"), null)
+            database.saveTocCache(
+                "s", "https://b/toc",
+                listOf(
+                    Chapter(0, "第1章", "https://b/c1"),
+                    Chapter(1, "第2章", "https://b/c2"),
+                ),
+            )
+            database.cacheBookContent("s", "https://b", "https://b/c1", ChapterContent("第1章", "正文1"))
+            database.cacheBookContent("s", "https://b", "https://b/c2", ChapterContent("第2章", "正文2"))
+            database.beginBookCache("s", "https://b", 2)
+            database.finishBookCache("s", "https://b")
+            assertEquals("ready", database.listBookshelf().single().cacheState)
+
+            // 00:00 刷新目录新增第 3 章：total 必须跟着目录走，ready 要变成待缓存。
+            database.saveTocCache(
+                "s", "https://b/toc",
+                listOf(
+                    Chapter(0, "第1章", "https://b/c1"),
+                    Chapter(1, "第2章", "https://b/c2"),
+                    Chapter(2, "第3章", "https://b/c3"),
+                ),
+            )
+            val item = database.listBookshelf().single()
+            assertEquals(3, item.totalChapters)
+            assertEquals(2, item.cachedChapters)
+            assertEquals("failed", item.cacheState)
+            assertTrue(
+                "新增目录章后必须重新成为自动缓存候选",
+                database.autoCacheNovelCandidates(10).any { it.bookUrl == "https://b" },
+            )
+            database.close()
+        } finally {
+            Files.deleteIfExists(java.nio.file.Path.of(path))
+        }
+    }
+
+    @Test
+    fun `finishBookCache requireComplete marks incomplete full cache failed`() {
+        val path = temporaryDatabase()
+        try {
+            val database = Database(path)
+            database.initialize("password-for-test")
+            database.saveBookshelf(BookshelfWriteRequest("s", "https://b", "书", "作", "toc"), null)
+            database.beginBookCache("s", "https://b", 3)
+            database.cacheBookContent("s", "https://b", "https://b/c1", ChapterContent("第1章", "正文1"))
+            database.finishBookCache("s", "https://b", requireComplete = true)
+            val item = database.listBookshelf().single()
+            assertEquals("failed", item.cacheState)
+            assertEquals(3, item.totalChapters)
+            assertEquals(1, item.cachedChapters)
+            database.close()
+        } finally {
+            Files.deleteIfExists(java.nio.file.Path.of(path))
+        }
+    }
+
+    @Test
     fun `fetchBookDetails prefers stored Android source kind over detail tags`() {
         val path = temporaryDatabase()
         try {
@@ -876,6 +939,27 @@ class DatabaseTest {
                 listOf("140万", "连载中", "7.9分", "动漫衍生", "穿越", "2026-03-13 12:17:02"),
                 details.tags,
             )
+            database.close()
+        } finally {
+            Files.deleteIfExists(java.nio.file.Path.of(path))
+        }
+    }
+
+    @Test
+    fun `saving empty toc preserves positive total chapters in cache status`() {
+        val path = temporaryDatabase()
+        try {
+            val database = Database(path)
+            database.initialize("password-for-test")
+            val sourceId = "https://source.example"
+            val bookUrl = "https://source.example/book/empty-toc"
+            database.saveBookshelf(BookshelfWriteRequest(sourceId, bookUrl, "测试书", "作者", "$bookUrl/toc"), null)
+            database.beginBookCache(sourceId, bookUrl, 12)
+
+            // 模拟目录抓取返回空列表（章节索引为 0 行）：不得将已有正数 total_chapters 清零。
+            database.saveTocCache(sourceId, "$bookUrl/toc", emptyList())
+
+            assertEquals(12, database.listBookshelf().single().totalChapters)
             database.close()
         } finally {
             Files.deleteIfExists(java.nio.file.Path.of(path))

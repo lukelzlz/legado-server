@@ -201,6 +201,8 @@ class AutoCacheScheduler(
     /** 媒体书「正在跑」的 key 集合（`sourceId\u0000bookUrl`）。 */
     private val comicRunning: () -> Set<String> = { emptySet() },
     private val audioRunning: () -> Set<String> = { emptySet() },
+    /** 小说缓存服务当前真正在跑的任务 key；用于避免每轮=1时选到运行中书空入队。 */
+    private val novelRunning: () -> Set<String> = { emptySet() },
     private val log: (String) -> Unit = {},
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -282,7 +284,8 @@ class AutoCacheScheduler(
             log("[auto-cache] novel: candidate query failed (${error.message})")
             emptyList()
         }
-        val batch = candidates.take(settings.novelBooksPerRound)
+        val active = safeSet(novelRunning)
+        val batch = candidates.filter { novelKey(it) !in active }.take(settings.novelBooksPerRound)
         var queued = 0
         for (request in batch) {
             runCatching { enqueueNovel(request) }
@@ -293,6 +296,9 @@ class AutoCacheScheduler(
         logRound(label, queued, candidates.size)
         return queued
     }
+
+    private fun novelKey(book: CachedBookRequest): String =
+        "${book.sourceId}${Char.MIN_VALUE}${book.bookUrl}"
 
     private fun runMedia(plan: MediaRound, now: LocalDateTime, force: Boolean): Int {
         if (!plan.enabled) return 0

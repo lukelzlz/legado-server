@@ -426,33 +426,84 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
      * @return 受影响的书源数（0 表示原分组不存在）。
      */
     fun renameSourceGroup(from: String, to: String): Int {
+        val sourceName = from.trim()
         val target = to.trim()
         require(!target.equals(SourceGroupFilter.UNGROUPED, ignoreCase = true)) {
             "不能使用系统保留字「$target」作为分组名称"
         }
+        if (sourceName.isEmpty()) return 0
         return write { db ->
-            db.prepareStatement("update source set source_group = ?, updated_at = ? where source_group = ? collate nocase").use { stmt ->
-                stmt.setString(1, target)
-                stmt.setLong(2, System.currentTimeMillis())
-                stmt.setString(3, from.trim())
-                stmt.executeUpdate()
+            val now = System.currentTimeMillis()
+            val pending = mutableListOf<Pair<String, String>>()
+            db.prepareStatement(
+                "select id, source_group from source where source_group is not null and trim(source_group) <> ''",
+            ).use { query ->
+                query.executeQuery().use { rs ->
+                    while (rs.next()) {
+                        val id = rs.getString(1)
+                        val tags = splitSourceGroupTags(rs.getString(2))
+                        if (tags.none { it.equals(sourceName, ignoreCase = true) }) continue
+                        val updated = tags
+                            .map { if (it.equals(sourceName, ignoreCase = true)) target else it }
+                            .distinctBy { it.lowercase() }
+                            .joinToString(",")
+                        pending += id to updated
+                    }
+                }
             }
+            if (pending.isEmpty()) return@write 0
+            db.prepareStatement("update source set source_group = ?, updated_at = ? where id = ?").use { stmt ->
+                for ((id, updatedGroup) in pending) {
+                    stmt.setString(1, updatedGroup)
+                    stmt.setLong(2, now)
+                    stmt.setString(3, id)
+                    stmt.addBatch()
+                }
+                stmt.executeBatch()
+            }
+            pending.size
         }
     }
 
     /**
-     * 删除书源分组：**只解绑、不删书源**（书源退化为未分组）。
+     * 删除书源分组：**只解绑、不删书源**（书源退化为未分组；多分组书源仅移除目标分组，其余保留）。
      *
      * 与书架分组删除语义对齐（见 [deleteBookGroup]）：分组消失绝不能让书源跟着消失，
      * 否则一次误点会静默丢掉整组书源。
      *
      * @return 受影响的书源数（0 表示分组不存在）。
      */
-    fun clearSourceGroup(name: String): Int = write { db ->
-        db.prepareStatement("update source set source_group = null, updated_at = ? where source_group = ? collate nocase").use { stmt ->
-            stmt.setLong(1, System.currentTimeMillis())
-            stmt.setString(2, name)
-            stmt.executeUpdate()
+    fun clearSourceGroup(name: String): Int {
+        val target = name.trim()
+        if (target.isEmpty()) return 0
+        return write { db ->
+            val now = System.currentTimeMillis()
+            val pending = mutableListOf<Pair<String, String?>>()
+            db.prepareStatement(
+                "select id, source_group from source where source_group is not null and trim(source_group) <> ''",
+            ).use { query ->
+                query.executeQuery().use { rs ->
+                    while (rs.next()) {
+                        val id = rs.getString(1)
+                        val tags = splitSourceGroupTags(rs.getString(2))
+                        if (tags.none { it.equals(target, ignoreCase = true) }) continue
+                        val remaining = tags.filterNot { it.equals(target, ignoreCase = true) }
+                        pending += id to remaining.takeIf { it.isNotEmpty() }?.joinToString(",")
+                    }
+                }
+            }
+            if (pending.isEmpty()) return@write 0
+            db.prepareStatement("update source set source_group = ?, updated_at = ? where id = ?").use { stmt ->
+                for ((id, updatedGroup) in pending) {
+                    if (updatedGroup == null) stmt.setNull(1, java.sql.Types.VARCHAR)
+                    else stmt.setString(1, updatedGroup)
+                    stmt.setLong(2, now)
+                    stmt.setString(3, id)
+                    stmt.addBatch()
+                }
+                stmt.executeBatch()
+            }
+            pending.size
         }
     }
 

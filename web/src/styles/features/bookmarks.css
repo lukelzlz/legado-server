@@ -122,7 +122,21 @@
   box-shadow: none;
 }
 
-.rules-page-container.bookmarks-page .rules-toolbar {
+.rules-page-container.bookmarks-page .rules-sidebar .rules-toolbar {
+  padding: var(--space-3) 14px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.rules-page-container.bookmarks-page .rules-sidebar .rules-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-2) 10px var(--space-4);
+}
+
+.rules-page-container.bookmarks-page .rules-content-area .rules-toolbar {
   padding: var(--space-3) 0 0;
   background: transparent;
   border: 0;

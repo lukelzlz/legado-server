@@ -97,7 +97,7 @@ class ShelfUpdateChecker(
             val shelf = runCatching { database.listBookshelf() }.getOrDefault(emptyList())
             shelf.filter { item ->
                 val isLocal = item.sourceId == LocalBookParser.LOC_BOOK_SOURCE_ID || item.bookUrl.startsWith("local://")
-                !isLocal && item.allowUpdate && !item.completed && (force || now - item.lastUpdateCheckAt >= 60_000L) &&
+                !isLocal && item.allowUpdate && (force || now - item.lastUpdateCheckAt >= 60_000L) &&
                     atLastChapter(item)
             }.take(MAX_BOOKS_PER_RUN)
         } catch (error: Throwable) {

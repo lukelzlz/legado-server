@@ -1259,7 +1259,7 @@ export function WebDavSettingsPage({
               { key: 'autoCoverBackfill' as const, label: '自动补封面（后台定时自愈与备份导入自动补抓）' },
               { key: 'autoRefreshIntro' as const, label: '每日 00:00 自动刷新书籍简介与标签' },
               { key: 'autoRefreshToc' as const, label: '每日 00:00 自动刷新书籍目录' },
-              { key: 'autoCheckShelfUpdate' as const, label: '打开书架时自动检查未完结书籍更新' },
+              { key: 'autoCheckShelfUpdate' as const, label: '打开书架时自动检查书籍更新' },
             ]).map(task => (
               <label className="export-auto-switch" key={task.key}>
                 <input

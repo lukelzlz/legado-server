@@ -65,6 +65,18 @@ test('TTS Text Processor - processChapterForTts compiles complete chapter into i
   assert.ok(data.totalChars > 0)
 })
 
+test('TTS Text Processor - splitSentences keeps single-character fragments and skips bare punctuation', () => {
+  const sentences = splitSentences('“唔...是那个个子不高的女孩是吧...呕”')
+  assert.deepEqual(sentences, [
+    '“唔...',
+    '是那个个子不高的女孩是吧...',
+    '呕”',
+  ])
+
+  const withBareQuote = splitSentences('“。”你好。')
+  assert.deepEqual(withBareQuote, ['”你好。'])
+})
+
 test('TTS Text Processor - handles empty chapter gracefully', () => {
   const data = processChapterForTts('', [], true)
   assert.equal(data.chunks.length, 0)

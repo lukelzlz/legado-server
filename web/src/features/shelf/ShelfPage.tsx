@@ -66,7 +66,17 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
   const confirm = useConfirm()
   const [items, setItems] = useState<BookshelfItem[]>([])
   const [groups, setGroups] = useState<BookGroup[]>([])
-  const [selectedGroup, setSelectedGroup] = useState<string>('all') // 'all' | '__ungrouped__' | custom group name
+  const [groupsLoaded, setGroupsLoaded] = useState(false)
+  const [selectedGroup, setSelectedGroup] = useState<string>(() => {
+    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return 'all'
+    try { return window.localStorage.getItem('legado.selectedShelfGroup.v1') || 'all' } catch { return 'all' }
+  }) // 'all' | '__ungrouped__' | custom group name
+  const persistSelectedGroup = (next: string) => {
+    setSelectedGroup(next)
+    if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+      try { window.localStorage.setItem('legado.selectedShelfGroup.v1', next) } catch { /* ignore */ }
+    }
+  }
   const [statusFilter, setStatusFilter] = useState<'all' | 'reading' | 'completed'>('all')
   const [page, setPage] = useState(1)
   const [extraPages, setExtraPages] = useState(0)
@@ -86,14 +96,68 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
     if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return false
     try { return window.localStorage.getItem('legado.hideAllGroupTab.v1') === '1' } catch { return false }
   })
+  const [hideUngroupedTab, setHideUngroupedTab] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return false
+    try { return window.localStorage.getItem('legado.hideUngroupedTab.v1') === '1' } catch { return false }
+  })
+  const [groupOrder, setGroupOrder] = useState<string[]>(() => {
+    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return []
+    try {
+      const raw = window.localStorage.getItem('legado.shelfGroupOrder.v1')
+      const parsed = raw ? JSON.parse(raw) : null
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+    } catch { return [] }
+  })
+  const mergedGroupOrder = useMemo(() => {
+    const validCustom = new Set(groups.map(g => g.name))
+    const next: string[] = []
+    const seen = new Set<string>()
+    const add = (key: string) => {
+      if (seen.has(key)) return
+      if (key !== 'all' && key !== '__ungrouped__' && !validCustom.has(key)) return
+      seen.add(key)
+      next.push(key)
+    }
+    for (const k of groupOrder) add(k)
+    add('all')
+    add('__ungrouped__')
+    for (const g of groups) add(g.name)
+    return next
+  }, [groupOrder, groups])
+  const handleReorderAllGroups = async (nextOrder: string[]) => {
+    setGroupOrder(nextOrder)
+    if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+      try { window.localStorage.setItem('legado.shelfGroupOrder.v1', JSON.stringify(nextOrder)) } catch { /* ignore */ }
+    }
+    const nextCustom = nextOrder.filter(k => k !== 'all' && k !== '__ungrouped__')
+    const currentCustom = groups.map(g => g.name)
+    const changed = nextCustom.length === currentCustom.length && nextCustom.some((name, i) => name !== currentCustom[i])
+    if (changed) {
+      await api.reorderBookGroups(nextCustom)
+      await load()
+    }
+  }
+  const pickFirstVisibleGroup = (hideAll: boolean, hideUngrouped: boolean, list: BookGroup[]) => {
+    if (!hideAll) return 'all'
+    if (!hideUngrouped) return '__ungrouped__'
+    return list.find(g => !g.isPrivate)?.name ?? 'all'
+  }
   const handleToggleHideAllGroupTab = (next: boolean) => {
     setHideAllGroupTab(next)
     if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
       try { window.localStorage.setItem('legado.hideAllGroupTab.v1', next ? '1' : '0') } catch { /* ignore */ }
     }
     if (next && selectedGroup === 'all') {
-      const firstVisible = groups.find(g => !g.isPrivate)?.name ?? '__ungrouped__'
-      setSelectedGroup(firstVisible)
+      persistSelectedGroup(pickFirstVisibleGroup(true, hideUngroupedTab, groups))
+    }
+  }
+  const handleToggleHideUngroupedTab = (next: boolean) => {
+    setHideUngroupedTab(next)
+    if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+      try { window.localStorage.setItem('legado.hideUngroupedTab.v1', next ? '1' : '0') } catch { /* ignore */ }
+    }
+    if (next && selectedGroup === '__ungrouped__') {
+      persistSelectedGroup(pickFirstVisibleGroup(hideAllGroupTab, true, groups))
     }
   }
   /** 书架视图模式（网格 / 列表），持久化到 localStorage。 */
@@ -120,6 +184,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
       })
       setItems(list)
       setGroups(groupList)
+      setGroupsLoaded(true)
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '无法载入书架')
     }
@@ -292,20 +357,24 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
     return null
   }
 
-  // 若当前选中的分组被设为隐藏（仅隐藏入口，不隐藏书籍），自动切到「全部」或第一个可见分组
+  // 若当前选中的分组被设为隐藏或已被删除（仅在分组加载完成后判断，避免退出阅读器重挂载时误重置）
   useEffect(() => {
+    if (!groupsLoaded) return
     if (selectedGroup === 'all' && hideAllGroupTab) {
-      const firstVisible = groups.find(g => !g.isPrivate)?.name ?? '__ungrouped__'
-      setSelectedGroup(firstVisible)
+      persistSelectedGroup(pickFirstVisibleGroup(true, hideUngroupedTab, groups))
+      return
+    }
+    if (selectedGroup === '__ungrouped__' && hideUngroupedTab) {
+      persistSelectedGroup(pickFirstVisibleGroup(hideAllGroupTab, true, groups))
       return
     }
     if (selectedGroup !== 'all' && selectedGroup !== '__ungrouped__') {
-      const isCurrentGroupHidden = groups.some(g => g.name === selectedGroup && g.isPrivate)
-      if (isCurrentGroupHidden) {
-        setSelectedGroup(hideAllGroupTab ? (groups.find(g => !g.isPrivate)?.name ?? '__ungrouped__') : 'all')
+      const matched = groups.find(g => g.name === selectedGroup)
+      if (!matched || matched.isPrivate) {
+        persistSelectedGroup(pickFirstVisibleGroup(hideAllGroupTab, hideUngroupedTab, groups))
       }
     }
-  }, [selectedGroup, groups, hideAllGroupTab])
+  }, [selectedGroup, groups, groupsLoaded, hideAllGroupTab, hideUngroupedTab])
 
   const groupFilteredItems = useMemo(() => {
     // 分组隐藏只隐藏分组入口（Tab），不隐藏书籍本身；隐藏书籍走独立「隐私空间」
@@ -348,7 +417,7 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
   }, [visibleItems.length, page])
 
   const handleSelectGroup = (group: string) => {
-    setSelectedGroup(group)
+    persistSelectedGroup(group)
     setPage(1)
     setExtraPages(0)
   }
@@ -657,32 +726,46 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
       {items.length > 0 && (
         <div className="shelf-group-tabs-row">
           <nav className="shelf-tabs shelf-group-tabs" aria-label="书架分组">
-            {!hideAllGroupTab && (
-              <button
-                type="button"
-                className={selectedGroup === 'all' ? 'active' : ''}
-                onClick={() => handleSelectGroup('all')}
-              >
-                全部<small>{groupCounts.all}</small>
-              </button>
-            )}
-            <button
-              type="button"
-              className={selectedGroup === '__ungrouped__' ? 'active' : ''}
-              onClick={() => handleSelectGroup('__ungrouped__')}
-            >
-              未分组<small>{groupCounts.ungrouped}</small>
-            </button>
-            {groups.filter(g => !g.isPrivate).map(g => (
-              <button
-                key={g.id}
-                type="button"
-                className={selectedGroup === g.name ? 'active' : ''}
-                onClick={() => handleSelectGroup(g.name)}
-              >
-                {g.name}<small>{g.bookCount}</small>
-              </button>
-            ))}
+            {mergedGroupOrder.map(key => {
+              if (key === 'all') {
+                if (hideAllGroupTab) return null
+                return (
+                  <button
+                    key="builtin:all"
+                    type="button"
+                    className={selectedGroup === 'all' ? 'active' : ''}
+                    onClick={() => handleSelectGroup('all')}
+                  >
+                    全部<small>{groupCounts.all}</small>
+                  </button>
+                )
+              }
+              if (key === '__ungrouped__') {
+                if (hideUngroupedTab) return null
+                return (
+                  <button
+                    key="builtin:ungrouped"
+                    type="button"
+                    className={selectedGroup === '__ungrouped__' ? 'active' : ''}
+                    onClick={() => handleSelectGroup('__ungrouped__')}
+                  >
+                    未分组<small>{groupCounts.ungrouped}</small>
+                  </button>
+                )
+              }
+              const g = groups.find(item => item.name === key)
+              if (!g || g.isPrivate) return null
+              return (
+                <button
+                  key={g.id}
+                  type="button"
+                  className={selectedGroup === g.name ? 'active' : ''}
+                  onClick={() => handleSelectGroup(g.name)}
+                >
+                  {g.name}<small>{g.bookCount}</small>
+                </button>
+              )
+            })}
           </nav>
           <button
             type="button"
@@ -1131,8 +1214,12 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
         <GroupManageModal
           groups={groups}
           theme={theme}
+          groupOrder={mergedGroupOrder}
+          onReorderAllGroups={handleReorderAllGroups}
           hideAllGroupTab={hideAllGroupTab}
           onToggleHideAllGroupTab={handleToggleHideAllGroupTab}
+          hideUngroupedTab={hideUngroupedTab}
+          onToggleHideUngroupedTab={handleToggleHideUngroupedTab}
           onClose={() => setManagingGroups(false)}
           onGroupsChanged={load}
         />

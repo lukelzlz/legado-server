@@ -87,6 +87,28 @@ class DebugLogBufferTest {
             assertEquals(HttpStatusCode.OK, login.status)
             val csrf = json.parseToJsonElement(login.bodyAsText()).jsonObject["csrfToken"]!!.jsonPrimitive.content
 
+            // 默认关闭：必须返回 403 debug_logs_disabled
+            assertEquals("""{"enabled":false}""", client.get("/api/debug/logs/config").bodyAsText())
+            assertEquals(HttpStatusCode.Forbidden, client.get("/api/debug/logs/backend").status)
+            assertEquals(HttpStatusCode.Forbidden, client.get("/api/debug/logs/frontend").status)
+            assertEquals(
+                HttpStatusCode.Forbidden,
+                client.post("/api/debug/logs/frontend") {
+                    header("X-CSRF-Token", csrf)
+                    contentType(ContentType.Application.Json)
+                    setBody("""{"entries":[{"level":"error","message":"blocked-when-off"}]}""")
+                }.status,
+            )
+
+            // 开启开关（需要 CSRF）
+            val enableResp = client.post("/api/debug/logs/config") {
+                header("X-CSRF-Token", csrf)
+                contentType(ContentType.Application.Json)
+                setBody("""{"enabled":true}""")
+            }
+            assertEquals(HttpStatusCode.OK, enableResp.status)
+            assertEquals("""{"enabled":true}""", client.get("/api/debug/logs/config").bodyAsText())
+
             DebugLogs.backend.clear()
             DebugLogs.frontend.clear()
             DebugLogs.backend.append("info", "backend-only-marker")
@@ -118,6 +140,17 @@ class DebugLogBufferTest {
             }.status)
             assertTrue(client.get("/api/debug/logs/frontend?format=text").bodyAsText().isEmpty())
             assertTrue(client.get("/api/debug/logs/backend?format=text").bodyAsText().contains("backend-only-marker"))
+
+            // 再次关闭开关
+            assertEquals(
+                HttpStatusCode.OK,
+                client.post("/api/debug/logs/config") {
+                    header("X-CSRF-Token", csrf)
+                    contentType(ContentType.Application.Json)
+                    setBody("""{"enabled":false}""")
+                }.status,
+            )
+            assertEquals(HttpStatusCode.Forbidden, client.get("/api/debug/logs/backend").status)
         } finally {
             Files.deleteIfExists(java.nio.file.Path.of(dbPath))
             tempDir.toFile().deleteRecursively()

@@ -14,12 +14,41 @@ const LOCAL_CAPACITY = 500
 const FLUSH_INTERVAL_MS = 3000
 const MAX_BATCH = 50
 const MAX_MSG_CHARS = 4000
+const CONFIG_TTL_MS = 60_000
 
 const localRing: FrontendDebugLogItem[] = []
 const pendingQueue: FrontendDebugLogItem[] = []
 let installed = false
 let flushing = false
 let flushTimer: number | null = null
+let remoteEnabled: boolean | null = null
+let remoteCheckedAt = 0
+
+export function setRemoteDebugLogsEnabled(enabled: boolean) {
+  remoteEnabled = enabled
+  remoteCheckedAt = Date.now()
+  if (!enabled) pendingQueue.length = 0
+}
+
+async function isRemoteDebugEnabled(): Promise<boolean> {
+  const now = Date.now()
+  if (remoteEnabled !== null && now - remoteCheckedAt < CONFIG_TTL_MS) {
+    return remoteEnabled
+  }
+  try {
+    const resp = await fetch('/api/debug/logs/config', { credentials: 'same-origin' })
+    if (!resp.ok) {
+      remoteEnabled = false
+    } else {
+      const data = await resp.json() as { enabled?: boolean }
+      remoteEnabled = data?.enabled === true
+    }
+  } catch {
+    remoteEnabled = false
+  }
+  remoteCheckedAt = now
+  return remoteEnabled
+}
 
 function formatArg(arg: unknown): string {
   if (typeof arg === 'string') return arg
@@ -58,10 +87,15 @@ async function flushLogs() {
   if (flushing || pendingQueue.length === 0) return
   const csrf = getCsrfToken()
   if (!csrf) return
-  const batch = pendingQueue.splice(0, MAX_BATCH)
   flushing = true
   try {
-    await fetch('/api/debug/logs/frontend', {
+    const enabled = await isRemoteDebugEnabled()
+    if (!enabled) {
+      pendingQueue.length = 0
+      return
+    }
+    const batch = pendingQueue.splice(0, MAX_BATCH)
+    const resp = await fetch('/api/debug/logs/frontend', {
       method: 'POST',
       credentials: 'same-origin',
       headers: {
@@ -70,11 +104,16 @@ async function flushLogs() {
       },
       body: JSON.stringify({ entries: batch }),
     })
+    if (resp.status === 403) {
+      remoteEnabled = false
+      remoteCheckedAt = Date.now()
+      pendingQueue.length = 0
+    }
   } catch {
     // 静默丢弃上报失败，避免产生无限错误递归
   } finally {
     flushing = false
-    if (pendingQueue.length > 0) scheduleFlush()
+    if (pendingQueue.length > 0 && remoteEnabled !== false) scheduleFlush()
   }
 }
 

@@ -38,6 +38,11 @@ data class FrontendDebugLogInput(
 data class FrontendDebugLogBatch(
     val entries: List<FrontendDebugLogInput>,
 )
+
+@Serializable
+data class DebugLogConfig(
+    val enabled: Boolean,
+)
 @Serializable data class LoginRequest(val password: String)
 @Serializable data class LoginResponse(val csrfToken: String)
 @Serializable data class SessionResponse(val authenticated: Boolean, val csrfToken: String? = null)

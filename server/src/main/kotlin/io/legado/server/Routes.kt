@@ -3698,8 +3698,27 @@ fun Route.apiRoutes(
             }
         }
         route("/debug/logs") {
+            get("/config") {
+                if (auth.requireSession(call) == null) return@get
+                call.respond(DebugLogConfig(enabled = DebugLogs.enabled))
+            }
+            post("/config") {
+                if (auth.requireSession(call, csrfRequired = true) == null) return@post
+                val request = runCatching { call.receive<DebugLogConfig>() }.getOrNull()
+                if (request == null) {
+                    call.respondApiError(HttpStatusCode.BadRequest, "invalid_debug_config", "配置格式无效")
+                    return@post
+                }
+                DebugLogs.enabled = request.enabled
+                database.setSetting(DebugLogs.SETTING_KEY, request.enabled.toString())
+                call.respond(DebugLogConfig(enabled = DebugLogs.enabled))
+            }
             get("/backend") {
                 if (auth.requireSession(call) == null) return@get
+                if (!DebugLogs.enabled) {
+                    call.respondApiError(HttpStatusCode.Forbidden, "debug_logs_disabled", "Debug 日志未开启")
+                    return@get
+                }
                 val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 200
                 val sinceId = call.request.queryParameters["sinceId"]?.toLongOrNull() ?: 0L
                 val level = call.request.queryParameters["level"]
@@ -3718,6 +3737,10 @@ fun Route.apiRoutes(
             }
             get("/frontend") {
                 if (auth.requireSession(call) == null) return@get
+                if (!DebugLogs.enabled) {
+                    call.respondApiError(HttpStatusCode.Forbidden, "debug_logs_disabled", "Debug 日志未开启")
+                    return@get
+                }
                 val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 200
                 val sinceId = call.request.queryParameters["sinceId"]?.toLongOrNull() ?: 0L
                 val level = call.request.queryParameters["level"]
@@ -3731,6 +3754,10 @@ fun Route.apiRoutes(
             }
             post("/frontend") {
                 if (auth.requireSession(call, csrfRequired = true) == null) return@post
+                if (!DebugLogs.enabled) {
+                    call.respondApiError(HttpStatusCode.Forbidden, "debug_logs_disabled", "Debug 日志未开启")
+                    return@post
+                }
                 val batch = runCatching { call.receive<FrontendDebugLogBatch>() }.getOrNull()
                 if (batch == null) {
                     call.respondApiError(HttpStatusCode.BadRequest, "invalid_debug_logs", "日志格式无效")

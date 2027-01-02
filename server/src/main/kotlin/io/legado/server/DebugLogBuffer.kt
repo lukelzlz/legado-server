@@ -143,16 +143,31 @@ class DebugLogBuffer(
 }
 
 object DebugLogs {
+    const val SETTING_KEY = "debug_logs_enabled"
+
+    @Volatile
+    var enabled: Boolean = false
+
     val backend = DebugLogBuffer("backend")
     val frontend = DebugLogBuffer("frontend")
     private val teeInstalled = AtomicBoolean(false)
+
+    /** 按数据库配置与环境变量 `LEGADO_DEBUG_LOGS` 初始化开关（默认关闭）。 */
+    fun loadEnabled(database: Database) {
+        val stored = database.getSetting(SETTING_KEY)?.trim()?.lowercase()
+        enabled = when (stored) {
+            "true", "1" -> true
+            "false", "0" -> false
+            else -> System.getenv("LEGADO_DEBUG_LOGS")?.trim()?.equals("true", ignoreCase = true) == true
+        }
+    }
 
     /** 幂等包裹 `System.err`，在不影响原有控制台输出的前提下把全部后端日志写入内存环形缓冲。 */
     fun installBackendStderrTee() {
         if (!teeInstalled.compareAndSet(false, true)) return
         val original = System.err
         val teeStream = PrintStream(TeeLineOutputStream(original) { line ->
-            if (line.isNotBlank()) {
+            if (enabled && line.isNotBlank()) {
                 backend.append(
                     level = DebugLogBuffer.detectLevelFromLine(line),
                     message = line,

@@ -100,6 +100,43 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
     if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return false
     try { return window.localStorage.getItem('legado.hideUngroupedTab.v1') === '1' } catch { return false }
   })
+  const [groupOrder, setGroupOrder] = useState<string[]>(() => {
+    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return []
+    try {
+      const raw = window.localStorage.getItem('legado.shelfGroupOrder.v1')
+      const parsed = raw ? JSON.parse(raw) : null
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+    } catch { return [] }
+  })
+  const mergedGroupOrder = useMemo(() => {
+    const validCustom = new Set(groups.map(g => g.name))
+    const next: string[] = []
+    const seen = new Set<string>()
+    const add = (key: string) => {
+      if (seen.has(key)) return
+      if (key !== 'all' && key !== '__ungrouped__' && !validCustom.has(key)) return
+      seen.add(key)
+      next.push(key)
+    }
+    for (const k of groupOrder) add(k)
+    add('all')
+    add('__ungrouped__')
+    for (const g of groups) add(g.name)
+    return next
+  }, [groupOrder, groups])
+  const handleReorderAllGroups = async (nextOrder: string[]) => {
+    setGroupOrder(nextOrder)
+    if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+      try { window.localStorage.setItem('legado.shelfGroupOrder.v1', JSON.stringify(nextOrder)) } catch { /* ignore */ }
+    }
+    const nextCustom = nextOrder.filter(k => k !== 'all' && k !== '__ungrouped__')
+    const currentCustom = groups.map(g => g.name)
+    const changed = nextCustom.length === currentCustom.length && nextCustom.some((name, i) => name !== currentCustom[i])
+    if (changed) {
+      await api.reorderBookGroups(nextCustom)
+      await load()
+    }
+  }
   const pickFirstVisibleGroup = (hideAll: boolean, hideUngrouped: boolean, list: BookGroup[]) => {
     if (!hideAll) return 'all'
     if (!hideUngrouped) return '__ungrouped__'
@@ -689,34 +726,46 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
       {items.length > 0 && (
         <div className="shelf-group-tabs-row">
           <nav className="shelf-tabs shelf-group-tabs" aria-label="书架分组">
-            {!hideAllGroupTab && (
-              <button
-                type="button"
-                className={selectedGroup === 'all' ? 'active' : ''}
-                onClick={() => handleSelectGroup('all')}
-              >
-                全部<small>{groupCounts.all}</small>
-              </button>
-            )}
-            {!hideUngroupedTab && (
-              <button
-                type="button"
-                className={selectedGroup === '__ungrouped__' ? 'active' : ''}
-                onClick={() => handleSelectGroup('__ungrouped__')}
-              >
-                未分组<small>{groupCounts.ungrouped}</small>
-              </button>
-            )}
-            {groups.filter(g => !g.isPrivate).map(g => (
-              <button
-                key={g.id}
-                type="button"
-                className={selectedGroup === g.name ? 'active' : ''}
-                onClick={() => handleSelectGroup(g.name)}
-              >
-                {g.name}<small>{g.bookCount}</small>
-              </button>
-            ))}
+            {mergedGroupOrder.map(key => {
+              if (key === 'all') {
+                if (hideAllGroupTab) return null
+                return (
+                  <button
+                    key="builtin:all"
+                    type="button"
+                    className={selectedGroup === 'all' ? 'active' : ''}
+                    onClick={() => handleSelectGroup('all')}
+                  >
+                    全部<small>{groupCounts.all}</small>
+                  </button>
+                )
+              }
+              if (key === '__ungrouped__') {
+                if (hideUngroupedTab) return null
+                return (
+                  <button
+                    key="builtin:ungrouped"
+                    type="button"
+                    className={selectedGroup === '__ungrouped__' ? 'active' : ''}
+                    onClick={() => handleSelectGroup('__ungrouped__')}
+                  >
+                    未分组<small>{groupCounts.ungrouped}</small>
+                  </button>
+                )
+              }
+              const g = groups.find(item => item.name === key)
+              if (!g || g.isPrivate) return null
+              return (
+                <button
+                  key={g.id}
+                  type="button"
+                  className={selectedGroup === g.name ? 'active' : ''}
+                  onClick={() => handleSelectGroup(g.name)}
+                >
+                  {g.name}<small>{g.bookCount}</small>
+                </button>
+              )
+            })}
           </nav>
           <button
             type="button"
@@ -1165,6 +1214,8 @@ export function ShelfPage({ onOpen, theme }: { onOpen: (item: BookshelfItem, jum
         <GroupManageModal
           groups={groups}
           theme={theme}
+          groupOrder={mergedGroupOrder}
+          onReorderAllGroups={handleReorderAllGroups}
           hideAllGroupTab={hideAllGroupTab}
           onToggleHideAllGroupTab={handleToggleHideAllGroupTab}
           hideUngroupedTab={hideUngroupedTab}

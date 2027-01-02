@@ -1207,9 +1207,10 @@
 }
 
 .book-detail-fab {
-  position: sticky;
+  position: fixed;
+  right: max(var(--space-5), var(--safe-right));
   bottom: calc(20px + var(--safe-bottom));
-  justify-self: end;
+  width: fit-content;
   z-index: var(--z-floating);
   display: inline-flex;
   align-items: center;
@@ -1269,6 +1270,15 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
+  padding: 16px 24px;
+}
+
+.modal-backdrop > .group-manage-modal .group-manage-body {
+  padding: 18px 24px 20px;
+}
+
+.modal-backdrop > .group-manage-modal .group-manage-footer {
+  padding: 14px 24px 16px;
 }
 
 .group-manage-header .close-btn {
@@ -1419,6 +1429,7 @@
 
   .book-detail-fab {
     bottom: calc(var(--bottom-nav-height) + var(--safe-bottom) + 12px);
+    right: max(var(--space-4), var(--safe-right));
   }
 
   .book-detail-hero {

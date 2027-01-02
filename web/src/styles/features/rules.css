@@ -264,9 +264,42 @@
   height: 32px;
   padding: 0 10px;
   gap: 5px;
+  border: 1px solid transparent;
   border-radius: 8px;
   font-size: 12px;
   white-space: nowrap;
+  box-sizing: border-box;
+}
+
+/* 批量模式下锁定规则卡片头部高度，避免出现复选框时列表跳动与滚动条抖动 */
+.rules-page-container .rule-list-card {
+  flex-shrink: 0;
+}
+
+.rules-page-container .rule-card-header {
+  min-height: 20px;
+}
+
+.rules-page-container .batch-checkbox-wrap {
+  padding: 0;
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rules-page-container .rules-list {
+  padding: 10px 14px 16px;
+}
+
+.rules-page-container.batch-mode-active .rules-list {
+  padding-bottom: 88px;
+}
+
+.rules-page-container .rules-content-area {
+  padding: 24px clamp(20px, 3vw, 36px);
 }
 
 .rules-page-container .source-sidebar-top-actions .subtle-button span {

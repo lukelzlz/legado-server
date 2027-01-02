@@ -11,6 +11,8 @@ import { useEscapeKey } from '../../ui/useEscapeKey'
 export function GroupManageModal({
   groups,
   theme,
+  groupOrder,
+  onReorderAllGroups,
   hideAllGroupTab,
   onToggleHideAllGroupTab,
   hideUngroupedTab,
@@ -20,6 +22,8 @@ export function GroupManageModal({
 }: {
   groups: BookGroup[]
   theme?: ReaderTheme
+  groupOrder?: string[]
+  onReorderAllGroups?: (nextOrder: string[]) => Promise<void> | void
   hideAllGroupTab?: boolean
   onToggleHideAllGroupTab?: (next: boolean) => void
   hideUngroupedTab?: boolean
@@ -132,6 +136,51 @@ export function GroupManageModal({
     }
   }
 
+  const orderedEntries = (() => {
+    const byName = new Map(groups.map(g => [g.name, g]))
+    const keys: string[] = []
+    const seen = new Set<string>()
+    const addKey = (k: string) => {
+      if (seen.has(k)) return
+      if (k === 'all' && !onToggleHideAllGroupTab) return
+      if (k === '__ungrouped__' && !onToggleHideUngroupedTab) return
+      if (k !== 'all' && k !== '__ungrouped__' && !byName.has(k)) return
+      seen.add(k)
+      keys.push(k)
+    }
+    if (groupOrder && groupOrder.length > 0) {
+      for (const k of groupOrder) addKey(k)
+    }
+    addKey('all')
+    addKey('__ungrouped__')
+    for (const g of groups) addKey(g.name)
+    return keys.map(key => ({ key, group: key !== 'all' && key !== '__ungrouped__' ? byName.get(key) : undefined }))
+  })()
+
+  const handleMoveUnified = async (index: number, direction: 'up' | 'down') => {
+    if (!onReorderAllGroups) {
+      const entry = orderedEntries[index]
+      if (!entry?.group) return
+      const customIdx = groups.findIndex(g => g.id === entry.group!.id)
+      if (customIdx >= 0) await handleMove(customIdx, direction)
+      return
+    }
+    const targetIndex = direction === 'up' ? index - 1 : index + 1
+    if (targetIndex < 0 || targetIndex >= orderedEntries.length) return
+    const nextKeys = orderedEntries.map(e => e.key)
+    const tmp = nextKeys[index]
+    nextKeys[index] = nextKeys[targetIndex]
+    nextKeys[targetIndex] = tmp
+    setBusy(true)
+    try {
+      await onReorderAllGroups(nextKeys)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '调整排序失败')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const content = (
     <div ref={groupBackdropRef} className={`modal-backdrop top-layer-modal-backdrop${theme ? ` theme-${theme}` : ''}`} onClick={onClose}>
       <div className="group-manage-modal" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="分组管理">
@@ -165,52 +214,57 @@ export function GroupManageModal({
           </p>
 
           <div className="group-list">
-            {onToggleHideAllGroupTab && (
-              <div className="group-item-row">
-                <div className="group-item-info">
-                  <span className="group-item-name">
-                    {hideAllGroupTab && <span className="group-private-badge" title="隐藏入口"><Icon name="eyeOff" /></span>}
-                    全部
-                  </span>
-                  <span className="group-item-count">内置分组</span>
-                </div>
-                <div className="group-item-actions">
-                  <button
-                    type="button"
-                    className={`subtle-button ${hideAllGroupTab ? 'active' : ''}`}
-                    onClick={() => onToggleHideAllGroupTab(!hideAllGroupTab)}
-                    title={hideAllGroupTab ? '显示分组入口' : '隐藏分组入口'}
-                  >
-                    <Icon name={hideAllGroupTab ? 'eyeOff' : 'eye'} />
-                  </button>
-                </div>
-              </div>
-            )}
-            {onToggleHideUngroupedTab && (
-              <div className="group-item-row">
-                <div className="group-item-info">
-                  <span className="group-item-name">
-                    {hideUngroupedTab && <span className="group-private-badge" title="隐藏入口"><Icon name="eyeOff" /></span>}
-                    未分组
-                  </span>
-                  <span className="group-item-count">内置分组</span>
-                </div>
-                <div className="group-item-actions">
-                  <button
-                    type="button"
-                    className={`subtle-button ${hideUngroupedTab ? 'active' : ''}`}
-                    onClick={() => onToggleHideUngroupedTab(!hideUngroupedTab)}
-                    title={hideUngroupedTab ? '显示分组入口' : '隐藏分组入口'}
-                  >
-                    <Icon name={hideUngroupedTab ? 'eyeOff' : 'eye'} />
-                  </button>
-                </div>
-              </div>
-            )}
-            {groups.length === 0 ? (
-              <p className="group-list-empty">暂无自定义分组，创建后可自由归类书籍</p>
-            ) : (
-              groups.map((group, idx) => (
+            {orderedEntries.map((entry, idx) => {
+              if (entry.key === 'all' || entry.key === '__ungrouped__') {
+                const isAll = entry.key === 'all'
+                const hidden = isAll ? hideAllGroupTab : hideUngroupedTab
+                const onToggle = isAll ? onToggleHideAllGroupTab : onToggleHideUngroupedTab
+                return (
+                  <div key={`builtin:${entry.key}`} className="group-item-row">
+                    <div className="group-item-info">
+                      <span className="group-item-name">
+                        {hidden && <span className="group-private-badge" title="隐藏入口"><Icon name="eyeOff" /></span>}
+                        {isAll ? '全部' : '未分组'}
+                      </span>
+                      <span className="group-item-count">内置分组</span>
+                    </div>
+                    <div className="group-item-actions">
+                      <button
+                        type="button"
+                        className={`subtle-button ${hidden ? 'active' : ''}`}
+                        onClick={() => onToggle?.(!hidden)}
+                        title={hidden ? '显示分组入口' : '隐藏分组入口'}
+                      >
+                        <Icon name={hidden ? 'eyeOff' : 'eye'} />
+                      </button>
+                      {onReorderAllGroups && (
+                        <>
+                          <button
+                            type="button"
+                            className="subtle-button"
+                            disabled={idx === 0 || busy}
+                            onClick={() => void handleMoveUnified(idx, 'up')}
+                            title="上移"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            className="subtle-button"
+                            disabled={idx === orderedEntries.length - 1 || busy}
+                            onClick={() => void handleMoveUnified(idx, 'down')}
+                            title="下移"
+                          >
+                            ↓
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )
+              }
+              const group = entry.group!
+              return (
                 <div key={group.id} className="group-item-row">
                   {editingId === group.id ? (
                     <div className="group-item-editing">
@@ -255,7 +309,7 @@ export function GroupManageModal({
                           type="button"
                           className="subtle-button"
                           disabled={idx === 0 || busy}
-                          onClick={() => void handleMove(idx, 'up')}
+                          onClick={() => void handleMoveUnified(idx, 'up')}
                           title="上移"
                         >
                           ↑
@@ -263,8 +317,8 @@ export function GroupManageModal({
                         <button
                           type="button"
                           className="subtle-button"
-                          disabled={idx === groups.length - 1 || busy}
-                          onClick={() => void handleMove(idx, 'down')}
+                          disabled={idx === orderedEntries.length - 1 || busy}
+                          onClick={() => void handleMoveUnified(idx, 'down')}
                           title="下移"
                         >
                           ↓
@@ -292,7 +346,10 @@ export function GroupManageModal({
                     </>
                   )}
                 </div>
-              ))
+              )
+            })}
+            {groups.length === 0 && (
+              <p className="group-list-empty">暂无自定义分组，创建后可自由归类书籍</p>
             )}
           </div>
         </div>

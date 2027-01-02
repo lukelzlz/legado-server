@@ -2139,10 +2139,12 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             stmt.setString(7, bookUrl)
             stmt.executeUpdate()
         }
-        if (delta > 0) {
+        val fromPrimary = (foundSourceId == null || foundSourceId == sourceId) && (foundBookUrl == null || foundBookUrl == bookUrl)
+        if (delta > 0 && fromPrimary) {
             // 检查到新章后主动把缓存状态从 ready 改为 failed/待缓存，自动缓存的小说候选
             // （state <> ready）才会重新选中它。total_chapters 同时跟上新目录，避免下一次
             // normalizeBookCacheStates 依据旧 total 把它又翻回 ready。
+            // 仅当更新来自主源时才重置；备用源发现新章时主源目录未变，重置会让主源缓存完成后仍陷入 failed 死循环。
             db.prepareStatement(
                 """update book_cache_status
                    set total_chapters=?,
@@ -3609,12 +3611,15 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             query.setString(2, bookUrl)
             query.executeQuery().use { rs -> if (rs.next()) rs.getInt(1) else 0 }
         }
-        db.prepareStatement("update book_cache_status set total_chapters=?, cached_chapters=?, updated_at=? where source_id=? and book_url=?").use { stmt ->
+        db.prepareStatement(
+            "update book_cache_status set total_chapters=case when ? > 0 then ? else total_chapters end, cached_chapters=?, updated_at=? where source_id=? and book_url=?",
+        ).use { stmt ->
             stmt.setInt(1, total)
-            stmt.setInt(2, cached)
-            stmt.setLong(3, System.currentTimeMillis())
-            stmt.setString(4, sourceId)
-            stmt.setString(5, bookUrl)
+            stmt.setInt(2, total)
+            stmt.setInt(3, cached)
+            stmt.setLong(4, System.currentTimeMillis())
+            stmt.setString(5, sourceId)
+            stmt.setString(6, bookUrl)
             stmt.executeUpdate()
         }
         normalizeBookCacheStates(db, sourceId, bookUrl)

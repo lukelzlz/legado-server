@@ -945,6 +945,27 @@ class DatabaseTest {
         }
     }
 
+    @Test
+    fun `saving empty toc preserves positive total chapters in cache status`() {
+        val path = temporaryDatabase()
+        try {
+            val database = Database(path)
+            database.initialize("password-for-test")
+            val sourceId = "https://source.example"
+            val bookUrl = "https://source.example/book/empty-toc"
+            database.saveBookshelf(BookshelfWriteRequest(sourceId, bookUrl, "测试书", "作者", "$bookUrl/toc"), null)
+            database.beginBookCache(sourceId, bookUrl, 12)
+
+            // 模拟目录抓取返回空列表（章节索引为 0 行）：不得将已有正数 total_chapters 清零。
+            database.saveTocCache(sourceId, "$bookUrl/toc", emptyList())
+
+            assertEquals(12, database.listBookshelf().single().totalChapters)
+            database.close()
+        } finally {
+            Files.deleteIfExists(java.nio.file.Path.of(path))
+        }
+    }
+
     private fun temporaryDatabase(): String = Files.createTempFile("legado-server-test", ".sqlite").toString()
 }
 

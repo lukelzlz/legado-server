@@ -271,6 +271,33 @@ class AutoCacheSettingsTest {
     }
 
     @Test
+    fun `alternate source new chapter detection keeps ready novel cache intact`() = withFixture { fixture ->
+        val sourceId = "https://s1.test"
+        val altSourceId = "https://s2.test"
+        val bookUrl = "https://book/alt-new-chapters"
+        fixture.database.saveBookshelf(novel(bookUrl), null)
+        fixture.database.saveTocCache(
+            sourceId, "$bookUrl/toc",
+            listOf(Chapter(0, "第1章", "$bookUrl/1"), Chapter(1, "第2章", "$bookUrl/2")),
+        )
+        fixture.database.cacheBookContent(sourceId, bookUrl, "$bookUrl/1", ChapterContent("第1章", "正文1"))
+        fixture.database.cacheBookContent(sourceId, bookUrl, "$bookUrl/2", ChapterContent("第2章", "正文2"))
+        fixture.database.beginBookCache(sourceId, bookUrl, 2)
+        fixture.database.finishBookCache(sourceId, bookUrl)
+        assertEquals("ready", fixture.database.listBookshelf().single().cacheState)
+
+        // 先建立旧基线，再模拟备用源发现第 5 章：书架提醒仍更新，但主源缓存状态与 total_chapters 不被破坏。
+        fixture.database.recordChapterCheck(sourceId, bookUrl, 2)
+        fixture.database.recordChapterCheck(sourceId, bookUrl, 5, altSourceId, "https://alt/book/1")
+        val item = fixture.database.listBookshelf().single()
+        assertEquals(3, item.newChapters)
+        assertEquals(altSourceId, item.updateSourceId)
+        assertEquals("ready", item.cacheState)
+        assertEquals(2, item.totalChapters)
+        assertEquals(2, item.cachedChapters)
+    }
+
+    @Test
     fun `a running novel is skipped so the next candidate gets the round`() = withFixture { fixture ->
         fixture.database.saveBookshelf(novel("https://book/a"), null)
         fixture.database.saveBookshelf(novel("https://book/b"), null)

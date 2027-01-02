@@ -27,7 +27,7 @@ class BackupImportTest {
                     "replaceRule.json" to
                         """[{"id":1767407348980,"name":"去广告","pattern":"广告.*","replacement":"","isRegex":true,"isEnabled":true,"order":1,"timeoutMillisecond":3000}]""",
                     "bookshelf.json" to
-                        """[{"name":"十日终焉","author":"杀虫队队员","bookUrl":"https://example.com/book/1","origin":"https://example.com/##聚合","tocUrl":"https://example.com/book/1","coverUrl":"https://example.com/cover.jpg","kind":"连载中,7.9分","durChapterIndex":261,"durChapterPos":1334,"durChapterTime":1782343455600}]""",
+                        """[{"name":"十日终焉","author":"杀虫队队员","bookUrl":"https://example.com/book/1","origin":"https://example.com/##聚合","tocUrl":"https://example.com/book/1","coverUrl":"https://example.com/cover.jpg","kind":"连载中,7.9分","totalChapterNum":348,"durChapterIndex":261,"durChapterPos":1334,"durChapterTime":1782343455600}]""",
                     "readRecord.json" to """[{"bookName":"十日终焉","readTime":100}]""",
                 ),
             )
@@ -50,6 +50,8 @@ class BackupImportTest {
             assertEquals("十日终焉", shelf.first().name)
             assertEquals("https://example.com/", shelf.first().sourceId)
             assertEquals(261, shelf.first().chapterIndex)
+            assertEquals(348, shelf.first().totalChapters)
+            assertEquals(348, shelf.first().lastChapterTotal)
 
             val progress = database.getProgress("https://example.com/", "https://example.com/book/1")
             assertNotNull(progress)

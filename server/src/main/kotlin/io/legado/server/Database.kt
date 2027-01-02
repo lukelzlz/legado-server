@@ -1895,7 +1895,7 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
 
     fun listBookshelf(includeVault: Boolean = true): List<BookshelfItem> = connect { db ->
         val whereClause = if (includeVault) "" else " where coalesce(s.in_vault,0)=0"
-        db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(nullif(c.total_chapters,0),(select count(*) from book_chapter_index ci where ci.source_id=s.source_id and ci.book_url=s.book_url),0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert,p.chapter_pos,
+        db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(nullif(c.total_chapters,0),nullif(s.last_chapter_total,0),(select count(*) from book_chapter_index ci where ci.source_id=s.source_id and ci.book_url=s.book_url),0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert,p.chapter_pos,
  coalesce(
    (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_url=p.chapter_url limit 1),
    (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_index=p.chapter_index limit 1)
@@ -1903,7 +1903,7 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
     }
 
     fun listVaultBooks(): List<BookshelfItem> = connect { db ->
-        db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(nullif(c.total_chapters,0),(select count(*) from book_chapter_index ci where ci.source_id=s.source_id and ci.book_url=s.book_url),0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert,p.chapter_pos,
+        db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(nullif(c.total_chapters,0),nullif(s.last_chapter_total,0),(select count(*) from book_chapter_index ci where ci.source_id=s.source_id and ci.book_url=s.book_url),0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert,p.chapter_pos,
  coalesce(
    (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_url=p.chapter_url limit 1),
    (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_index=p.chapter_index limit 1)
@@ -1944,7 +1944,7 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
         }
     }
 
-    fun getShelfBookByUrl(bookUrl: String): BookshelfItem? = connect { db -> db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(nullif(c.total_chapters,0),(select count(*) from book_chapter_index ci where ci.source_id=s.source_id and ci.book_url=s.book_url),0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert,p.chapter_pos,
+    fun getShelfBookByUrl(bookUrl: String): BookshelfItem? = connect { db -> db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(nullif(c.total_chapters,0),nullif(s.last_chapter_total,0),(select count(*) from book_chapter_index ci where ci.source_id=s.source_id and ci.book_url=s.book_url),0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert,p.chapter_pos,
  coalesce(
    (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_url=p.chapter_url limit 1),
    (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_index=p.chapter_index limit 1)
@@ -3946,8 +3946,8 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
             try {
                 db.prepareStatement("select 1 from book_shelf where source_id = ? and book_url = ?").use { existing ->
                     db.prepareStatement("""
-                        insert into book_shelf(source_id,book_url,name,author,toc_url,cover_url,cover_key,last_read_at,completed,alternate_sources,book_kind,variable,source_kind)
-                        values(?,?,?,?,?,?,null,?,?,null,?,?,?)
+                        insert into book_shelf(source_id,book_url,name,author,toc_url,cover_url,cover_key,last_read_at,completed,alternate_sources,book_kind,variable,source_kind,last_chapter_total)
+                        values(?,?,?,?,?,?,null,?,?,null,?,?,?,?)
                         on conflict(source_id,book_url) do update set
                           name=excluded.name, author=excluded.author, toc_url=excluded.toc_url,
                           cover_url=coalesce(excluded.cover_url,book_shelf.cover_url),
@@ -3956,7 +3956,8 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
                           -- 书籍变量：备份里没有就**保留本机已有的**（用户可能刚在这台机器上改过音色）
                           variable=coalesce(excluded.variable,book_shelf.variable),
                           -- 备份的 source kind 是手机端标签表的权威来源；备份没有才保留旧值
-                          source_kind=coalesce(excluded.source_kind,book_shelf.source_kind)
+                          source_kind=coalesce(excluded.source_kind,book_shelf.source_kind),
+                          last_chapter_total=case when book_shelf.last_chapter_total>0 then book_shelf.last_chapter_total else excluded.last_chapter_total end
                     """.trimIndent()).use { save ->
                         entries.forEach { entry ->
                             existing.setString(1, entry.sourceId); existing.setString(2, entry.bookUrl)
@@ -3968,6 +3969,7 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
                             save.setString(9, entry.bookKind)
                             save.setString(10, entry.variable?.takeIf { it.isNotBlank() })
                             save.setString(11, entry.sourceKind?.trim()?.takeIf { it.isNotBlank() })
+                            save.setInt(12, entry.totalChapters)
                             save.addBatch()
                         }
                         save.executeBatch()
@@ -5452,7 +5454,7 @@ class Database internal constructor(private val spec: DatabaseSpec) : Closeable,
         }
     }
 
-    private fun getBookshelf(db: Connection, sourceId: String, bookUrl: String): BookshelfItem? = db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(nullif(c.total_chapters,0),(select count(*) from book_chapter_index ci where ci.source_id=s.source_id and ci.book_url=s.book_url),0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert,p.chapter_pos,
+    private fun getBookshelf(db: Connection, sourceId: String, bookUrl: String): BookshelfItem? = db.prepareStatement("""select s.source_id,s.book_url,s.name,s.author,s.toc_url,s.cover_key,p.chapter_index,p.scroll_position,s.last_read_at,coalesce(c.cached_chapters,0),coalesce(nullif(c.total_chapters,0),nullif(s.last_chapter_total,0),(select count(*) from book_chapter_index ci where ci.source_id=s.source_id and ci.book_url=s.book_url),0),coalesce(c.state,'idle'),c.last_error,s.completed,s.alternate_sources,s.group_name,s.cover_url,s.book_kind,s.variable,p.position_ms,s.details,s.allow_update,s.delete_alert,p.chapter_pos,
  coalesce(
    (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_url=p.chapter_url limit 1),
    (select t.title from book_chapter_index t where t.source_id=s.source_id and t.book_url=s.book_url and t.chapter_index=p.chapter_index limit 1)

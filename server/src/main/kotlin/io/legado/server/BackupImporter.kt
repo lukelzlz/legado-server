@@ -423,6 +423,7 @@ class BackupImporter(
                 // 因此这里恒为 false，并且入库时对已有记录**保留原值**（见 Database.importLibrary）。
                 completed = false,
                 chapterIndex = book.number("durChapterIndex")?.toInt() ?: 0,
+                totalChapters = book.number("totalChapterNum")?.toInt()?.coerceAtLeast(0) ?: 0,
                 readAt = book.number("durChapterTime") ?: 0L,
                 // 只有有声书会用它（音频的 durChapterPos 就是毫秒）；文本/漫画刻意不用，见 BackupShelfEntry
                 chapterPos = book.number("durChapterPos")?.toInt() ?: 0,

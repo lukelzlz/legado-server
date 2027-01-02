@@ -183,6 +183,7 @@ fun Route.webDavRoutes(auth: AuthService, storage: WebDavStorage, database: Data
         database, coverCache, runner,
         logger = { message -> application.log.info(message) },
         coverBackfillScope = application,
+        tocBackfillScope = application,
     )
     val backupExporter = BackupExporter(database)
     route("/api/webdav") {

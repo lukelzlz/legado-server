@@ -1,10 +1,15 @@
 package io.legado.server
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -61,6 +66,13 @@ class BackupImporter(
      * **进程退出可中断**，重启后由 [CoverSelfHeal] 的常驻巡检接续。
      */
     private val coverBackfillScope: CoroutineScope? = null,
+    /**
+     * 目录自动补取的**后台作用域**。与封面一致：给了就在导入返回后继续抓，
+     * 不给则不自动抓（避免单测意外打网络）。生产路径由 WebDavServer 传入 Application。
+     */
+    private val tocBackfillScope: CoroutineScope? = null,
+    /** 目录抓取接缝（测试用）；为空时走 [ensurePrefetchChapters] 的真实书源规则。 */
+    private val tocFetcher: (suspend (String, String) -> List<Chapter>?)? = null,
 ) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -73,6 +85,10 @@ class BackupImporter(
     /** 最近一次后台补抓的 Job（[awaitCoverBackfill] 与单测用）。 */
     @Volatile
     private var coverBackfillJob: Job? = null
+
+    /** 最近一次后台补目录的 Job（[awaitTocBackfill] 与单测用）。 */
+    @Volatile
+    private var tocBackfillJob: Job? = null
 
     fun import(file: Path): BackupImportSummary = ZipFile(file.toFile()).use { zip ->
         val entries = zip.entries().asSequence().filter { !it.isDirectory }.toList()
@@ -151,6 +167,7 @@ class BackupImporter(
         // 这条路径只能按「书名 + 作者」去书源搜（没有 sourceId/bookUrl），比书架书贵得多 ⇒
         // 放进后台作用域、限定本数，失败只记 miss，绝不影响导入本身。
         startBookmarkCoverBackfill()
+        startTocBackfill(shelf)
         BackupImportSummary(
             sources = sourceResult.imported,
             sourcesUpdated = sourceResult.updated,
@@ -237,6 +254,73 @@ class BackupImporter(
      */
     suspend fun awaitCoverBackfill() {
         coverBackfillJob?.join()
+    }
+
+    /**
+     * 备份导入后自动补目录：和封面一样丢到后台，不阻塞导入返回。
+     *
+     * - 只处理**当前没有目录缓存**的在线书；已有目录不重复打书源。
+     * - 单本书失败/超时只计数并记日志，绝不影响导入与其它书。
+     * - 抓取走阅读路径同一入口 [ensurePrefetchChapters]，之后的进度/更新检查都能用。
+     */
+    private fun startTocBackfill(entries: List<BackupShelfEntry>) {
+        val scope = tocBackfillScope ?: return
+        val fetcher: suspend (String, String) -> List<Chapter>? = tocFetcher ?: run {
+            val engine = runner ?: return
+            { sourceId: String, bookUrl: String ->
+                ensurePrefetchChapters(database, engine, sourceId, bookUrl, ::log)
+            }
+        }
+        val targets = entries
+            .filter { it.sourceId.isNotBlank() && it.bookUrl.isNotBlank() }
+            .filter { runCatching { readCachedToc(database, it.sourceId, it.bookUrl) }.getOrNull() == null }
+            .distinctBy { "${it.sourceId}\u0000${it.bookUrl}" }
+        if (targets.isEmpty()) return
+        tocBackfillJob = scope.launch(Dispatchers.IO) {
+            runTocBackfill(fetcher, targets) { isActive }
+        }
+        log("backup toc queued: ${targets.size} books, backfill continues in background")
+    }
+
+    /** 给单测/运维脚本等待后台补目录结束；生产路径不调用。 */
+    suspend fun awaitTocBackfill() {
+        tocBackfillJob?.join()
+    }
+
+    private suspend fun runTocBackfill(
+        fetcher: suspend (String, String) -> List<Chapter>?,
+        targets: List<BackupShelfEntry>,
+        shouldContinue: () -> Boolean,
+    ) {
+        val gate = Semaphore(TOC_BACKFILL_CONCURRENCY)
+        val fetched = AtomicInteger()
+        val failed = AtomicInteger()
+        coroutineScope {
+            targets.forEach { entry ->
+                launch(Dispatchers.IO) {
+                    if (!shouldContinue()) return@launch
+                    val chapters = gate.withPermit {
+                        if (!shouldContinue()) return@withPermit null
+                        try {
+                            withTimeoutOrNull(TOC_BACKFILL_TIMEOUT_MS) {
+                                fetcher(entry.sourceId, entry.bookUrl)
+                            }
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Throwable) {
+                            log("backup toc failed: ${entry.name} [${error.message}]")
+                            null
+                        }
+                    }
+                    if (chapters.isNullOrEmpty()) {
+                        failed.incrementAndGet()
+                    } else {
+                        fetched.incrementAndGet()
+                    }
+                }
+            }
+        }
+        log("backup toc summary: fetched=${fetched.get()} failed=${failed.get()} targets=${targets.size}")
     }
 
     /** 同步/后台共用的那一轮补抓：逐本走三态，任何单本失败只计数、绝不中断整批。 */
@@ -492,6 +576,10 @@ class BackupImporter(
     private companion object {
         const val MAX_ENTRY_BYTES = 64L * 1024 * 1024
         const val MAX_TOTAL_BYTES = 256L * 1024 * 1024
+        /** 导入后补目录的并发；后台跑，别和封面一起把书源打爆。 */
+        const val TOC_BACKFILL_CONCURRENCY = 4
+        /** 单本 TOC 超时；实测个别聚合源音频目录要 2 分钟以上。 */
+        const val TOC_BACKFILL_TIMEOUT_MS = 180_000L
 
         /** 导入后给「只在书签里存在」的书补封面，最多处理多少本（每本都要搜源，很贵）。 */
         const val MAX_BOOKMARK_COVER_IMPORT = 30

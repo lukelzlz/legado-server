@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.2.0](https://github.com/lukelzlz/legado-server/compare/v1.1.0...v1.2.0) (2027-01-02)
+
+
+### Features
+
+* **debug:** 新增前后端分离的 debug 日志接口 ([#148](https://github.com/lukelzlz/legado-server/issues/148)) ([5912a72](https://github.com/lukelzlz/legado-server/commit/5912a72d4ef6e8026b049bd771cdca1acc963103))
+* **import:** 备份导入后自动补取目录 ([#146](https://github.com/lukelzlz/legado-server/issues/146)) ([929ef54](https://github.com/lukelzlz/legado-server/commit/929ef5482c7f85b54e3ec06955cae10f50501271))
+
+
+### Bug Fixes
+
+* **cache:** 新章检测后重置自动缓存状态 ([#144](https://github.com/lukelzlz/legado-server/issues/144)) ([af23f59](https://github.com/lukelzlz/legado-server/commit/af23f59c50abfac0eee34e9a3f1a1a8d41ca3f4c))
+* **shelf:** 修复 PostgreSQL 阅读进度与备份总章数 ([#145](https://github.com/lukelzlz/legado-server/issues/145)) ([930f9ec](https://github.com/lukelzlz/legado-server/commit/930f9ec99e8eb76c22c04ea2834e8e55e1932767))
+* 修复 Edge-TTS v2 鉴权、书架分组记忆/未分组隐藏、更新检查及多处 UI 错位 ([#147](https://github.com/lukelzlz/legado-server/issues/147)) ([4292953](https://github.com/lukelzlz/legado-server/commit/4292953aec94ffd7390ad062d6e28b3e5600c1e0))
+
 ## [1.1.0](https://github.com/lukelzlz/legado-server/compare/v1.0.0...v1.1.0) (2027-01-01)
 
 
